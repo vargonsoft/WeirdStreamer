@@ -246,18 +246,22 @@ private fun TvGuideGrid(model: GuideModel, logoColor: String, playerFocus: Focus
     fun x(ms: Long) = halfHour * ((ms - data.from).toFloat() / GuideModel.HALF_HOUR)
     Column(Modifier.fillMaxSize()) {
         // the half hours across the top (the day at midnight)
-        Row(Modifier.fillMaxWidth().height(30.dp)) {
-            // the day at the grid's left edge, as it scrolls
+        Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
+            // the day at the grid's left edge, as it scrolls, and the time now
             val density = androidx.compose.ui.platform.LocalDensity.current
             val leftEdge = data.from + (across.value / with(density) { halfHour.toPx() } * GuideModel.HALF_HOUR).toLong()
-            Text(DateFormatHelper.day(leftEdge), Modifier.width(ChannelWidth).padding(start = 8.dp),
-                style = MaterialTheme.typography.labelLarge)
+            Column(Modifier.width(ChannelWidth).padding(start = 8.dp)) {
+                Text(DateFormatHelper.day(leftEdge), style = MaterialTheme.typography.labelLarge)
+                Text(guideTime(context, model.clock.takeIf { it > 0 } ?: model.serverNow()),
+                    style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Black)
+            }
             Box(Modifier.weight(1f).fillMaxHeight().padding(start = 4.dp).horizontalScroll(across, enabled = false)) {
                 Box(Modifier.width(width).fillMaxHeight()) {
                     var t = data.from
                     while (t < data.to) {
-                        Text(guideTimeOrDay(context, t), Modifier.offset(x = x(t)).padding(start = 6.dp),
-                            style = MaterialTheme.typography.labelLarge)
+                        // on the row's bottom, beside the time now
+                        Text(guideTimeOrDay(context, t), Modifier.align(Alignment.BottomStart).offset(x = x(t))
+                            .padding(start = 6.dp, bottom = 4.dp), style = MaterialTheme.typography.labelLarge)
                         t += GuideModel.HALF_HOUR
                     }
                 }

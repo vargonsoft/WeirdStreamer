@@ -4530,6 +4530,19 @@ body:has(#guide-screen.active) > footer {
 .guide-corner {
     cursor: default;
     font-size: 13px;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 0;
+}
+
+.guide-corner-day {
+    font-weight: normal;
+}
+
+.guide-corner-time {
+    font-size: 15px;
+    font-weight: 900;
 }
 
 .guide-grid-row.tuned .guide-channel {
@@ -4588,8 +4601,9 @@ body:has(#guide-screen.active) > footer {
     top: 0;
     bottom: 0;
     display: flex;
-    align-items: center;
+    align-items: flex-end; /* on the row's bottom, beside the time now */
     padding-left: 8px;
+    padding-bottom: 6px;
     font-size: 13px;
     border-left: 1px solid var(--border-color);
 }

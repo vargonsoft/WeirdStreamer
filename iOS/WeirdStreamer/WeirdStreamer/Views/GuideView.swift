@@ -10,7 +10,7 @@ import AVFoundation
 private let channelWidth: CGFloat = 112
 private let halfHourWidth: CGFloat = 120
 private let rowHeight: CGFloat = 64
-private let headerHeight: CGFloat = 28
+private let headerHeight: CGFloat = 40
 
 struct GuideScreen: View {
     @Environment(AppModel.self) private var model
@@ -388,18 +388,25 @@ private struct GuideGrid: View {
             VStack(spacing: 0) {
                 // the day and the half hours, moved as the programs scroll
                 HStack(spacing: 0) {
-                    // the day at the grid's left edge, as it scrolls
-                    Text(Date(timeIntervalSince1970: Double(data.from + Int64(-scrollX / halfHourWidth) * GuideModel.halfHour) / 1000)
-                        .formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()))
-                        .font(.caption.weight(.medium)).padding(.leading, 8)
-                        .frame(width: channelWidth, alignment: .leading)
-                    ZStack(alignment: .leading) {
+                    // the day at the grid's left edge, as it scrolls, and the time now
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(Date(timeIntervalSince1970: Double(data.from + Int64(-scrollX / halfHourWidth) * GuideModel.halfHour) / 1000)
+                            .formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()))
+                            .font(.caption2)
+                        Text(guideTime(guide.clock > 0 ? guide.clock : guide.serverNow())).font(.footnote.weight(.black))
+                    }
+                    .padding(.leading, 8)
+                    .frame(width: channelWidth, alignment: .leading)
+                    // on the row's bottom, beside the time now
+                    ZStack(alignment: .bottomLeading) {
                         ForEach(Array(stride(from: data.from, to: data.to, by: Int(GuideModel.halfHour))), id: \.self) { t in
                             Text(guideTimeOrDay(t)).font(.caption.weight(.medium)).fixedSize()
                                 .offset(x: x(t, data) + 6)
                         }
                     }
-                    .frame(width: width, alignment: .leading)
+                    .padding(.bottom, 4)
+                    .frame(width: width, alignment: .bottomLeading)
+                    .frame(maxHeight: .infinity, alignment: .bottom)
                     .offset(x: scrollX)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .clipped()

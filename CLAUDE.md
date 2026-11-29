@@ -969,7 +969,7 @@ What's built (server):
   every app loads the next 3 hours as its grid nears the end of what's loaded (`extendGrid`, web
   `extendGuideGrid`), merging a program across the boundary once, and the half-hourly reload keeps the hours
   loaded. A half hour has a fixed width (TV: 3½ hours fit; web 200 px); the TV's rows and times share one
-  ScrollState, moved by focus. The corner shows the day at the left edge, midnight's label is the day, and
+  ScrollState, moved by focus. The corner shows the time now (by the server's clock, bold) under the day at the left edge, midnight's label is the day, and
   the details name the day when it isn't today. Each program has a line round it, and its title stays in the part of its cell that shows, with ◀ when
   it started before what's shown (or before the grid, in the past) and ▶ when it ends after; a sliver shows no text
   (web `placeGuideTitles`, Android `GridProgramText` reading the scroll at layout, iPhone `programRow`'s `view`).
@@ -1042,6 +1042,33 @@ What's built (server):
   - Settings' Guide tab (`GuideSettingsTab.swift`), as the phone's.
   - Compiled and unit-tested (`GuideTests`) through `mac-ios`; not yet run on a simulator or phone.
 
+
+### Rotating Dolby Vision (2026-11-27)
+
+The TV and phone draw the picture in a SurfaceView (`PlayerVideoView`) except while it's rotated (a
+SurfaceView ignores rotation), when a TextureView shows HDR and Dolby Vision as dim SDR. On the onn 4K Plus
+the GPU can't read the Dolby Vision decoder's frames at all (a decoder set up for a SurfaceView, handed a
+TextureView, flooded the Mali GPU with page faults), so nothing that draws the frames with the GPU (ExoPlayer's
+video effects, any GL rotation) can work there.
+
+- **Client, display hardware:** pass the rotation to the decoder (`MediaFormat.KEY_ROTATION`, which ExoPlayer
+  sets from `Format.rotationDegrees`; a custom `MediaCodecVideoRenderer` overriding `getMediaFormat` could
+  set the user's), recreating the decoder as the swap does now. MediaCodec then sets the surface's transform,
+  and the hardware composer rotates the video plane, keeping Dolby Vision, if it can. If it can't, the layer
+  falls back to GPU composition and faults like the TextureView did. Unknown for the onn: test at night
+  with a Dolby Vision clip marked rotated (a copy needs no re-encode: `ffmpeg -display_rotation 90 -i in -c copy
+  -strict unofficial out.mp4` keeps the Dolby Vision record), watching `dumpsys SurfaceFlinger` (the layer's
+  composition type) and the log for Mali faults.
+- **Server, Dolby Vision kept:** `transpose` and libx265 with `-dolbyvision 1` (and VBV, which x265 needs for
+  it: `vbv-maxrate`/`vbv-bufsize`) re-encodes with the RPU in every frame; with `-strict unofficial` fragmented
+  MP4 gets a `dvh1` Dolby Vision record (profile 8.1 from 8.1, 5 from 5). Only x265 writes RPUs (not NVENC, Quick
+  Sync or VA-API). 30 s of Jellyfin's 1080p clips took 9 s at ~18 cores on the build machine (x265 ultrafast);
+  a turned 4K picture only needs 1216×2160, a bit more. Too slow on ws. Needs an HEVC stream type (transcodes
+  are H.264), and the onn's decoder to take a portrait stream. Dolby Vision's L5 (letterbox) data may be off after
+  turning.
+- **Server, HDR10:** turn and encode HEVC 10-bit with HDR10 metadata on Quick Sync (ws's GPU); the TV goes into
+  HDR10 mode instead. Profile 5 has no HDR10 base: libplacebo (Vulkan) can make PQ BT.2020 from it first. Not
+  timed.
 
 ### More server platforms (feasibility, 2026-11-22)
 

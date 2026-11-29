@@ -208,17 +208,22 @@ private fun PhoneGuideGrid(model: GuideModel, logoColor: String, modifier: Modif
     fun x(ms: Long) = PhoneHalfHour * ((ms - data.from).toFloat() / GuideModel.HALF_HOUR)
     androidx.compose.foundation.layout.BoxWithConstraints(modifier) {
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().height(28.dp).background(MaterialTheme.colorScheme.surface)) {
-            // the day at the grid's left edge, as it scrolls
+        Row(Modifier.fillMaxWidth().height(40.dp).background(MaterialTheme.colorScheme.surface)) {
+            // the day at the grid's left edge, as it scrolls, and the time now
             val leftEdge = data.from + (across.value / with(LocalDensity.current) { PhoneHalfHour.toPx() } * GuideModel.HALF_HOUR).toLong()
-            Text(java.text.SimpleDateFormat("EEE, MMM d", java.util.Locale.getDefault()).format(java.util.Date(leftEdge)),
-                Modifier.width(PhoneChannelWidth).padding(start = 8.dp, top = 4.dp), style = MaterialTheme.typography.labelMedium)
+            Column(Modifier.width(PhoneChannelWidth).padding(start = 8.dp, top = 2.dp)) {
+                Text(java.text.SimpleDateFormat("EEE, MMM d", java.util.Locale.getDefault()).format(java.util.Date(leftEdge)),
+                    style = MaterialTheme.typography.labelSmall)
+                Text(guideTime(context, model.clock.takeIf { it > 0 } ?: model.serverNow()),
+                    style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Black)
+            }
             Box(Modifier.weight(1f).fillMaxHeight().horizontalScroll(across)) {
                 Box(Modifier.width(width).fillMaxHeight()) {
                     var t = data.from
                     while (t < data.to) {
-                        Text(guideTimeOrDay(context, t), Modifier.offset(x = x(t)).padding(start = 6.dp, top = 4.dp),
-                            style = MaterialTheme.typography.labelMedium)
+                        // on the row's bottom, beside the time now
+                        Text(guideTimeOrDay(context, t), Modifier.align(Alignment.BottomStart).offset(x = x(t))
+                            .padding(start = 6.dp, bottom = 4.dp), style = MaterialTheme.typography.labelMedium)
                         t += GuideModel.HALF_HOUR
                     }
                 }

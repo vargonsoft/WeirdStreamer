@@ -105,6 +105,8 @@ function hideGuide() {
     stopGuidePlayback();
     clearInterval(guide.gridTimer);
     guide.gridTimer = null;
+    clearInterval(guide.cornerTimer);
+    guide.cornerTimer = null;
     guideScreen.classList.remove('active');
     mainScreen.classList.add('active');
 }
@@ -146,6 +148,8 @@ async function loadGuideGrid() {
         if (serverNow() >= guide.data.from + GUIDE_SLOT_MS) loadGuideGrid();
         else placeTimeLine();
     }, 15000);
+    clearInterval(guide.cornerTimer);
+    guide.cornerTimer = setInterval(() => guideGridDay(document.getElementById('guide-grid')), 1000); // the time in the corner
 }
 
 // Loads the next 3 hours onto the grid (scrolled near its end), up to as far as the plan reaches.
@@ -170,12 +174,16 @@ async function extendGuideGrid() {
     }
 }
 
-// The day at the grid's left edge, as it scrolls.
+// The grid's corner: the day at its left edge, as it scrolls, and the time now (by the server's clock).
 function guideGridDay(grid) {
     const corner = grid.querySelector('.guide-corner');
     if (!corner || !guide.data) return;
     const t = guide.data.from + Math.floor(grid.scrollLeft / GUIDE_SLOT_PX) * GUIDE_SLOT_MS;
-    corner.textContent = new Date(t).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
+    const day = new Date(t).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
+    const now = guideTime(serverNow());
+    if (corner.dataset.shown === day + now) return;
+    corner.dataset.shown = day + now;
+    corner.replaceChildren(el('span', 'guide-corner-day', day), el('span', 'guide-corner-time', now));
 }
 
 function renderGuideGrid() {
@@ -201,7 +209,7 @@ function renderGuideGrid() {
     const pct = ms => `${(100 * ms / span).toFixed(4)}%`;
 
     const head = el('div', 'guide-grid-row guide-grid-head');
-    head.appendChild(el('div', 'guide-channel guide-corner', new Date(from).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })));
+    head.appendChild(el('div', 'guide-channel guide-corner')); // filled by guideGridDay
     const times = el('div', 'guide-programs');
     for (let t = from; t < to; t += GUIDE_SLOT_MS) {
         const midnight = new Date(t).getHours() === 0 && new Date(t).getMinutes() === 0;
