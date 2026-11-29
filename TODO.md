@@ -30,6 +30,17 @@ Requests saved for later, newest last.
       first: at the same size the GPUs matched x264 in both modes, once x264's CRF was translated
       per encoder (which also fixed streaming transcodes' bitrates).
 
+- [ ] **Rotate a Dolby Vision video and keep Dolby Vision.** Rotating now draws the picture in a
+      TextureView, where HDR and Dolby Vision show as dim SDR. Options, checked 2026-11-27 (notes in
+      CLAUDE.md, "Rotating Dolby Vision"):
+  - [ ] Client: the decoder's rotation (`MediaFormat.KEY_ROTATION`), applied by the display hardware
+        on the SurfaceView. Free if the onn's video plane can rotate; if not, the GPU falls back and
+        faults. Try first, at night, with a Dolby Vision clip marked rotated.
+  - [ ] Server: turn and re-encode with libx265 `-dolbyvision 1`, keeping Dolby Vision. Works
+        (profiles 8.1 and 5), but x265 only and heavy: too slow for 4K on ws.
+  - [ ] Server: turn and re-encode as HDR10 with Quick Sync HEVC (ws's GPU): HDR10 mode instead of
+        Dolby Vision, cheap. Profile 5 through libplacebo to HDR10 first.
+
 ## DVD discs
 
 - [x] **Send a disc image's DVD subtitles beside the stream instead of burning them in.** Every
