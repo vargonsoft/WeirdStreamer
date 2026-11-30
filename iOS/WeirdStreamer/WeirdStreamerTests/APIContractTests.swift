@@ -318,4 +318,13 @@ struct APIContractTests {
         // The query keeps base64's + / = intact.
         #expect(ServerClient.escape("a+b/c=") == "a%2Bb%2Fc%3D")
     }
+
+    @Test func segmentsSceneAfterCredits() throws {
+        // GET /api/media/segments: credits a mid-credits scene follows (handlers.segmentJSON's scene_after)
+        let film = try decode(MediaSegments.self, #"{"credits":{"start":6836,"end":6953,"source":"chapters","scene_after":true},"auto_skip":false}"#)
+        #expect(film.credits?.sceneAfter == true)
+        let episode = try decode(MediaSegments.self, #"{"intro":{"start":60,"end":90,"source":"fingerprint"},"credits":{"start":1300,"end":1400,"source":"black"}}"#)
+        #expect(episode.credits?.sceneAfter != true)
+        #expect(episode.intro?.end == 90)
+    }
 }

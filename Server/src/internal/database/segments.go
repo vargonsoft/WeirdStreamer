@@ -165,12 +165,13 @@ type Analysis struct {
 	Version       int
 	Credits       bool
 	CreditsSource string
+	IntroSource   string
 }
 
 // AnalyzedVersions returns, for each video in the segments table (by client path), how far the
 // analyzer got.
 func (db *DB) AnalyzedVersions() (map[string]Analysis, error) {
-	rows, err := db.mediaConn.Query(`SELECT path, analyzed, credits_start IS NOT NULL, credits_source FROM segments`)
+	rows, err := db.mediaConn.Query(`SELECT path, analyzed, credits_start IS NOT NULL, credits_source, intro_source FROM segments`)
 	if err != nil {
 		return nil, err
 	}
@@ -179,7 +180,7 @@ func (db *DB) AnalyzedVersions() (map[string]Analysis, error) {
 	for rows.Next() {
 		var path string
 		var a Analysis
-		if err := rows.Scan(&path, &a.Version, &a.Credits, &a.CreditsSource); err != nil {
+		if err := rows.Scan(&path, &a.Version, &a.Credits, &a.CreditsSource, &a.IntroSource); err != nil {
 			return nil, err
 		}
 		out[path] = a

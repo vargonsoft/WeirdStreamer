@@ -568,7 +568,9 @@ data class TitleDetail(
 data class SegmentSpan(
     @SerializedName("start") val start: Double,
     @SerializedName("end") val end: Double,
-    @SerializedName("source") val source: String? = null
+    @SerializedName("source") val source: String? = null,
+    /** Credits: the video goes on for more than a minute after them (a mid-credits scene): Skip Credits jumps to their end. */
+    @SerializedName("scene_after") val sceneAfter: Boolean = false
 )
 
 /** A video's intro and credits, for the players' Skip buttons, and the episode after it. */

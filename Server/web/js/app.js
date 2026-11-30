@@ -2259,6 +2259,11 @@ function skipSegment(kind) {
         seekTo(p.segments.intro.end);
         return;
     }
+    // Credits with a scene after them (a film's mid-credits scene): on to it.
+    if (p.segments.credits.scene_after) {
+        seekTo(p.segments.credits.end);
+        return;
+    }
     // Credits: this one's watched; on to the next episode, or done.
     api.setWatched([p.item.path], true).catch(() => {});
     const next = p.segments.next;

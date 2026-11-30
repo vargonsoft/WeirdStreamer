@@ -47,22 +47,51 @@ func ChapterSegments(ctx context.Context, path string) (intro, credits *Segment,
 	if err := json.Unmarshal(out, &probe); err != nil {
 		return nil, nil, err
 	}
+	var chapters []chapter
 	for _, c := range probe.Chapters {
 		start, err1 := strconv.ParseFloat(c.Start, 64)
 		end, err2 := strconv.ParseFloat(c.End, 64)
 		if err1 != nil || err2 != nil || end <= start {
 			continue
 		}
-		title := c.Tags["title"]
-		seg := &Segment{Start: start, End: end}
-		switch {
-		case intro == nil && introChapter.MatchString(title):
-			intro = seg
-		case credits == nil && creditsChapter.MatchString(title):
-			credits = seg
+		chapters = append(chapters, chapter{start, end, c.Tags["title"]})
+	}
+	intro, credits = chapterSegments(chapters)
+	return intro, credits, nil
+}
+
+type chapter struct {
+	start, end float64
+	title      string
+}
+
+// chapterSegments picks the intro and credits from chapters in order.
+//   - Credits start at the first credits chapter and run on through the chapters after it that are part of
+//     them (more credits, or a title card: a film's "Title Sequence" at the end of its opening-style end
+//     credits), up to the next scene: a mid-credits scene isn't skipped.
+//   - An intro is an intro chapter before the credits, in the first half: a title card among the credits
+//     isn't one (Thunderbolts*' "Title Sequence", 9 s after its first credits, showed Skip Intro there).
+func chapterSegments(chapters []chapter) (intro, credits *Segment) {
+	if len(chapters) == 0 {
+		return nil, nil
+	}
+	half := chapters[len(chapters)-1].end / 2
+	for i, c := range chapters {
+		if creditsChapter.MatchString(c.title) {
+			credits = &Segment{Start: c.start, End: c.end}
+			for _, next := range chapters[i+1:] {
+				if next.start-credits.End > 1 || !creditsChapter.MatchString(next.title) && !introChapter.MatchString(next.title) {
+					break
+				}
+				credits.End = next.end
+			}
+			break
+		}
+		if intro == nil && c.start < half && introChapter.MatchString(c.title) {
+			intro = &Segment{Start: c.start, End: c.end}
 		}
 	}
-	return intro, credits, nil
+	return intro, credits
 }
 
 // fingerprintStep is how much audio each Chromaprint point stands for, at its default settings.

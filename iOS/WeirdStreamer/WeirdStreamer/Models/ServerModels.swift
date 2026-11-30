@@ -517,6 +517,8 @@ struct DiscTrack: Decodable {
 struct SegmentSpan: Decodable {
     let start: Double
     let end: Double
+    /// Credits: the video goes on for more than a minute after them (a mid-credits scene): Skip Credits jumps to their end.
+    var sceneAfter: Bool? = nil
 }
 
 /// A video's intro and credits, and the episode after it (`/api/media/segments`).

@@ -20,9 +20,11 @@ import (
 // looked at again only when an episode or movie has no credits, or credits found on black or by
 // fingerprint: version 2 finds shorter credits on black, version 3 credits a little less black (a
 // crawl of white text, which only the last seconds of black were taken for), version 4 credits on
-// black after an episode's fingerprint match (music the episodes share before their credits).
+// black after an episode's fingerprint match (music the episodes share before their credits), version 5
+// intros and credits from chapters (no intro chapter after the credits start; credits on through a title
+// card), so videos with either from chapters are looked at again too.
 const (
-	SegmentAnalysisVersion = 4
+	SegmentAnalysisVersion = 5
 	creditsRecheckFrom     = 1
 )
 
@@ -135,6 +137,9 @@ func (a *SegmentAnalyzer) stale(path string, done database.Analysis) bool {
 		return false
 	}
 	if done.Version < creditsRecheckFrom {
+		return true
+	}
+	if done.IntroSource == "chapters" || done.CreditsSource == "chapters" {
 		return true
 	}
 	kind, _ := a.LibraryKind(path)

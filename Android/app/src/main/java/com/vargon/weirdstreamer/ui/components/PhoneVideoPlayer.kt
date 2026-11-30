@@ -581,9 +581,11 @@ fun PhoneVideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -
         exoPlayer.play()
     }
 
-    // Skip Intro / Skip Credits (SkipSegments.kt): the intro to its end, the credits to the next video.
+    // Skip Intro / Skip Credits (SkipSegments.kt): the intro to its end, the credits to the next video (to
+    // their end when a scene follows them).
     val doSkip: (SkipPrompt, com.vargon.weirdstreamer.api.models.MediaSegments) -> Unit = { prompt, segments ->
-        if (!prompt.credits) seekPlayer((prompt.segment.end * 1000).toLong())
+        // the intro, or credits with a scene after them (a film's mid-credits scene): on to their end
+        if (!prompt.credits || prompt.segment.sceneAfter) seekPlayer((prompt.segment.end * 1000).toLong())
         else {
             ended = true // reported as finished just below; no report after it
             if (!viewModel.playAfterCredits(path, playbackPosition, segments.next)) onBack(path)

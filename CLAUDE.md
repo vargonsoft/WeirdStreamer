@@ -853,6 +853,11 @@ destination that isn't connected, or a failed install, makes it exit non-zero.
   the worker turns them into tracks: encoded copies keep that audio track (the job's `audio`), an
   original keeps all and plays it (`audioTrack` of `audioTracks`), and the chosen subtitle track is
   saved and shown offline (`subtitleTrack`).
+- **Skip Intro / Skip Credits** (`media/segments.go`, `segmentanalyzer.go`): from chapters (an intro chapter only
+  before the credits, in the first half; credits from the first credits chapter on through the credits and title
+  cards after it, up to the next scene: `chapterSegments`), a season's shared audio, or credits on black. Skip
+  Credits finishes the video (the next episode, else closes), except credits the video goes on more than a minute
+  after (`scene_after` in `/api/media/segments`: a film's mid-credits scene), which it skips to their end.
 - **Progress and resume:** players report position every 5s, on pause and at the end. The
   server decides "watched": leaving at or after the credits start (the segments table's), else the
   last 2 minutes of videos 20 minutes or longer, the end of shorter ones. Credits found or moved

@@ -501,7 +501,9 @@ final class PlaybackModel {
             return ("Skip Intro", intro.end, false)
         }
         if let credits = segments?.credits, position >= credits.start, position < credits.end - 1 {
-            return ("Skip Credits", credits.end, nextDownload != nil || (download == nil && segments?.next != nil))
+            // a scene after them (a film's mid-credits scene): on to their end, not the next video
+            let goesOn = credits.sceneAfter != true && (nextDownload != nil || (download == nil && segments?.next != nil))
+            return ("Skip Credits", credits.end, goesOn)
         }
         return nil
     }

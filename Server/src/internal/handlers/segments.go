@@ -16,7 +16,14 @@ type segmentJSON struct {
 	Start  float64 `json:"start"`
 	End    float64 `json:"end"`
 	Source string  `json:"source"` // "chapters", "fingerprint", "black" or "manual"
+	// Credits: the video goes on for more than a minute after them (a mid-credits scene), so Skip
+	// Credits jumps to their end instead of finishing the video.
+	SceneAfter bool `json:"scene_after,omitempty"`
 }
+
+// sceneAfterCredits is how long a video must go on after its credits for Skip Credits to stay in it: a
+// short preview after an episode's credits still goes on to the next episode.
+const sceneAfterCredits = 60.0
 
 type segmentsResponse struct {
 	Intro    *segmentJSON `json:"intro,omitempty"`
@@ -49,6 +56,11 @@ func (h *MediaHandler) GetSegments(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	resp := segmentsResponse{Intro: toSegmentJSON(segs.Intro), Credits: toSegmentJSON(segs.Credits)}
+	if resp.Credits != nil {
+		if item, err := h.db.GetMediaItem(path); err == nil && item.Duration-resp.Credits.End > sceneAfterCredits {
+			resp.Credits.SceneAfter = true
+		}
+	}
 	if lib, found := libraryForPath(path); found {
 		if item := h.continueEntry(lib, path); item != nil {
 			resp.ShowID = episodeShow(item)

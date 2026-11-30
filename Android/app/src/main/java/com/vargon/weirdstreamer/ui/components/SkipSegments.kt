@@ -24,7 +24,8 @@ import kotlinx.coroutines.delay
 // Skip Intro / Skip Credits: the server finds each video's intro and credits (chapters, a
 // season's shared audio, dark frames) or an admin marks them. The players offer to skip for the
 // first 10 seconds of either (and while their controls show during it); with the show's Auto
-// Skip on, they skip by themselves. Skipping credits goes on to the next episode, else closes.
+// Skip on, they skip by themselves. Skipping credits goes on to the next episode, else closes; credits a
+// scene follows (`sceneAfter`, a film's mid-credits scene) are skipped to their end.
 
 /** The part of a video the player is in, to skip: the intro, or the credits. */
 data class SkipPrompt(val credits: Boolean, val segment: SegmentSpan) {

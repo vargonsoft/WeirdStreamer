@@ -688,7 +688,8 @@ fun VideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -> Uni
         updateInteraction()
     }
 
-    // Skip Intro / Skip Credits (SkipSegments.kt): the intro to its end, the credits to the next video.
+    // Skip Intro / Skip Credits (SkipSegments.kt): the intro to its end, the credits to the next video (to
+    // their end when a scene follows them).
     fun seekAbsolute(target: Long) {
         if (!isSmbSource && !currentTranscodeMode.isOriginal) {
             restartStream(target)
@@ -697,7 +698,8 @@ fun VideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -> Uni
         }
     }
     val doSkip: (SkipPrompt, com.vargon.weirdstreamer.api.models.MediaSegments) -> Unit = { prompt, segments ->
-        if (!prompt.credits) seekAbsolute((prompt.segment.end * 1000).toLong())
+        // the intro, or credits with a scene after them (a film's mid-credits scene): on to their end
+        if (!prompt.credits || prompt.segment.sceneAfter) seekAbsolute((prompt.segment.end * 1000).toLong())
         else {
             ended = true // reported as finished just below; no report after it
             if (!viewModel.playAfterCredits(path, playbackPosition, segments.next)) onBack(path)
