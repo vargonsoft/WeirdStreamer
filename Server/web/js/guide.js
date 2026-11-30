@@ -218,6 +218,12 @@ function renderGuideGrid() {
         label.style.left = pct(t - from);
         label.style.width = pct(Math.min(GUIDE_SLOT_MS, to - t));
         times.appendChild(label);
+        if (t + GUIDE_SLOT_MS / 2 < to) {
+            // a tick at the quarter past and to the hour: programs can start there
+            const tick = el('div', 'guide-quarter');
+            tick.style.left = pct(t + GUIDE_SLOT_MS / 2 - from);
+            times.appendChild(tick);
+        }
     }
     head.appendChild(times);
     grid.appendChild(head);
@@ -247,6 +253,11 @@ function renderGuideGrid() {
             cell.style.width = pct(end - start);
             if (l.start < from) cell.classList.add('continues');
             const info = l.info;
+            // A program starting at a quarter past or to the hour says when, above its title (the times are half hours)
+            if (new Date(l.start).getMinutes() % 30 !== 0) {
+                cell.classList.add('quarter');
+                cell.appendChild(el('span', 'guide-program-start', `(${guideTime(l.start)})`));
+            }
             cell.appendChild(el('span', 'guide-program-title', info ? info.title : 'Off the air'));
             // A second line: the episode, or a movie's year
             if (info && info.season) cell.appendChild(el('span', 'guide-program-episode', episodeLabel(info)));

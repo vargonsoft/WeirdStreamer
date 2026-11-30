@@ -4608,6 +4608,14 @@ body:has(#guide-screen.active) > footer {
     border-left: 1px solid var(--border-color);
 }
 
+/* the quarter past and to the hour: a short tick under the half hours' times */
+.guide-quarter {
+    position: absolute;
+    bottom: 0;
+    height: 8px;
+    border-left: 1px solid var(--border-color);
+}
+
 .guide-program {
     position: absolute;
     top: 3px;
@@ -4673,6 +4681,20 @@ body:has(#guide-screen.active) > footer {
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+}
+
+/* a program starting at a quarter hour: its start, above the title */
+.guide-program.quarter {
+    gap: 1px;
+    padding-top: 2px;
+    padding-bottom: 2px;
+}
+
+.guide-program-start {
+    font-size: 11px;
+    line-height: 12px;
+    white-space: nowrap;
+    opacity: 0.85;
 }
 
 .guide-program-episode {

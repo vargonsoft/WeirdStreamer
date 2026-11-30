@@ -495,6 +495,12 @@ func guideTime(_ ms: Int64) -> String {
     Date(timeIntervalSince1970: Double(ms) / 1000).formatted(date: .omitted, time: .shortened)
 }
 
+/// A program's start, "(8:15 PM)", when it's at a quarter past or to the hour (the grid's times are half hours); else nil.
+func quarterStart(_ ms: Int64) -> String? {
+    Calendar.current.component(.minute, from: Date(timeIntervalSince1970: Double(ms) / 1000)) % 30 != 0
+        ? "(\(guideTime(ms)))" : nil
+}
+
 /// A program's time slot, channel, rating and genres, for the details ("8:00 PM – 8:30 PM · Channel 4 · KBTV · TV-PG · Comedy").
 func guideFacts(_ c: GuideChannel, _ l: GuideListing) -> String {
     var parts = ["\(guideDay(l.start))\(guideTime(l.start)) – \(guideTime(l.end))", "Channel \(c.number) · \(c.name)"]

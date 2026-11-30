@@ -173,4 +173,13 @@ struct GuideTests {
         let unsqueezed = try decode(GuideVoiceOver.self, #"{"url":"/x","at":50,"seconds":5,"line":"…","announcer":"HFC Female"}"#)
         #expect(unsqueezed.squeezeAt == nil)
     }
+
+    @Test func quarterStarts() throws {
+        let base = Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 5, hour: 20))!
+        let ms = { (minutes: Int) in Int64(base.addingTimeInterval(Double(minutes) * 60).timeIntervalSince1970 * 1000) }
+        #expect(quarterStart(ms(0)) == nil)
+        #expect(quarterStart(ms(30)) == nil)
+        #expect(quarterStart(ms(15)) == "(\(guideTime(ms(15))))")
+        #expect(quarterStart(ms(45)) != nil)
+    }
 }

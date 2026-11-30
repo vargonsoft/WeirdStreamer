@@ -262,6 +262,10 @@ private fun TvGuideGrid(model: GuideModel, logoColor: String, playerFocus: Focus
                         // on the row's bottom, beside the time now
                         Text(guideTimeOrDay(context, t), Modifier.align(Alignment.BottomStart).offset(x = x(t))
                             .padding(start = 6.dp, bottom = 4.dp), style = MaterialTheme.typography.labelLarge)
+                        // a tick at the quarter past and to the hour: programs can start there
+                        if (t + GuideModel.HALF_HOUR / 2 < data.to)
+                            Box(Modifier.align(Alignment.BottomStart).offset(x = x(t + GuideModel.HALF_HOUR / 2)).width(1.dp).height(8.dp)
+                                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.22f)))
                         t += GuideModel.HALF_HOUR
                     }
                 }
@@ -298,6 +302,7 @@ private fun TvGuideGrid(model: GuideModel, logoColor: String, playerFocus: Focus
 private fun TvGuideRow(model: GuideModel, c: GuideChannel, from: Long, to: Long, logoColor: String,
                        across: androidx.compose.foundation.ScrollState, width: androidx.compose.ui.unit.Dp,
                        x: (Long) -> androidx.compose.ui.unit.Dp, entry: FocusRequester?, up: FocusRequester?) {
+    val context = LocalContext.current
     val tuned = model.channel == c.number
     Row(Modifier.fillMaxWidth().height(RowHeight).padding(vertical = 3.dp)) {
         // its logo, number and name
@@ -323,6 +328,7 @@ private fun TvGuideRow(model: GuideModel, c: GuideChannel, from: Long, to: Long,
                     val end = minOf(l.end, to)
                     if (end <= start) return@forEach
                     val onNow = l.start <= now && now < l.end
+                    val quarter = quarterStart(context, l.start)
                     var m = Modifier.offset(x = x(start)).width(x(end) - x(start) - 3.dp).fillMaxHeight()
                     if (onNow && entry != null) m = m.focusRequester(entry)
                     if (up != null) m = m.focusProperties { this.up = up }
@@ -342,14 +348,14 @@ private fun TvGuideRow(model: GuideModel, c: GuideChannel, from: Long, to: Long,
                             if (onNow && model.channel != c.number) model.tune(c.number)
                             else if (onNow) model.fullscreen = true
                         }
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                        .padding(horizontal = 8.dp, vertical = if (quarter != null) 1.dp else 4.dp),
                         contentAlignment = Alignment.CenterStart) {
                         val density = LocalDensity.current
                         GridProgramText(l.info?.title ?: "Off the air",
                             l.info?.episodeLabel ?: l.info?.takeIf { it.kind == "movie" }?.year?.toString(), across,
                             with(density) { (x(start) + 8.dp).toPx() }, with(density) { (x(end) - 11.dp).toPx() },
                             (l.start < from), (l.end > to), MaterialTheme.typography.titleSmall, MaterialTheme.typography.labelSmall,
-                            MaterialTheme.colorScheme.onSurface)
+                            MaterialTheme.colorScheme.onSurface, quarter)
                     }
                 }
             }

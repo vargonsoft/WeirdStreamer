@@ -883,7 +883,10 @@ What's built (server):
   - `Channels` groups one library's titles: a network with 4 or more shows gets a channel (named by
     `CallSign`), the other shows and the movies go into genre buckets.
   - `Plan` lays a channel out from a `State`, which `Record` builds from the stored slots, so each show
-    goes on to its next episode. In prime time each weekly position's shows take turns a season each;
+    goes on to its next episode. Programs start on quarter hours and take a half hour at least, else whole
+    quarter hours (`slotLength`; a plan going on from a slot that ends off a quarter hour starts with a bumper to
+    it); the grids keep their times on half hours with a tick at each quarter, and a program starting at a quarter
+    shows "(7:15 PM)" above its title (web `.guide-program-start`, Android `quarterStart`, iPhone `quarterStart`). In prime time each weekly position's shows take turns a season each;
     the rest of the day is strips (a week's rotation per day part) or the movie aired longest ago.
     Ratings depend on the day part. Gaps get filler clips (near the program's year first, none
     repeated within 2 hours on the channel), then a bumper.

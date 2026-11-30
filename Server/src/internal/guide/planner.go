@@ -105,6 +105,12 @@ func (s Settings) AlignHalfHour(t time.Time) time.Time {
 	return time.Date(l.Year(), l.Month(), l.Day(), l.Hour(), l.Minute()/30*30, 0, 0, s.loc())
 }
 
+// alignQuarter is t rounded down to the quarter hour, local time.
+func (s Settings) alignQuarter(t time.Time) time.Time {
+	l := t.In(s.loc())
+	return time.Date(l.Year(), l.Month(), l.Day(), l.Hour(), l.Minute()/15*15, 0, 0, s.loc())
+}
+
 // seasonYear is the TV season a day is in: seasons start in September.
 func seasonYear(day time.Time) int {
 	if day.Month() >= time.September {
@@ -168,18 +174,25 @@ type planner struct {
 	pools  map[string][]*Title    // strip rotations, by week and part
 }
 
-// Plan fills a channel's schedule from from (on a half hour) until to, going on from st, which it
-// updates. Every program starts on a half hour and takes whole half hours; the rest of its time is
-// filler from clips, then a bumper.
+// Plan fills a channel's schedule from from (on a quarter hour) until to, going on from st, which it
+// updates. Every program starts on a quarter hour and takes whole quarter hours; the rest of its time is
+// filler from clips, then a bumper. Without a title to air, a bumper reaches the next half hour.
 func Plan(ch Channel, from, to time.Time, st *State, clips []Clip) []Slot {
 	p := &planner{ch: ch, set: st.set, st: st, clips: clips, primes: map[int]*[7][]position{}, pools: map[string][]*Title{}}
 	var out []Slot
 	t := from
+	if q := p.set.alignQuarter(t); q.Before(t) {
+		// going on from a slot that ends off a quarter hour: a bumper to the next one
+		next := q.Add(quarterHour)
+		out = append(out, Slot{Channel: ch.Key, Start: t, Length: next.Sub(t), Kind: SlotBumper})
+		t = next
+	}
 	for t.Before(to) {
 		title, item, track := p.pick(t)
 		if title == nil {
-			out = append(out, Slot{Channel: ch.Key, Start: t, Length: halfHour, Kind: SlotBumper})
-			t = t.Add(halfHour)
+			length := halfHour - time.Duration(t.In(p.set.loc()).Minute()%30)*time.Minute
+			out = append(out, Slot{Channel: ch.Key, Start: t, Length: length, Kind: SlotBumper})
+			t = t.Add(length)
 			continue
 		}
 		if title.Block {

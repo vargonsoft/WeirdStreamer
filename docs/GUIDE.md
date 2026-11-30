@@ -90,8 +90,10 @@ and iPhone; the iPhone's compiled and unit-tested only). The Music channel needs
   guide doesn't shift on reload, and two people on one channel see the same frame. Planning continues
   from where it left off: each show remembers its next episode (per show and per slot type: weekly or
   strip).
-- **Programs snap to the half hour.** A 22-minute episode takes a half-hour slot, a 44-minute one an
-  hour, a 1h50 movie two hours. The rest of the slot is filler. File durations come from
+- **Programs snap to the quarter hour, a half hour at least.** A 22-minute episode takes a half-hour slot,
+  a 36-minute one 45 minutes, a 44-minute one 45, a 1h36 movie 1h45. So programs can start at a quarter past
+  or to the hour; the grid's times stay on half hours (ticks mark the quarters), and a program starting at a
+  quarter shows its start, "(7:15 PM)", above its title. The rest of the slot is filler. File durations come from
   `media_items.duration`.
 - **Rebuilding.** When libraries change (new episodes, a library turned on or off), only the time from a
   few hours ahead onward is re-planned. What's on now and soon never changes under a viewer.

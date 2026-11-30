@@ -403,6 +403,10 @@ private struct GuideGrid: View {
                             Text(guideTimeOrDay(t)).font(.caption.weight(.medium)).fixedSize()
                                 .offset(x: x(t, data) + 6)
                         }
+                        // a tick at the quarter past and to the hour: programs can start there
+                        ForEach(Array(stride(from: data.from + GuideModel.halfHour / 2, to: data.to, by: Int(GuideModel.halfHour))), id: \.self) { t in
+                            Palette.text.opacity(0.22).frame(width: 1, height: 8).offset(x: x(t, data), y: 4)
+                        }
                     }
                     .padding(.bottom, 4)
                     .frame(width: width, alignment: .bottomLeading)
@@ -495,6 +499,8 @@ private struct GuideGrid: View {
                         HStack(spacing: 4) {
                             if before { Text("◀").font(.caption2) }
                             VStack(alignment: .leading, spacing: 1) {
+                                // a start at a quarter hour, above the title (the grid's times are half hours)
+                                if let q = quarterStart(l.start) { Text(q).font(.system(size: 10)).opacity(0.85).lineLimit(1) }
                                 Text(l.info?.title ?? "Off the air").font(.footnote.weight(.bold)).lineLimit(1)
                                 if let second = l.info?.episodeLabel ?? (l.info?.kind == "movie" ? l.info?.year.map(String.init) : nil) {
                                     Text(second).font(.caption2).lineLimit(1)

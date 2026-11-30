@@ -457,6 +457,11 @@ class GuideModel(
 /** A time of day as the device shows them ("8:30 PM"). */
 fun guideTime(context: Context, ms: Long): String = DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(ms))
 
+/** A program's start, "(8:15 PM)", when it's at a quarter past or to the hour (the grid's times are half hours); else null. */
+fun quarterStart(context: Context, ms: Long): String? =
+    if (java.util.Calendar.getInstance().apply { timeInMillis = ms }.get(java.util.Calendar.MINUTE) % 30 != 0)
+        "(${guideTime(context, ms)})" else null
+
 /** A day other than today as "Fri, Nov 27 " (before a time), else "". */
 fun guideDay(ms: Long): String {
     val day = java.text.SimpleDateFormat("yyyyMMdd", Locale.getDefault())
@@ -692,12 +697,17 @@ fun ReportVoiceOver(model: GuideModel, channel: Int, button: @Composable (String
 internal fun GridProgramText(title: String, second: String?, across: androidx.compose.foundation.ScrollState,
                              left: Float, right: Float, cutStart: Boolean, cutEnd: Boolean,
                              titleStyle: androidx.compose.ui.text.TextStyle, secondStyle: androidx.compose.ui.text.TextStyle,
-                             color: Color) {
+                             color: Color, start: String? = null) {
     val before = { cutStart || across.value > left + 1 }
     val after = { cutEnd || right > across.value + across.viewportSize + 1 }
     Row(Modifier.keepInView(across, left, right), verticalAlignment = Alignment.CenterVertically) {
         androidx.compose.material3.Text("◀", Modifier.shownWhen(before).padding(end = 4.dp), style = titleStyle, color = color)
         Column(Modifier.weight(1f, fill = false)) {
+            // a start at a quarter hour, above the title, small
+            start?.let {
+                androidx.compose.material3.Text(it, style = secondStyle.copy(fontSize = 10.sp, lineHeight = 11.sp), maxLines = 1,
+                    color = color.copy(alpha = 0.85f))
+            }
             androidx.compose.material3.Text(title, style = titleStyle, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 color = color)
             second?.let { androidx.compose.material3.Text(it, style = secondStyle, maxLines = 1, overflow = TextOverflow.Ellipsis, color = color) }

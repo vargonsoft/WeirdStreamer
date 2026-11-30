@@ -224,6 +224,10 @@ private fun PhoneGuideGrid(model: GuideModel, logoColor: String, modifier: Modif
                         // on the row's bottom, beside the time now
                         Text(guideTimeOrDay(context, t), Modifier.align(Alignment.BottomStart).offset(x = x(t))
                             .padding(start = 6.dp, bottom = 4.dp), style = MaterialTheme.typography.labelMedium)
+                        // a tick at the quarter past and to the hour: programs can start there
+                        if (t + GuideModel.HALF_HOUR / 2 < data.to)
+                            Box(Modifier.align(Alignment.BottomStart).offset(x = x(t + GuideModel.HALF_HOUR / 2)).width(1.dp).height(8.dp)
+                                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.22f)))
                         t += GuideModel.HALF_HOUR
                     }
                 }
@@ -253,6 +257,7 @@ private fun PhoneGuideGrid(model: GuideModel, logoColor: String, modifier: Modif
 private fun PhoneGuideRow(model: GuideModel, c: GuideChannel, from: Long, to: Long, logoColor: String,
                           across: androidx.compose.foundation.ScrollState, width: androidx.compose.ui.unit.Dp,
                           x: (Long) -> androidx.compose.ui.unit.Dp) {
+    val context = LocalContext.current
     val tuned = model.channel == c.number
     Row(Modifier.fillMaxWidth().height(PhoneRowHeight).padding(vertical = 2.dp)) {
         Column(Modifier.width(PhoneChannelWidth).fillMaxHeight()
@@ -273,6 +278,7 @@ private fun PhoneGuideRow(model: GuideModel, c: GuideChannel, from: Long, to: Lo
                     val end = minOf(l.end, to)
                     if (end <= start) return@forEach
                     val onNow = l.start <= now && now < l.end
+                    val quarter = quarterStart(context, l.start)
                     val picked = model.selected?.let { it.first.number == c.number && it.second.start == l.start } == true
                     Box(Modifier.offset(x = x(start)).width(x(end) - x(start) - 2.dp).fillMaxHeight()
                         .padding(start = 2.dp)
@@ -287,14 +293,14 @@ private fun PhoneGuideRow(model: GuideModel, c: GuideChannel, from: Long, to: Lo
                             model.selected = c to l
                             if (onNow && model.channel != c.number) model.tune(c.number)
                         }
-                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                        .padding(horizontal = 6.dp, vertical = if (quarter != null) 1.dp else 2.dp),
                         contentAlignment = Alignment.CenterStart) {
                         val density = LocalDensity.current
                         GridProgramText(l.info?.title ?: "Off the air",
                             l.info?.episodeLabel ?: l.info?.takeIf { it.kind == "movie" }?.year?.toString(), across,
                             with(density) { (x(start) + 8.dp).toPx() }, with(density) { (x(end) - 8.dp).toPx() },
                             (l.start < from), (l.end > to), MaterialTheme.typography.bodySmall, MaterialTheme.typography.labelSmall,
-                            MaterialTheme.colorScheme.onSurface)
+                            MaterialTheme.colorScheme.onSurface, quarter)
                     }
                 }
             }

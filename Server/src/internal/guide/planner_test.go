@@ -38,7 +38,7 @@ func clips(n int) []Clip {
 	return out
 }
 
-// Programs start on half hours, slots follow one another without gaps or overlaps, and each
+// Programs start on quarter hours, slots follow one another without gaps or overlaps, and each
 // program's half hours are filled to the second.
 func checkContiguous(t *testing.T, slots []Slot, from, to time.Time) {
 	t.Helper()
@@ -47,7 +47,7 @@ func checkContiguous(t *testing.T, slots []Slot, from, to time.Time) {
 		if !s.Start.Equal(at) {
 			t.Fatalf("slot at %v, want %v", s.Start, at)
 		}
-		if s.Kind == SlotProgram && s.Start.Minute()%30 != 0 || s.Start.Second() != 0 && s.Kind == SlotProgram {
+		if s.Kind == SlotProgram && s.Start.Minute()%15 != 0 || s.Start.Second() != 0 && s.Kind == SlotProgram {
 			t.Fatalf("program at %v", s.Start)
 		}
 		at = s.End()
@@ -55,8 +55,8 @@ func checkContiguous(t *testing.T, slots []Slot, from, to time.Time) {
 	if at.Before(to) {
 		t.Fatalf("planned until %v, want %v", at, to)
 	}
-	if at.Minute()%30 != 0 || at.Second() != 0 {
-		t.Fatalf("ends at %v, not on a half hour", at)
+	if at.Minute()%15 != 0 || at.Second() != 0 {
+		t.Fatalf("ends at %v, not on a quarter hour", at)
 	}
 }
 
@@ -293,5 +293,41 @@ func TestDayParts(t *testing.T) {
 		if got, _ := set.part(at); got != c.part {
 			t.Errorf("%s: %s, want %s", c.at, got, c.part)
 		}
+	}
+}
+
+// A 40-minute episode takes 45 minutes (nothing less than a half hour), so the next program starts at a quarter past; with nothing to
+// air from a quarter past, the bumper reaches the half hour.
+func TestPlanQuarterHours(t *testing.T) {
+	set := testSettings()
+	from := time.Date(2026, 12, 5, 6, 0, 0, 0, chicago)
+	slots := Plan(Channel{Key: "c", Kind: ChannelShows, Titles: []*Title{show(1, 1, 3, 40*time.Minute, "TV-G")}},
+		from, from.Add(90*time.Minute), NewState(set), nil)
+	var starts []time.Time
+	for _, s := range slots {
+		if s.Kind == SlotProgram {
+			starts = append(starts, s.Start)
+		}
+	}
+	if len(starts) < 2 || !starts[1].Equal(from.Add(45*time.Minute)) {
+		t.Errorf("program starts = %v", starts)
+	}
+	for d, want := range map[time.Duration]time.Duration{10 * time.Minute: halfHour, 22 * time.Minute: halfHour,
+		31 * time.Minute: 45 * time.Minute, 36 * time.Minute: 45 * time.Minute, 96 * time.Minute: 105 * time.Minute} {
+		if got := slotLength(d); got != want {
+			t.Errorf("slotLength(%v) = %v, want %v", d, got, want)
+		}
+	}
+	// going on from a slot that ended off the quarter hour: a bumper first, then programs on quarter hours
+	off := from.Add(29*time.Minute + 40*time.Second)
+	healed := Plan(Channel{Key: "c", Kind: ChannelShows, Titles: []*Title{show(1, 1, 3, 22*time.Minute, "TV-G")}},
+		off, off.Add(time.Hour), NewState(set), nil)
+	if healed[0].Kind != SlotBumper || !healed[0].End().Equal(from.Add(halfHour)) || !healed[1].Start.Equal(from.Add(halfHour)) {
+		t.Errorf("planned from %v = %+v", off, healed[:2])
+	}
+	q := from.Add(15 * time.Minute)
+	empty := Plan(Channel{Key: "c", Kind: ChannelShows}, q, q.Add(time.Hour), NewState(set), nil)
+	if len(empty) == 0 || empty[0].Length != 15*time.Minute || !empty[0].End().Equal(from.Add(halfHour)) {
+		t.Errorf("empty channel from a quarter past = %+v", empty)
 	}
 }

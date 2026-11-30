@@ -89,7 +89,7 @@ func (t *Title) hasGenre(names ...string) bool {
 }
 
 // typicalSlot is how long the title's items usually take on the schedule (the median of their
-// half-hour slots), 0 with none airable.
+// quarter-hour slots), 0 with none airable.
 func (t *Title) typicalSlot() time.Duration {
 	if t.Block && t.BlockLength > 0 {
 		return t.BlockLength
@@ -107,10 +107,14 @@ func (t *Title) typicalSlot() time.Duration {
 	return slots[len(slots)/2]
 }
 
-// slotLength is the schedule time a program of length d takes: whole half hours.
+// slotLength is the schedule time a program of length d takes: a half hour at least, else whole quarter
+// hours (a 36-minute episode takes 45 minutes, a 1h36 movie 1h45).
 func slotLength(d time.Duration) time.Duration {
-	n := (d + halfHour - 1) / halfHour
-	return max(n, 1) * halfHour
+	n := (d + quarterHour - 1) / quarterHour
+	return max(n*quarterHour, halfHour)
 }
 
-const halfHour = 30 * time.Minute
+const (
+	halfHour    = 30 * time.Minute
+	quarterHour = 15 * time.Minute
+)
