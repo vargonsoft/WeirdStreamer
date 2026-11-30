@@ -51,6 +51,38 @@ func LibraryOf(libs []MediaPath, path string) (MediaPath, bool) {
 	return found, deepest >= 0
 }
 
+// OtherLibrary is the library whose own folder dir is, when that isn't lib: a library inside another's
+// folder holds its files, so a walk of the outer library leaves its folder out (the inner library's own
+// walk reads it), and a listing of the outer one shows that folder as the inner library.
+func OtherLibrary(dir string, lib MediaPath) (MediaPath, bool) {
+	if GlobalConfig == nil {
+		return MediaPath{}, false
+	}
+	abs, err := filepath.Abs(dir)
+	if err != nil {
+		return MediaPath{}, false
+	}
+	for _, l := range GlobalConfig.Media.Paths {
+		if l.ID == lib.ID || l.Path == "" {
+			continue
+		}
+		if root, err := filepath.Abs(l.Path); err == nil && SamePath(root, abs) {
+			return l, true
+		}
+	}
+	return MediaPath{}, false
+}
+
+// InLibrary reports whether a disk path's files belong to lib: inside its folder and not in another
+// library's inside it.
+func InLibrary(path string, lib MediaPath) bool {
+	if GlobalConfig == nil || lib.Path == "" {
+		return false
+	}
+	in, ok := LibraryOf(GlobalConfig.Media.Paths, path)
+	return ok && in.ID == lib.ID
+}
+
 // ClientPathIn is ClientPath with the given libraries (the conversion tool's, from a config file).
 func ClientPathIn(libs []MediaPath, path string) (string, bool) {
 	if path == "" {

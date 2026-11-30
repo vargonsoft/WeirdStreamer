@@ -1119,11 +1119,22 @@ class MediaViewModel(application: Application) : AndroidViewModel(application) {
         pendingItemUpdates.clear()
     }
 
+    /** Folders opened from a folder that isn't their parent, and that folder: a library inside another's folder
+     *  opens as that library (its own ID), and going up from it goes back to where it was opened. */
+    private val openedFrom = mutableMapOf<String, String>()
+
+    /** Opens a folder of the listing shown. */
+    fun openFolder(source: MediaSource, path: String) {
+        if (currentPath.isNotEmpty() && !path.startsWith("$currentPath/")) openedFrom[path] = currentPath
+        else openedFrom.remove(path)
+        loadPath(source, path)
+    }
+
     fun navigateUp() {
         val source = currentSource ?: return
         val repository = currentRepository ?: return
         
-        val parent = repository.getParentPath(currentPath)
+        val parent = openedFrom.remove(currentPath) ?: repository.getParentPath(currentPath)
         folderScroll.remove(currentPath) // going back into it starts from the top
         if (parent == null) {
             returnToSourceSelection()
@@ -1138,6 +1149,7 @@ class MediaViewModel(application: Application) : AndroidViewModel(application) {
         currentSource = null
         currentPath = ""
         folderScroll.clear()
+        openedFrom.clear()
         errorMessage = null
         // A sign-in cancelled: else the browser still asks for it and opens the dialog again.
         authRequiredSource = null

@@ -32,10 +32,6 @@ func InGuideFiller(path string) bool {
 	if GlobalConfig == nil {
 		return false
 	}
-	for _, lib := range GlobalConfig.Media.Paths {
-		if lib.GuideFiller && InDir(path, lib.Path) {
-			return true
-		}
-	}
-	return false
+	lib, ok := LibraryOf(GlobalConfig.Media.Paths, path) // a library inside another's folder has its own setting
+	return ok && lib.GuideFiller
 }

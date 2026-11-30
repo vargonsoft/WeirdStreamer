@@ -60,6 +60,11 @@ func (s *Scanner) ScanMediaPaths() error {
 	totalFiles := 0
 	for _, mediaPath := range config.GlobalConfig.Media.Paths {
 		filepath.Walk(mediaPath.Path, func(p string, info os.FileInfo, err error) error {
+			if err == nil && info.IsDir() && p != mediaPath.Path {
+				if _, other := config.OtherLibrary(p, mediaPath); other {
+					return filepath.SkipDir // a library of its own: counted by its own walk
+				}
+			}
 			if err == nil && info.IsDir() && DVDFolder(p) {
 				totalFiles++ // an unpacked DVD: one video
 				return filepath.SkipDir
@@ -77,7 +82,7 @@ func (s *Scanner) ScanMediaPaths() error {
 	// Second pass: scan with progress
 	processedFiles := 0
 	for _, mediaPath := range config.GlobalConfig.Media.Paths {
-		if err := s.scanDirectory(mediaPath.Path, &processedFiles, totalFiles); err != nil {
+		if err := s.scanDirectory(mediaPath, &processedFiles, totalFiles); err != nil {
 			s.job.End("Failed: couldn't read the " + mediaPath.Name + " library")
 			return fmt.Errorf("failed to scan %s: %w", mediaPath.Path, err)
 		}
@@ -101,7 +106,8 @@ func (s *Scanner) ScanMediaPaths() error {
 	return nil
 }
 
-func (s *Scanner) scanDirectory(root string, processed *int, total int) error {
+func (s *Scanner) scanDirectory(lib config.MediaPath, processed *int, total int) error {
+	root := lib.Path
 	return filepath.Walk(root, func(path string, info os.FileInfo, err error) error {
 		if err != nil {
 			if path == root {
@@ -121,6 +127,13 @@ func (s *Scanner) scanDirectory(root string, processed *int, total int) error {
 				return filepath.SkipDir
 			}
 			return nil
+		}
+
+		// A library inside this one's folder is scanned by its own walk, not twice.
+		if info.IsDir() && path != root {
+			if _, other := config.OtherLibrary(path, lib); other {
+				return filepath.SkipDir
+			}
 		}
 
 		// A symlinked file counts as what it points to (its size, not the link's).

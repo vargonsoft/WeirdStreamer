@@ -282,7 +282,12 @@ destination that isn't connected, or a failed install, makes it exit non-zero.
   `clientItems`, `clientFiles`, `clientContinue`, `clientItem`, `clientJob`: handlers work with disk
   paths until then). Every request's `path` is that in base64, turned back by `diskPath`
   (`decodeMediaPath` / `filePath`, which also check the user's group), which refuses anything else:
-  a disk path, or one that climbs out of its library. Text made for people (ffmpeg's arguments on
+  a disk path, or one that climbs out of its library. A library inside another's folder holds its own
+  files (`config.LibraryOf`: the innermost): the outer library's listing shows its folder with the inner
+  library's ID as its path (only to those who can see it, `config.OtherLibrary`; the apps' Back from it
+  returns to the folder it was opened from, `openedFrom`), and the scan, the
+  library index, Recently Added and the Guide leave it out of the outer one (`config.InLibrary`), so its
+  files have one client path and one set of thumbnails. Text made for people (ffmpeg's arguments on
   the Streams page, a download's error) goes through `withoutDiskPath`. A new endpoint must do the
   same. Cache names (thumbnails, trickplay, ASS tracks, downloaded subtitles, subtitle keys) are
   `config.CacheKey`: the SHA-256 of the library's ID and the path inside it, so moving a library's

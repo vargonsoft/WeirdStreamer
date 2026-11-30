@@ -192,7 +192,7 @@ struct FixMatchMenuItem: View {
 
 private func open(_ model: AppModel, _ item: FileEntry) {
     if item.isDirectory {
-        model.loadPath(item.path, displayName: item.name)
+        model.openFolder(item.path, displayName: item.name)
     } else if item.isVideo {
         model.openVideo(item)
     } else if item.isImage {

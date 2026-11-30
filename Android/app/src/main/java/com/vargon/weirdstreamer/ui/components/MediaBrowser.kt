@@ -738,7 +738,7 @@ private fun handleFileClick(viewModel: MediaViewModel, item: FileItem) {
         viewModel.recordSelection(viewModel.currentPath, item.path)
         viewModel.currentSource?.let { source ->
             viewModel.currentPathDisplayName = item.name
-            viewModel.loadPath(source, item.path)
+            viewModel.openFolder(source, item.path)
         }
     } else {
         when {

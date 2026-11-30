@@ -583,7 +583,7 @@ func (s *Service) fillerClips(libs []config.MediaPath, videos *videoList) (map[s
 			continue
 		}
 		for _, lib := range fillers {
-			if !config.InDir(it.Path, lib.Path) {
+			if !config.InLibrary(it.Path, lib) {
 				continue
 			}
 			client, ok := config.ClientPath(it.Path)
@@ -688,7 +688,7 @@ func (s *Service) typedContent(ctx context.Context, cfg *config.Config, def conf
 		}
 		var files []FolderFile
 		for _, it := range items {
-			if it.Duration <= 0 || media.IsDiscImage(it.Path) || !config.InDir(it.Path, lib.Path) {
+			if it.Duration <= 0 || media.IsDiscImage(it.Path) || !config.InLibrary(it.Path, lib) {
 				continue
 			}
 			client, ok := config.ClientPath(it.Path)

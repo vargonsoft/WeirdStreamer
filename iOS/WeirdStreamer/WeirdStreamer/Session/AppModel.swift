@@ -526,6 +526,16 @@ final class AppModel {
         }
     }
 
+    /// Folders opened from a folder that isn't their parent, and that folder: a library inside another's folder
+    /// opens as that library (its own ID), and going up from it goes back to where it was opened.
+    private var openedFrom: [String: String] = [:]
+
+    /// Opens a folder of the listing shown.
+    func openFolder(_ folder: String, displayName: String) {
+        if !path.isEmpty && !folder.hasPrefix(path + "/") { openedFrom[folder] = path } else { openedFrom[folder] = nil }
+        loadPath(folder, displayName: displayName)
+    }
+
     /// Back: closes a title page, then leaves Library view for the libraries, else goes up.
     func navigateBack() {
         if openTitle != nil { openTitle = nil; return }
@@ -534,7 +544,8 @@ final class AppModel {
         if isLibraryView { leaveLibrary(); return }
         guard currentAddress != nil else { return }
         if path.isEmpty { returnToSourceSelection(); return }
-        let parent = path.contains("/") ? String(path[..<path.lastIndex(of: "/")!]) : ""
+        let parent = openedFrom.removeValue(forKey: path) ?? (path.contains("/") ? String(path[..<path.lastIndex(of: "/")!]) : "")
+        if parent.isEmpty { openedFrom = [:] }
         loadPath(parent)
     }
 

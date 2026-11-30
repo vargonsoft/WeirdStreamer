@@ -845,6 +845,11 @@ func (s *Service) syncLibrary(ctx context.Context, lib config.MediaPath) error {
 			}
 			return nil
 		}
+		if d.IsDir() && path != root {
+			if _, other := config.OtherLibrary(path, lib); other {
+				return filepath.SkipDir // a library of its own inside this one's folder: its titles are its own
+			}
+		}
 		if !d.IsDir() && config.IsVideo(path) {
 			filesByFolder[filepath.Dir(path)] = append(filesByFolder[filepath.Dir(path)], path)
 		}

@@ -522,7 +522,9 @@ func (h *MediaHandler) newAdditions(r *http.Request, libs []config.MediaPath) ([
 			return nil, err
 		}
 		for _, a := range added {
-			arrivals = append(arrivals, arrival{a, lib})
+			if config.InLibrary(a.Path, lib) { // not a library's inside its folder: that one lists its own
+				arrivals = append(arrivals, arrival{a, lib})
+			}
 		}
 	}
 	items := []continueItem{}
