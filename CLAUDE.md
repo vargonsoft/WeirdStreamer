@@ -743,7 +743,9 @@ destination that isn't connected, or a failed install, makes it exit non-zero.
   one color, as a white card with a small logo: a fade, a title card, one color) 30 s further, up to 3½ minutes in; the first that isn't wins, else the least blank. A video
   shorter than a minute tries 30 s, 10 s and 1 s; a disc a tenth, a fifth and three tenths into its main
   title. Thumbnails under 1 KB count as broken, so a video black throughout still gets none. Existing
-  thumbnails stay until they're regenerated.
+  thumbnails stay until they're regenerated. A file whose thumbnail failed isn't tried again until its size or time
+  changes (or a restart, or Regenerate Thumbnails), except one the server couldn't open or read (`CheckReadable`:
+  refused, gone, the share failing), which is checked each time, so fixing its permissions brings its thumbnail.
 - **The home screen's libraries** (web `renderMedia`, Android `HomeTiles`, iPhone `FileBrowserScreen`): the TV
   Shows and Movies libraries come first, in config.yml's order (each client keeps the order the server listed them in; Settings' library list moves them: arrows on the web, phone and iPhone, the TV library dialog's Place in the list, `movePath`; `config/file.go` keeps the comment above the first library at the top), each with its kind's icon on its folder (Material movie and
   TV; in a corner badge over a folder picture; the browse response's `library_type`), then the Guide's tile,

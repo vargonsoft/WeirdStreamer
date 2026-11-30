@@ -32,6 +32,9 @@ type ThumbnailGenerator struct {
 	// their folder again doesn't retry (and log) them until the file changes, the server
 	// restarts, or the folder's thumbnails are refreshed.
 	failed map[string]fileStamp
+	// Files the server couldn't open or read (refused, gone, the share failing): looked at again each
+	// time, since fixing a file's permissions changes neither its size nor its time; logged once.
+	unreadable map[string]bool
 }
 
 type fileStamp struct {
@@ -44,7 +47,7 @@ type fileStamp struct {
 var ErrThumbnailFailedBefore = errors.New("its thumbnail failed before")
 
 func NewThumbnailGenerator() *ThumbnailGenerator {
-	return &ThumbnailGenerator{failed: map[string]fileStamp{}}
+	return &ThumbnailGenerator{failed: map[string]fileStamp{}, unreadable: map[string]bool{}}
 }
 
 // Forget lets filePath's thumbnail be tried again after a failure.
@@ -52,6 +55,7 @@ func (tg *ThumbnailGenerator) Forget(filePath string) {
 	tg.mu.Lock()
 	defer tg.mu.Unlock()
 	delete(tg.failed, filePath)
+	delete(tg.unreadable, filePath)
 }
 
 // GenerateThumbnailHash creates a unique hash for a file path
@@ -85,6 +89,14 @@ func GetThumbnailPath(baseDir, hash, ext string) (fullPath, urlPath string) {
 func (tg *ThumbnailGenerator) GenerateThumbnail(filePath string) (string, error) {
 	tg.mu.Lock()
 	defer tg.mu.Unlock()
+	if bad := CheckReadable(filePath); bad != nil {
+		if tg.unreadable[filePath] {
+			return "", fmt.Errorf("%w: %v", ErrThumbnailFailedBefore, bad)
+		}
+		tg.unreadable[filePath] = true
+		return "", bad
+	}
+	delete(tg.unreadable, filePath)
 	var stamp fileStamp
 	if st, err := os.Stat(filePath); err == nil {
 		stamp = fileStamp{st.Size(), st.ModTime().UnixNano(), Playable(filePath)}
