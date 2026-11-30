@@ -94,6 +94,7 @@ struct ServerSettingsTab: View {
     @State private var language = ""
     @State private var newGroup = ""
     @State private var newPath = ""
+    @State private var browsing = false
     @State private var newType = ""
     @State private var renaming: String?
     @State private var renameTo = ""
@@ -123,12 +124,19 @@ struct ServerSettingsTab: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 8) {
                 SectionTitle(text: "Media paths")
-                Text("The home screen shows the libraries in this order (TV Shows and Movies first) (the arrows move one).")
+                Text("The home screen shows the libraries in this order, TV Shows and Movies first; the arrows move one.")
                     .font(.caption).foregroundStyle(Palette.muted)
                 ForEach($paths) { $p in libraryCard($p) }
                 PhoneTextField(label: "New path on the server", text: $newPath, placeholder: "/path/to/media")
                 OptionMenu(label: "Library type", options: libraryTypes, value: $newType)
-                Button { addPath() } label: { Label("Add path", systemImage: "plus") }.buttonStyle(PhoneSecondaryButtonStyle())
+                HStack(spacing: 8) {
+                    // the server's folders, to pick the path from (as the web's Browse…)
+                    Button { browsing = true } label: { Label("Browse…", systemImage: "folder") }.buttonStyle(PhoneSecondaryButtonStyle())
+                    Button { addPath() } label: { Label("Add path", systemImage: "plus") }.buttonStyle(PhoneSecondaryButtonStyle())
+                }
+                .sheet(isPresented: $browsing) {
+                    FolderPickerSheet(typed: newPath, last: paths.last?.path) { newPath = $0; browsing = false }
+                }
 
                 SectionTitle(text: "Groups")
                 Text("Each user is in one group, and each library lists the groups that can see it. New users start in the default group (the star makes another one the default). Changes here apply right away.")
@@ -1109,6 +1117,101 @@ private struct StorageCard: View {
                 Text(formatBytes(bytes).isEmpty ? "0 B" : formatBytes(bytes)).font(.subheadline.weight(.semibold))
                 Text("\(bytes.formatted()) bytes").font(.caption).foregroundStyle(Palette.muted)
             }
+        }
+    }
+}
+
+/// A folder on the server's disk (Settings' folder picker; GET /api/config/folders): its folders (no hidden ones),
+/// what Up opens, whether it's the top, its videos, and the library it already is. Paths are the server's, whole.
+struct FolderListing: Decodable, Equatable {
+    let path: String
+    let parent: String
+    let top: Bool
+    let folders: [FolderEntry]
+    let videos: Int?
+    let library: String?
+}
+
+struct FolderEntry: Decodable, Equatable {
+    let name: String
+    let path: String
+}
+
+/// The server's folders, to pick a library's (as the web's openFolderPicker and Android's FolderPickerModel): it opens
+/// where `typed` points, else beside `last` (the last library's folder), else at the top; Use this folder hands the
+/// path back.
+private struct FolderPickerSheet: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    let typed: String
+    let last: String?
+    let onChoose: (String) -> Void
+    @State private var listing: FolderListing?
+    @State private var error: String?
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if let l = listing {
+                    Section {
+                        Text(l.path.isEmpty ? "This server's drives" : l.path).font(.subheadline.weight(.semibold))
+                        if let note { Text(note).font(.caption).foregroundStyle(Palette.muted) }
+                        if let error { Text(error).font(.caption).foregroundStyle(Palette.error) }
+                    }
+                    Section {
+                        if !l.top {
+                            Button { Task { await show(l.parent) } } label: { Label("..", systemImage: "arrow.up") }
+                        }
+                        ForEach(l.folders, id: \.path) { f in
+                            Button { Task { await show(f.path) } } label: { Label(f.name, systemImage: "folder") }
+                        }
+                        if l.folders.isEmpty { Text("No folders in here.").font(.caption).foregroundStyle(Palette.muted) }
+                    }
+                } else if let error {
+                    Text(error).foregroundStyle(Palette.error)
+                } else {
+                    ProgressView()
+                }
+            }
+            .navigationTitle("Choose a folder")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Use this folder") { if let p = listing?.path, !p.isEmpty { onChoose(p) } }
+                        .disabled(listing?.path.isEmpty ?? true)
+                }
+            }
+        }
+        .task {
+            let t = typed.trimmingCharacters(in: .whitespaces)
+            if !t.isEmpty { await show(t, opening: true) }
+            else if let last, !last.isEmpty { await show(last, opening: true, parent: true) }
+            else { await show("", opening: true) }
+        }
+    }
+
+    /// What the listing says of the folder: the library it already is, or its videos.
+    private var note: String? {
+        guard let l = listing else { return nil }
+        if let lib = l.library { return "Already the library \u{201C}\(lib)\u{201D}" }
+        if let v = l.videos, v > 0 { return "\(v) video\(v == 1 ? "" : "s") in this folder" }
+        return nil
+    }
+
+    /// Lists `path` ("" the top; its parent with `parent`); one that can't be listed keeps the folder shown (or,
+    /// opening, the top).
+    private func show(_ path: String, opening: Bool = false, parent: Bool = false) async {
+        guard let client = model.client else { return }
+        var query: [(String, String)] = []
+        if !path.isEmpty { query.append(("path", path)) }
+        if parent { query.append(("parent", "1")) }
+        do {
+            listing = try await client.get("/api/config/folders", query: query)
+            error = nil
+        } catch {
+            if opening && !path.isEmpty { await show(""); return }
+            self.error = errorText(error)
         }
     }
 }

@@ -129,6 +129,12 @@ interface ApiService {
     @GET("/api/config")
     suspend fun getConfig(): Response<JsonObject>
 
+    /** A folder on the server's disk, for picking a library's folder (admins): [path] null is the top (/ or Windows'
+     *  drives); [parent] "1" lists its parent instead. */
+    @GET("/api/config/folders")
+    suspend fun listFolders(@Query("path") path: String?, @Query("parent") parent: String? = null):
+        Response<com.vargon.weirdstreamer.api.models.FolderListing>
+
     @PUT("/api/config")
     suspend fun updateConfig(@Body config: JsonObject): Response<JsonObject>
 

@@ -362,6 +362,22 @@ data class TrickplaySettingsRequest(
     @SerializedName("use_gpu") val useGpu: Boolean? = null
 )
 
+/** A folder on the server's disk (Settings' folder picker): its folders (no hidden ones), what Up opens, whether it's the
+ *  top, its videos, and the library it already is. Paths are the server's, whole (never joined here: Windows' differ). */
+data class FolderListing(
+    @SerializedName("path") val path: String = "",
+    @SerializedName("parent") val parent: String = "",
+    @SerializedName("top") val top: Boolean = false,
+    @SerializedName("folders") val folders: List<FolderEntry> = emptyList(),
+    @SerializedName("videos") val videos: Int = 0,
+    @SerializedName("library") val library: String? = null,
+)
+
+data class FolderEntry(
+    @SerializedName("name") val name: String = "",
+    @SerializedName("path") val path: String = "",
+)
+
 /** One of the server's data folders and its size, for the Jobs tab's Storage card. */
 data class StorageUse(
     @SerializedName("name") val name: String = "",

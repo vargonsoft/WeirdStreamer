@@ -1,5 +1,8 @@
 package com.vargon.weirdstreamer.ui.components
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.filled.Folder
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -309,6 +312,8 @@ fun TvServerTab(server: ServerRepository, first: FocusRequester, up: FocusReques
     var entry by remember { mutableStateOf<TextEntry?>(null) }
     var choice by remember { mutableStateOf<ChoiceEntry?>(null) }
     var library by remember { mutableStateOf<Int?>(null) } // its index among the paths
+    val picker = rememberFolderPicker(server)
+    var browsing by remember { mutableStateOf(false) }
     var group by remember { mutableStateOf<String?>(null) }
     var showHardware by remember { mutableStateOf(false) }
 
@@ -330,6 +335,15 @@ fun TvServerTab(server: ServerRepository, first: FocusRequester, up: FocusReques
                 if (m.addPath(path, "")) { m.save(); library = m.paths.lastIndex }
             }
         }) { Icon(Icons.Default.Add, contentDescription = null) }
+    // the server's folders, to pick a library's from (as the web's Browse…): chosen, it's added as typing it is
+    TvSettingsRow("Browse for a library's folder", "Walk the server's folders and pick one", onClick = {
+        picker.open("", m.paths.lastOrNull()?.path)
+        browsing = true
+    }) { Icon(Icons.Default.Folder, contentDescription = null) }
+    if (browsing) TvFolderPicker(picker, onDismiss = { browsing = false }) { path ->
+        browsing = false
+        if (m.addPath(path, "")) { m.save(); library = m.paths.lastIndex }
+    }
 
     TvSectionTitle("Groups")
     TvNote("Each user is in one group, and each library lists the groups that can see it. New users start in the default group.")
@@ -1026,6 +1040,36 @@ private fun TvChangePasswordDialog(server: ServerRepository, onDismiss: () -> Un
         TvDialogButtons("Change password", onDismiss = onDismiss) { pw.change(onChanged = {
             Toast.makeText(context, "Password changed.", Toast.LENGTH_SHORT).show()
             onDismiss()
+
+
+/** The server's folders, to pick a library's: Up, then the folder's folders (OK opens one); Use this folder adds it. */
+@Composable
+private fun TvFolderPicker(picker: FolderPickerModel, onDismiss: () -> Unit, onChoose: (String) -> Unit) {
+    val l = picker.listing
+    val first = remember { FocusRequester() }
+    // the first row again once each folder is shown
+    LaunchedEffect(l?.path) { runCatching { first.requestFocus() } }
+    TvDialogFrame("Choose a folder", onDismiss, width = 820) {
+        TvNote(l?.path?.ifEmpty { "This server's drives" } ?: "Loading…", Modifier)
+        picker.note()?.let { TvNote(it) }
+        picker.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
+        // a long list scrolls within the dialog, so its buttons stay on screen
+        Column(Modifier.heightIn(max = 250.dp).verticalScroll(rememberScrollState())) {
+            var focusUsed = false
+            if (l != null && !l.top) {
+                TvValueRow("..  (up)", focus = first) { picker.show(l.parent) }
+                focusUsed = true
+            }
+            l?.folders.orEmpty().forEachIndexed { i, f ->
+                TvValueRow(f.name, focus = if (!focusUsed && i == 0) first else null) { picker.show(f.path) }
+            }
+            if (l != null && l.folders.isEmpty()) TvNote("No folders in here.")
+        }
+        TvDialogButtons("Use this folder", onDismiss = onDismiss, enabled = !l?.path.isNullOrEmpty()) {
+            l?.path?.takeIf { it.isNotEmpty() }?.let(onChoose)
+        }
+    }
+}
         }) }
     }
 }

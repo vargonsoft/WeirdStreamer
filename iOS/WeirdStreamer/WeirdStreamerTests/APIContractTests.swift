@@ -81,6 +81,16 @@ struct APIContractTests {
         #expect(a.languages == ["en", "fr"])
     }
 
+    @Test func folderPicker() throws {
+        // GET /api/config/folders (handlers.folderListing): the Settings folder picker's
+        let l = try decode(FolderListing.self, #"""
+        {"path":"/srv/media","parent":"/srv","top":false,"folders":[{"name":"Movies","path":"/srv/media/Movies"}],"videos":2,"library":"Media"}
+        """#)
+        #expect(l.folders.first?.path == "/srv/media/Movies" && l.parent == "/srv" && !l.top && l.videos == 2 && l.library == "Media")
+        let drives = try decode(FolderListing.self, #"{"path":"","parent":"","top":true,"folders":[{"name":"C:","path":"C:\\"}],"videos":0}"#)
+        #expect(drives.top && drives.library == nil && drives.folders.first?.path == "C:\\")
+    }
+
     @Test func waitLimits() throws {
         // GET /api/admin/jobs: the load with config.yml's wait limits (0: the default) and the defaults.
         let jobs = try decode(JobsResponse.self, #"""

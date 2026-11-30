@@ -249,7 +249,7 @@ redirects, this platform's tarball checked against SHA256SUMS, unpacked in `.upg
 by renames (a running program, setup.sh included, keeps its old file), what it replaced kept in `.previous/`;
 config.yml, `var/`, `ffmpeg/` and the service stay. A service of this folder is restarted, asking first while
 `/local/streams` (with local.key) says someone is watching. Libraries and the TMDB token are set in Settings: while there are no libraries,
-an admin's sign-in opens Settings at Media Paths (`openLibrarySettings` in `app.js`). Its Browse… button picks a library's folder on the server (`openFolderPicker`, from `GET /api/config/folders?path=`, admins only: folders without hidden ones, and how many videos are in it).
+an admin's sign-in opens Settings at Media Paths (`openLibrarySettings` in `app.js`). Its Browse… button picks a library's folder on the server (`openFolderPicker`, from `GET /api/config/folders?path=`, admins only: folders without hidden ones, and how many videos are in it); the apps have it too (Android `FolderPickerModel`: the phone's Browse… beside Add path fills the field, the TV's "Browse for a library's folder" row adds the library; iPhone `FolderPickerSheet`).
 
 ## Deploying the Android app
 

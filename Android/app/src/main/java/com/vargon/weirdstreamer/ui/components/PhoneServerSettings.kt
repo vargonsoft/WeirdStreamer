@@ -1,5 +1,9 @@
 package com.vargon.weirdstreamer.ui.components
 
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.Folder
 import com.vargon.weirdstreamer.api.models.TrickplaySettingsRequest
 import com.vargon.weirdstreamer.api.models.TrickplaySettings
 import kotlin.math.roundToInt
@@ -178,6 +182,9 @@ fun ServerSettingsTab(server: ServerRepository, onPlay: (path: String, name: Str
     var newPath by remember { mutableStateOf("") }
     var newType by remember { mutableStateOf("") }
     var removing by remember { mutableStateOf<PathEdit?>(null) }
+    val picker = rememberFolderPicker(server)
+    var browsing by remember { mutableStateOf(false) }
+    if (browsing) PhoneFolderPicker(picker, onDismiss = { browsing = false }) { newPath = it; browsing = false }
     var newGroupName by remember { mutableStateOf("") }
     var renaming by remember { mutableStateOf<String?>(null) }
     val paths = m.paths
@@ -190,7 +197,7 @@ fun ServerSettingsTab(server: ServerRepository, onPlay: (path: String, name: Str
         else -> LazyColumn(contentPadding = PaddingValues(16.dp)) {
             item { SectionTitle("Media paths") }
             item {
-                Text("The home screen shows the libraries in this order (TV Shows and Movies first) (the arrows move one).",
+                Text("The home screen shows the libraries in this order, TV Shows and Movies first; the arrows move one.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(bottom = 8.dp))
             }
@@ -251,11 +258,21 @@ fun ServerSettingsTab(server: ServerRepository, onPlay: (path: String, name: Str
                     OutlinedTextField(newPath, { newPath = it }, label = { Text("New path on the server") },
                         placeholder = { Text("/path/to/media") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     LibraryOptionMenu("Library type", libraryTypes, newType) { newType = it }
-                    OutlinedButton(shape = AppButtonShape, onClick = {
-                        if (m.addPath(newPath, newType)) { newPath = ""; newType = "" }
-                    }) {
-                        Icon(Icons.Default.Add, contentDescription = null)
-                        Spacer(Modifier.width(6.dp)); Text("Add path")
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        // the server's folders, to pick the path from (as the web's Browse…)
+                        OutlinedButton(shape = AppButtonShape, onClick = {
+                            picker.open(newPath, m.paths.lastOrNull()?.path)
+                            browsing = true
+                        }) {
+                            Icon(Icons.Default.Folder, contentDescription = null)
+                            Spacer(Modifier.width(6.dp)); Text("Browse…")
+                        }
+                        OutlinedButton(shape = AppButtonShape, onClick = {
+                            if (m.addPath(newPath, newType)) { newPath = ""; newType = "" }
+                        }) {
+                            Icon(Icons.Default.Add, contentDescription = null)
+                            Spacer(Modifier.width(6.dp)); Text("Add path")
+                        }
                     }
                 }
             }
@@ -1062,5 +1079,45 @@ private fun JobCard(j: BackgroundJob, now: Long, control: (String, String) -> Un
                     onClick = { control(j.id, if (j.paused) "resume" else "pause") }) { Text(if (j.paused) "Resume" else "Pause") }
             }
         }
+    }
+}
+
+
+/** The server's folders, to pick a library's: Up, then the folder's folders; Use this folder puts its path in the field. */
+@Composable
+private fun PhoneFolderPicker(picker: FolderPickerModel, onDismiss: () -> Unit, onChoose: (String) -> Unit) {
+    val l = picker.listing
+    androidx.compose.material3.AlertDialog(onDismissRequest = onDismiss, title = { Text("Choose a folder") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(l?.path?.ifEmpty { "This server's drives" } ?: "", style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold)
+                picker.note()?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                picker.error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+                LazyColumn(Modifier.heightIn(max = 360.dp)) {
+                    if (l != null && !l.top) item {
+                        FolderPickerRow("..", up = true) { picker.show(l.parent) }
+                    }
+                    items(l?.folders.orEmpty(), key = { it.path }) { f -> FolderPickerRow(f.name) { picker.show(f.path) } }
+                    if (l != null && l.folders.isEmpty()) item {
+                        Text("No folders in here.", style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(8.dp))
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            PhoneButton(onClick = { l?.path?.takeIf { it.isNotEmpty() }?.let(onChoose) }) { Text("Use this folder") }
+        },
+        dismissButton = { PhoneSecondaryButton(onClick = onDismiss) { Text("Cancel") } })
+}
+
+@Composable
+private fun FolderPickerRow(name: String, up: Boolean = false, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 10.dp, horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Icon(if (up) Icons.Default.ArrowUpward else Icons.Default.Folder, contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary)
+        Text(name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }

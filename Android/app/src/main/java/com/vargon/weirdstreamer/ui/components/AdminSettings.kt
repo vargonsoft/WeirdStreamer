@@ -1033,3 +1033,53 @@ internal fun trashDates(t: com.vargon.weirdstreamer.api.models.TrashItem): Strin
 internal fun restoreText(t: com.vargon.weirdstreamer.api.models.TrashItem) =
     "It goes back to its folder, " + (if (t.replacement.isNotEmpty()) "${t.replacement} goes back to the fixed copies, " else "") +
         "and its watch progress goes back to it. It's listed with the damaged videos again."
+
+
+// ---------------------------------------------------------------------------------------------
+// The folder picker (Settings' Media Paths, admins): walks the server's folders for a library's, as the web's
+// openFolderPicker. It opens where the typed path points, else beside the last library, else at the top.
+
+class FolderPickerModel(private val server: ServerRepository, private val scope: CoroutineScope) {
+    var listing by mutableStateOf<com.vargon.weirdstreamer.api.models.FolderListing?>(null); private set
+    var error by mutableStateOf<String?>(null); private set
+    var loading by mutableStateOf(false); private set
+
+    /** Opens at [typed] (a path typed so far), else beside [last] (the last library's folder), else the top. */
+    fun open(typed: String, last: String?) {
+        when {
+            typed.isNotBlank() -> show(typed.trim(), opening = true)
+            !last.isNullOrBlank() -> show(last, opening = true, parent = true)
+            else -> show("", opening = true)
+        }
+    }
+
+    /** Lists [path] ("" the top; its parent with [parent]); one that can't be listed keeps the folder shown (or,
+     *  opening, the top). */
+    fun show(path: String, opening: Boolean = false, parent: Boolean = false) {
+        scope.launch {
+            loading = true
+            val (l, err) = attempt { server.api.listFolders(path.ifEmpty { null }, if (parent) "1" else null) }
+            loading = false
+            if (l != null) {
+                listing = l
+                error = null
+            } else if (opening && path.isNotEmpty()) show("")
+            else error = err ?: "Couldn't open that folder"
+        }
+    }
+
+    /** What the listing says of the folder: the library it already is, or its videos. */
+    fun note(): String? = listing?.let { l ->
+        when {
+            l.library != null -> "Already the library \u201c${l.library}\u201d"
+            l.videos > 0 -> "${l.videos} video${if (l.videos == 1) "" else "s"} in this folder"
+            else -> null
+        }
+    }
+}
+
+@Composable
+fun rememberFolderPicker(server: ServerRepository): FolderPickerModel {
+    val scope = rememberCoroutineScope()
+    return remember(server.address) { FolderPickerModel(server, scope) }
+}
