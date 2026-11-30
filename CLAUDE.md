@@ -468,6 +468,8 @@ destination that isn't connected, or a failed install, makes it exit non-zero.
   `X-Stream-Error: unreadable`. Players then skip every fallback and show the reason under "Can't
   play this video" (`unreadableReason` on Android; the web checks codecs again on a `<video>`
   error). A read that fails partway through an original logs `Stopped serving …`.
+  The trickplay and styled-subtitles jobs' results name the videos they couldn't read and why (up to 3, by
+  library name and path below it, the reason without the disk path: `media/unreadable.go`); the log has each.
 - **Without ffmpeg:** background jobs (trickplay, intros and credits, styled subtitles, damaged
   videos) wait while ffmpeg or ffprobe isn't on the PATH (`ffmpegMissing`, checked in `busyFor`; the
   Jobs page says which), and store nothing about a file read then; the scanner leaves its format

@@ -354,7 +354,8 @@ func (j *AssJob) runOnce(ctx context.Context) string {
 
 	j.job.SetTotal(total)
 	j.job.Step(total - len(work))
-	videos, tracks, skipped := 0, 0, 0
+	videos, tracks := 0, 0
+	var unreadable unreadableList
 	for i, w := range work {
 		if !j.job.Wait(ctx, func() (bool, string) { return busyFor(w.path, j.streams) }) {
 			break
@@ -372,8 +373,17 @@ func (j *AssJob) runOnce(ctx context.Context) string {
 			break
 		}
 		if err != nil || statErr != nil {
-			skipped++
-			if statErr != nil || CheckReadable(w.path) != nil || ffmpegMissing() != "" {
+			why := err
+			if statErr != nil {
+				why = statErr
+			} else if bad := CheckReadable(w.path); bad != nil {
+				why = bad
+			} else if missing := ffmpegMissing(); missing != "" {
+				why = fmt.Errorf("%s isn't installed", missing)
+			}
+			unreadable.add(w.path, why)
+			if why != err {
+				log.Printf("ass: %s: %v (looked at again on the next run)", w.path, why)
 				continue // gone, the disk or share failed, or ffmpeg did: looked at again on the next run
 			}
 			// The file reads, but isn't a video ffmpeg understands.
@@ -413,10 +423,7 @@ func (j *AssJob) runOnce(ctx context.Context) string {
 		log.Printf("ass: copied %d track(s) out of %d video(s)", tracks, videos)
 	}
 	result := fmt.Sprintf("%s copied out of %s", plural(tracks, "track"), plural(videos, "video"))
-	if skipped > 0 {
-		result += fmt.Sprintf(", %d unreadable", skipped)
-	}
-	return result
+	return result + unreadable.summary()
 }
 
 func containsInt(list []int, n int) bool {

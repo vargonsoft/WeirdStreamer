@@ -562,7 +562,8 @@ func (j *TrickplayJob) Run(ctx context.Context) {
 		j.job.SetDetail(run.detail())
 		// Up to MaxTrickplayRunners videos at once, as many as the setting says (one ffmpeg keeps only a few cores busy); discs one at a
 		// time, since each decodes whole titles.
-		n, lengths, skipped := 0, 0, 0
+		n, lengths := 0, 0
+		var unreadable unreadableList
 		var mu, discs sync.Mutex
 		next := make(chan string)
 		var wg sync.WaitGroup
@@ -595,7 +596,7 @@ func (j *TrickplayJob) Run(ctx context.Context) {
 							lengths++
 						} else if ctx.Err() == nil { // not a read cut off by shutting down
 							failed[p] = true
-							skipped++
+							unreadable.add(p, fmt.Errorf("no length: %w", err))
 							log.Printf("trickplay: %s: no length: %v", p, err)
 						}
 						mu.Unlock()
@@ -619,7 +620,7 @@ func (j *TrickplayJob) Run(ctx context.Context) {
 						if !errors.Is(err, errUnreadableMedia) {
 							failed[p] = true
 						}
-						skipped++
+						unreadable.add(p, err)
 						log.Printf("trickplay: %s: %v", p, err)
 					}
 					mu.Unlock()
@@ -646,9 +647,7 @@ func (j *TrickplayJob) Run(ctx context.Context) {
 		if lengths > 0 {
 			result += fmt.Sprintf(", %d lengths filled in", lengths)
 		}
-		if skipped > 0 {
-			result += fmt.Sprintf(", %d unreadable", skipped)
-		}
+		result += unreadable.summary()
 		j.job.End(result)
 		j.job.NextIn(6 * time.Hour)
 		select {
