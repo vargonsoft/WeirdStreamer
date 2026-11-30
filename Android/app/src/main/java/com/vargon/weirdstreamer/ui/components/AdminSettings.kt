@@ -407,6 +407,15 @@ class GuideSettingsModel(val server: ServerRepository, private val scope: Corout
     /** Whether any typed channel has the library: then it's in no regular channel. */
     fun inTyped(id: String) = typed.any { id in it.libraries }
 
+    /** What a library's row says of the typed channels it's in: a folder library can be in nothing else. */
+    fun typedWhere(id: String, airs: Boolean): String {
+        val defs = typed.filter { id in it.libraries }
+        val n = defs.size
+        val names = defs.map { typeName(it.type) }.distinct().joinToString(", ")
+        val now = "Currently in $n ${if (airs) "typed " else ""}channel${if (n == 1) "" else "s"}${if (n > 0) " ($names)" else ""}."
+        return if (airs) now else "Can only be added to typed channels. $now"
+    }
+
     /** The groups that see [t]'s channels: those that can open every one of its libraries (null: none chosen). */
     fun groupsFor(t: TypedEdit): List<String>? {
         var out: List<String>? = null

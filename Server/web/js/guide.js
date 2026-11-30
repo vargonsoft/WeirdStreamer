@@ -1385,6 +1385,14 @@ function renderTypedChannels() {
     };
 }
 
+// What a library's row says of the typed channels it's in: a folder library can be in nothing else.
+function typedWhere(typed, airs, types) {
+    const names = [...new Set(typed.map(t => (types.find(ty => ty.id === t.type) || {}).name || t.type))];
+    const n = typed.length;
+    const now = `Currently in ${n} ${airs ? 'typed ' : ''}channel${n === 1 ? '' : 's'}${n ? ` (${names.join(', ')})` : ''}.`;
+    return airs ? now : 'Can only be added to typed channels. ' + now;
+}
+
 function renderGuideLibraries() {
     const data = guideTab.data;
     const box = document.getElementById('guide-libraries');
@@ -1399,17 +1407,16 @@ function renderGuideLibraries() {
         const name = el('td');
         name.append(el('div', '', l.name), el('div', 'settings-hint', libraryTypeName(l.type)));
         const where = el('td');
-        const typed = guideTab.typed.some(t => t.libraries.includes(l.id));
-        if (typed) {
-            where.appendChild(el('span', 'settings-hint', 'Its typed channels'));
-        } else if (l.type === 'movie' || l.type === 'tv') {
+        const airs = l.type === 'movie' || l.type === 'tv';
+        const typed = guideTab.typed.filter(t => t.libraries.includes(l.id));
+        if (typed.length || !airs) {
+            where.appendChild(el('span', 'settings-hint', typedWhere(typed, airs, data.types)));
+        } else {
             const select = el('select', 'settings-input');
             GUIDE_WHERE.forEach(o => select.appendChild(new Option(o.label, o.value)));
             select.value = cur.show_in_guide || 'off';
             select.onchange = () => { cur.show_in_guide = select.value; };
             where.appendChild(select);
-        } else {
-            where.appendChild(el('span', 'settings-hint', 'Only typed channels (Late Night) take folder libraries'));
         }
         const filler = el('td');
         const check = el('input');

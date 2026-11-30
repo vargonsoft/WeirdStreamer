@@ -127,12 +127,11 @@ fun GuideSettingsTab(server: ServerRepository) {
             items(m.libraries, key = { it.library.id }) { l ->
                 Column(Modifier.padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(l.library.name, style = MaterialTheme.typography.titleSmall)
-                    when {
-                        m.inTyped(l.library.id) -> Text("On its typed channels", style = MaterialTheme.typography.bodySmall,
+                    if (l.airs && !m.inTyped(l.library.id)) {
+                        LibraryOptionMenu("Show in Guide", libraryRowModes, l.showInGuide) { l.showInGuide = it }
+                    } else {
+                        Text(m.typedWhere(l.library.id, l.airs), style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        l.airs -> LibraryOptionMenu("Show in Guide", libraryRowModes, l.showInGuide) { l.showInGuide = it }
-                        else -> Text("${libraryKind(l.library.type)}: only typed channels (Late Night) take it",
-                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("Use for Guide Filler", modifier = Modifier.weight(1f))

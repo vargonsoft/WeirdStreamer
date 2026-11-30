@@ -94,13 +94,10 @@ struct GuideSettingsTab: View {
                 ForEach($libraries) { $l in
                     VStack(alignment: .leading, spacing: 6) {
                         Text(l.library.name).font(.headline)
-                        if inTyped(l.library.id) {
-                            Text("On its typed channels").font(.caption).foregroundStyle(Palette.muted)
-                        } else if l.airs {
+                        if l.airs && !inTyped(l.library.id) {
                             OptionMenu(label: "Show in Guide", options: libraryRowModes, value: $l.showInGuide)
                         } else {
-                            Text("\(guideLibraryKind(l.library.type)): only typed channels (Late Night) take it")
-                                .font(.caption).foregroundStyle(Palette.muted)
+                            Text(typedWhere(l.library.id, airs: l.airs, data)).font(.caption).foregroundStyle(Palette.muted)
                         }
                         Toggle("Use for Guide Filler", isOn: $l.guideFiller)
                         Divider().overlay(Palette.muted.opacity(0.35))
@@ -178,6 +175,19 @@ struct GuideSettingsTab: View {
     }
 
     private func inTyped(_ id: String) -> Bool { typed.contains { $0.libraries.contains(id) } }
+
+    /// What a library's row says of the typed channels it's in: a folder library can be in nothing else.
+    private func typedWhere(_ id: String, airs: Bool, _ data: GuideAdmin) -> String {
+        let defs = typed.filter { $0.libraries.contains(id) }
+        var names: [String] = []
+        for d in defs {
+            let name = data.types.first { $0.id == d.type }?.name ?? d.type
+            if !names.contains(name) { names.append(name) }
+        }
+        let n = defs.count
+        let now = "Currently in \(n) \(airs ? "typed " : "")channel\(n == 1 ? "" : "s")\(n > 0 ? " (\(names.joined(separator: ", ")))" : "")."
+        return airs ? now : "Can only be added to typed channels. " + now
+    }
 
     private func addTyped(_ data: GuideAdmin) {
         typed.append(TypedEdit(serverID: "", type: data.types.first?.id ?? "latenight", libraries: [], max: data.maxChannels,

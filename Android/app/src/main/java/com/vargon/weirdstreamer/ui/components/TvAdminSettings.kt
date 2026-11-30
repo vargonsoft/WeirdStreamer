@@ -596,11 +596,8 @@ fun TvGuideTab(server: ServerRepository, first: FocusRequester, up: FocusRequest
     TvNote("Show in Guide puts a movie or TV library's titles on the channels, by network and genre. Use for Guide Filler lends " +
         "its videos of 15 minutes or less to the gaps between programs.")
     m.libraries.forEachIndexed { i, l ->
-        val where = when {
-            m.inTyped(l.library.id) -> "On its typed channels"
-            l.airs -> "Show in Guide: " + optionLabel(libraryRowModes, l.showInGuide)
-            else -> "Only typed channels take it"
-        }
+        val where = if (l.airs && !m.inTyped(l.library.id)) "Show in Guide: " + optionLabel(libraryRowModes, l.showInGuide)
+            else m.typedWhere(l.library.id, l.airs)
         TvSettingsRow(l.library.name, "${libraryKind(l.library.type)} · $where · Filler: ${if (l.guideFiller) "On" else "Off"}",
             onClick = { libraryOpen = i }) { TvChevron() }
     }
@@ -1040,6 +1037,9 @@ private fun TvChangePasswordDialog(server: ServerRepository, onDismiss: () -> Un
         TvDialogButtons("Change password", onDismiss = onDismiss) { pw.change(onChanged = {
             Toast.makeText(context, "Password changed.", Toast.LENGTH_SHORT).show()
             onDismiss()
+        }) }
+    }
+}
 
 
 /** The server's folders, to pick a library's: Up, then the folder's folders (OK opens one); Use this folder adds it. */
@@ -1068,8 +1068,5 @@ private fun TvFolderPicker(picker: FolderPickerModel, onDismiss: () -> Unit, onC
         TvDialogButtons("Use this folder", onDismiss = onDismiss, enabled = !l?.path.isNullOrEmpty()) {
             l?.path?.takeIf { it.isNotEmpty() }?.let(onChoose)
         }
-    }
-}
-        }) }
     }
 }
