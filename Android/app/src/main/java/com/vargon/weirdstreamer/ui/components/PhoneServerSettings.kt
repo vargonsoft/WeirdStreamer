@@ -917,16 +917,11 @@ private fun WaitLimitsBox(l: com.vargon.weirdstreamer.api.models.JobLoad, save: 
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("When jobs wait", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            fields.chunked(2).forEachIndexed { row, pair ->
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    pair.forEachIndexed { j, f ->
-                        val i = row * 2 + j
-                        OutlinedTextField(values[i], { values[i] = it.filter(Char::isDigit); edited = true },
-                            label = { Text("${f.label} (${f.unit})") }, placeholder = { Text("Default: ${f.default}") },
-                            singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            modifier = Modifier.weight(1f))
-                    }
-                }
+            fields.forEachIndexed { i, f ->
+                OutlinedTextField(values[i], { values[i] = it.filter(Char::isDigit); edited = true },
+                    label = { Text("${f.label} (${f.unit})") }, placeholder = { Text("Default: ${f.default}") },
+                    singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.fillMaxWidth())
             }
             Text(WAIT_LIMITS_ABOUT, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {

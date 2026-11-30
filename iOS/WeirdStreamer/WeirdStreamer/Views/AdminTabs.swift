@@ -961,15 +961,10 @@ private struct WaitLimitsBox: View {
     var body: some View {
         CardBox {
             Text("When jobs wait").font(.headline)
-            ForEach(0..<2, id: \.self) { row in
-                HStack(spacing: 8) {
-                    ForEach(0..<2, id: \.self) { col in
-                        let i = row * 2 + col
-                        PhoneTextField(label: fields[i].label,
-                                       text: Binding(get: { values[i] }, set: { values[i] = $0.filter(\.isNumber); edited = true }),
-                                       placeholder: "Default: \(fields[i].def ?? 0)", keyboard: .numberPad)
-                    }
-                }
+            ForEach(0..<fields.count, id: \.self) { i in
+                PhoneTextField(label: fields[i].label,
+                               text: Binding(get: { values[i] }, set: { values[i] = $0.filter(\.isNumber); edited = true }),
+                               placeholder: "Default: \(fields[i].def ?? 0)", keyboard: .numberPad)
             }
             Text("Every job waits while the disk or share its file is on is busier than these. Disks 5 to 99%, shares (network shares and mergerfs pools) 5 to 10000 ms; the limit where no one plays can't be lower. A job already reading stops further up: a disk at four fifths of the way from its limit to 100%, a share at twice its time or 90 ms more. Empty is the default.")
                 .font(.caption).foregroundStyle(Palette.muted)
