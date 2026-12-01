@@ -255,6 +255,9 @@ func (p *planner) pick(t time.Time) (*Title, int, string) {
 	if p.ch.Kind == ChannelMovies {
 		return p.pickMovie(part, day)
 	}
+	if p.ch.AnyTime {
+		return p.pickShare()
+	}
 	if part == partPrime {
 		if title, item, track := p.pickWeekly(t, day); title != nil {
 			return title, item, track
@@ -434,6 +437,46 @@ func (p *planner) stripPool(part string, day time.Time) []*Title {
 	shuffle(pool, p.ch.Key+"|"+key)
 	p.pools[key] = pool
 	return pool
+}
+
+// pickShare is an any-time channel's next title: each title airs for a share of the channel's time as
+// large as its share of the channel's hours of video, so a big collection isn't aired as seldom as a
+// handful of clips. A title is due again a cycle (the channel's hours) over its airings (its hours over
+// its usual slot) after it last started; the title due first goes next, one never aired before any.
+// Only when a title last aired counts, so one added later takes its turns from then on.
+func (p *planner) pickShare() (*Title, int, string) {
+	type cand struct {
+		t       *Title
+		airings float64
+	}
+	var cs []cand
+	var cycle float64
+	for _, t := range p.ch.Titles {
+		h, slot := titleHours(t), t.typicalSlot().Hours()
+		if h <= 0 || slot <= 0 {
+			continue
+		}
+		n := max(1, h/slot)
+		cs = append(cs, cand{t, n})
+		cycle += n * slot
+	}
+	var best *Title
+	var bestDue time.Time
+	for _, c := range cs {
+		last, aired := p.st.lastAired[c.t.Key]
+		due := time.Time{}
+		if aired {
+			due = last.Add(time.Duration(cycle / c.airings * float64(time.Hour)))
+		}
+		if best == nil || due.Before(bestDue) {
+			best, bestDue = c.t, due
+		}
+	}
+	if best == nil {
+		return nil, 0, ""
+	}
+	// the strips' track, so a channel's series go on where they were
+	return best, p.nextItem("strip", best), "strip"
 }
 
 // pickMovie is the eligible movie that aired longest ago (or never), ties broken by the day.

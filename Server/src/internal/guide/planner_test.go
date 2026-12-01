@@ -2,6 +2,7 @@ package guide
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -329,5 +330,46 @@ func TestPlanQuarterHours(t *testing.T) {
 	empty := Plan(Channel{Key: "c", Kind: ChannelShows}, q, q.Add(time.Hour), NewState(set), nil)
 	if len(empty) == 0 || empty[0].Length != 15*time.Minute || !empty[0].End().Equal(from.Add(halfHour)) {
 		t.Errorf("empty channel from a quarter past = %+v", empty)
+	}
+}
+
+// An any-time channel airs each title for a share of its time as large as its share of the hours: a big
+// collection as often as its size asks, not as often as a title of two videos.
+func TestPlanShare(t *testing.T) {
+	hourly := func(key string, n int) *Title {
+		ti := &Title{Key: key, Kind: KindShow, Folder: true}
+		for i := range n {
+			ti.Items = append(ti.Items, Item{Path: key + "/" + strconv.Itoa(i), Duration: 58 * time.Minute})
+		}
+		return ti
+	}
+	big, small := hourly("big", 40), hourly("small", 4)
+	ch := Channel{Key: "typed:d/long:1", Kind: ChannelShows, AnyTime: true, Titles: []*Title{small, big}}
+	set := Settings{PrimeTime: 20, Location: time.UTC}
+	from := time.Date(2026, 11, 26, 0, 0, 0, 0, time.UTC)
+	st := NewState(set)
+	slots := Plan(ch, from, from.Add(44*time.Hour), st, nil)
+	count := map[string]int{}
+	for _, s := range slots {
+		if s.Kind == SlotProgram {
+			count[s.Title]++
+		}
+	}
+	if count["big"] != 40 || count["small"] != 4 {
+		t.Errorf("aired %v, want big 40 and small 4", count)
+	}
+	// a title added later starts level with the others, not behind them all
+	late := hourly("late", 4)
+	ch.Titles = append(ch.Titles, late)
+	end := slots[len(slots)-1].End()
+	more := Plan(ch, end, end.Add(11*time.Hour), st, nil)
+	n := 0
+	for _, s := range more {
+		if s.Kind == SlotProgram && s.Title == "late" {
+			n++
+		}
+	}
+	if n < 1 || n > 3 {
+		t.Errorf("late aired %d times of 11", n)
 	}
 }

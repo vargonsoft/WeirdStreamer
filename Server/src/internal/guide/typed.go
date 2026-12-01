@@ -31,36 +31,47 @@ var typedNames = map[string]string{TypedLateNight: "Late Night", "kids": "Kids",
 	"horror": "Horror"}
 
 // TypedChannelNames are each type's channels' names, in the order they're given (each has its logo,
-// logodesign.go's typedDesigns). A type's fifth channel and on is its first name and a number.
+// logodesign.go's typedDesigns). Past them the names go round again with a number (TypedNameAt).
 var TypedChannelNames = map[string][]string{
-	TypedLateNight: {"After Dark", "Nightcap", "Velvet Room", "Moonlight"},
-	"kids":         {"Kid Zone", "Playground", "Toy Box", "Jamboree"},
-	"cartoons":     {"Toon Time", "Doodle", "Funnybones", "Inkwell"},
-	"comedy":       {"Laugh Track", "Chuckles", "Punchline", "Giggles"},
-	"scifi":        {"Star Port", "Nebula", "Warp Drive", "Orbit"},
-	"drama":        {"Spotlight", "Stage Door", "Curtain Call", "Marquee"},
-	"reallife":     {"True Story", "Field Trip", "Lookout", "Almanac"},
-	"action":       {"Adrenaline", "Blast Zone", "Rapid Fire", "Stunt Show"},
-	"horror":       {"Graveyard Shift", "Creature Feature", "Spook House", "Haunt"},
+	TypedLateNight: {"After Dark", "Nightcap", "Velvet Room", "Moonlight", "Rendezvous", "Secrets", "Hot Nights", "Silk",
+		"Dreams", "Soft Touch", "Masquerade"},
+	"kids":     {"Kid Zone", "Playground", "Toy Box", "Jamboree", "Sandbox", "Lollipop", "Treehouse", "Sunny Side"},
+	"cartoons": {"Toon Time", "Doodle", "Funnybones", "Inkwell", "Squiggle", "Paintbox", "Wiggle Room", "Anvil Drop"},
+	"comedy":   {"Laugh Track", "Chuckles", "Punchline", "Giggles", "Knee Slapper", "Gag Reel", "Wisecrack", "Belly Laugh"},
+	"scifi":    {"Star Port", "Nebula", "Warp Drive", "Orbit", "Quasar", "Hyperspace", "Starfield", "Cosmos"},
+	"drama":    {"Spotlight", "Stage Door", "Curtain Call", "Marquee", "Encore", "Footlights", "Center Stage", "Premiere"},
+	"reallife": {"True Story", "Field Trip", "Lookout", "Almanac", "Dispatch", "Odyssey", "Close Up", "Chronicle"},
+	"action":   {"Adrenaline", "Blast Zone", "Rapid Fire", "Stunt Show", "Full Throttle", "Showdown", "Ricochet", "High Octane"},
+	"horror": {"Graveyard Shift", "Creature Feature", "Spook House", "Haunt", "Nightmare", "Shriek", "Crypt",
+		"Witching Hour"},
 }
 
-// TypedName is the name a typed channel of type typ takes: the first of its type's names no other
-// channel has (taken), else the type's first name and the first number free.
-func TypedName(typ string, taken map[string]bool) string {
+// TypedNameAt is the name of a type's i-th channel (from 0): its type's names in turn, from the fifth
+// with a number (After Dark 2, Nightcap 2…).
+func TypedNameAt(typ string, i int) string {
 	pool := TypedChannelNames[typ]
 	if len(pool) == 0 {
 		pool = []string{TypedTypeName(typ)}
 	}
-	for _, n := range pool {
-		if !taken[n] {
-			return n
+	name := pool[i%len(pool)]
+	if r := i / len(pool); r > 0 {
+		name += " " + strconv.Itoa(r+1)
+	}
+	return name
+}
+
+// TypedBaseName is a typed channel's name without its number ("Nightcap 2" is "Nightcap"), whose logo it has.
+func TypedBaseName(name string) string {
+	if i := strings.LastIndexByte(name, ' '); i > 0 {
+		if _, err := strconv.Atoi(name[i+1:]); err == nil {
+			for _, pool := range TypedChannelNames {
+				if slices.Contains(pool, name[:i]) {
+					return name[:i]
+				}
+			}
 		}
 	}
-	for i := 2; ; i++ {
-		if n := pool[0] + " " + strconv.Itoa(i); !taken[n] {
-			return n
-		}
-	}
+	return name
 }
 
 // IsTypedName says whether name is one a typed channel of type typ takes.
@@ -72,9 +83,8 @@ func IsTypedName(typ, name string) bool {
 	if len(pool) == 0 {
 		return name == TypedTypeName(typ)
 	}
-	rest, ok := strings.CutPrefix(name, pool[0]+" ")
-	_, err := strconv.Atoi(rest)
-	return ok && err == nil
+	base := TypedBaseName(name)
+	return base != name && slices.Contains(pool, base)
 }
 
 // TypedTypeName is a type's name.
@@ -122,13 +132,14 @@ var typedGroupOrder = []string{TypedSeries, TypedLong, TypedClips, TypedMovies}
 
 // Typed channels' sizes
 const (
-	typedMinHours   = 24      // a group with less joins the largest
-	typedSplitHours = 14 * 24 // a group is split while each part would have more
+	typedMinHours   = 24     // a group with less joins the largest
+	typedSplitHours = 3 * 24 // a group is split while each part would have more
 )
 
 // TypedChannels are a definition's channels: up to max, one per group with a day of content (the
 // smaller ones joining the largest), then the group with the most hours per channel split while each
-// part would have more than two weeks. Shows-like groups (series, long videos, clips) share channels;
+// part would have more than three days. Late Night puts its series and videos in one group (its clips' blocks
+// only with neither), so its channels mix every folder. Shows-like groups (series, long videos, clips) share channels;
 // movies have their own. Late Night channels air at any time. The service names them (TypedName).
 func TypedChannels(def, typ string, max int, groups map[string][]*Title) []Channel {
 	type group struct {
@@ -137,6 +148,12 @@ func TypedChannels(def, typ string, max int, groups map[string][]*Title) []Chann
 		hours  float64
 		movies bool
 		parts  int
+	}
+	if typ == TypedLateNight && len(groups[TypedSeries])+len(groups[TypedLong]) > 0 {
+		// Late Night mixes everything that isn't a movie in one pool (its channels each a mix of every
+		// folder); short clips are only filler then
+		pool := slices.Concat(groups[TypedSeries], groups[TypedLong])
+		groups = map[string][]*Title{TypedLong: pool, TypedMovies: groups[TypedMovies]}
 	}
 	var gs []*group
 	for _, k := range typedGroupOrder {

@@ -183,23 +183,32 @@ Guide library grouped by network and genre. For example a Kids type from two lib
   titles of that genre, shows and movies, by the regular channels' rules.
 - **How many.** Up to the number the admin sets (1 to 4), as the content allows: one per kind of content
   with at least a day of it (series; long videos; short clips), the rest joining the largest, then the
-  kind with the most hours per channel is split in two while it has more than two weeks for each. Each
-  channel keeps its place (its key is its kind and its part), so its number does too.
+  kind with the most hours per channel is split in two while it has more than three days for each (two
+  weeks, at first, left a library of 440 hours one channel). Each channel's key is its kind and its part.
 - **Numbers.** Each typed definition has a block of ten from 100 (100–109, 110–119…, 190–199), given when
-  it's added and kept. The overflow of the regular blocks goes on from 200.
-- **Names and logos** (settled 2026-11-26). Each type has four channel names, each with a logo of its own (a
-  symbol suited to it, in its own font), given in order to its channels: Late Night After Dark, Nightcap, Velvet
-  Room, Moonlight; Kids Kid Zone, Playground, Toy Box, Jamboree; Cartoons Toon Time, Doodle, Funnybones, Inkwell;
-  Comedy Laugh Track, Chuckles, Punchline, Giggles; Sci-Fi Star Port, Nebula, Warp Drive, Orbit; Drama Spotlight,
-  Stage Door, Curtain Call, Marquee; Real Life True Story, Field Trip, Lookout, Almanac; Action Adrenaline, Blast
-  Zone, Rapid Fire, Stunt Show; Horror Graveyard Shift, Creature Feature, Spook House, Haunt.
+  it's added and kept. The overflow of the regular blocks goes on from 200. Its channels are always numbered in
+  order from the block's first, with no gaps (2026-12-01: channels gone kept 100, 101 and 103, so the new ones
+  started at 102 out of order); a channel gone steps aside to a number no one sees.
+- **Names and logos** (settled 2026-11-26; more 2026-12-01). Each type has its channel names, each with a logo of
+  its own (a symbol suited to it, in its own font), given in order to its channels: Late Night After Dark, Nightcap,
+  Velvet Room, Moonlight, Rendezvous, Secrets, Hot Nights, Silk, Dreams, Soft Touch, Masquerade; Kids Kid Zone,
+  Playground, Toy Box, Jamboree, Sandbox, Lollipop, Treehouse, Sunny Side; Cartoons Toon Time, Doodle, Funnybones,
+  Inkwell, Squiggle, Paintbox, Wiggle Room, Anvil Drop; Comedy Laugh Track, Chuckles, Punchline, Giggles, Knee Slapper,
+  Gag Reel, Wisecrack, Belly Laugh; Sci-Fi Star Port, Nebula, Warp Drive, Orbit, Quasar, Hyperspace, Starfield,
+  Cosmos; Drama Spotlight, Stage Door, Curtain Call, Marquee, Encore, Footlights, Center Stage, Premiere; Real Life
+  True Story, Field Trip, Lookout, Almanac, Dispatch, Odyssey, Close Up, Chronicle; Action Adrenaline, Blast Zone,
+  Rapid Fire, Stunt Show, Full Throttle, Showdown, Ricochet, High Octane; Horror Graveyard Shift, Creature Feature,
+  Spook House, Haunt, Nightmare, Shriek, Crypt, Witching Hour. Names follow the channels' order, definition after
+  definition of a type, every planning; past the list they go round again with a number (After Dark 2…), each with
+  its name's logo.
 - **Libraries without TMDB** (plain folder libraries) are read from their files:
   - A folder is a **series** when most of its videos share a name apart from their numbers ("Show
     S01E05", "Episode 5", "1987"), with `Season N` and `Specials` folders read as its seasons. Its
     episodes air in order (SnnEnn, else the numbers), specials last.
-  - Any other folder is a **collection**: its videos air in a shuffled order, each once before any
-    again. A folder with fewer than five videos joins its parent's collection (the library's own loose
-    files are one).
+  - Any other folder is a **collection**: each of its long videos is a program of its own, aired mixed
+    with every other folder's. A folder with fewer than five videos joins its parent's collection (the
+    library's own loose files are one). A series whose episodes are mostly 15 minutes or less is a
+    collection of clips.
   - A collection's **short clips** (15 minutes or less) air in half-hour blocks (an hour when they're
     long) named for their folder. Each block is filled when it's scheduled, with the collection's clips aired
     longest ago, and its last minutes with the definition's other clips; the clips fill every channel's gaps,
@@ -209,8 +218,16 @@ Guide library grouped by network and genre. For example a Kids type from two lib
     Pier" (an episode's own title where its file name has one, else the file name without the series' name, its
     extension and tags like 1080p, with _ as spaces; when that leaves only its SnnEnn, the title is the folder's
     alone, as the guide shows the season and episode); a block's is its first clip's "and 3 more".
-- **Scheduling** is a network channel's: prime-time positions weekly, strips through the day, the
-  rest as the regular channels do. Collections and blocks are titles like shows, so they rotate too.
+- **Scheduling** of the genre types is a network channel's: prime-time positions weekly, strips through
+  the day, the rest as the regular channels do. Collections and blocks are titles like shows, so they rotate
+  too. **Late Night** (any time) instead gives each title a share of the channel's time as large as its
+  share of the hours (2026-12-01: rotating by title aired a 155-hour folder as often as a handful of clips):
+  a title is due again the channel's hours over its airings after it last started, the one due first goes
+  next, and one never aired before any.
+- **Late Night mixes its folders** (2026-12-01): its series and long videos are one pool, dealt across its
+  channels, so each channel is a mix of every folder, not a folder per channel. A folder isn't a show: its long
+  videos are programs of their own, and its short clips (and a "series" of clips) only filler. Blocks of clips
+  are only for a Late Night definition with nothing else.
 - **Voice-overs** are made for series and long videos, not for blocks of clips.
 
 ## The Guide tab (settled 2026-11-26)

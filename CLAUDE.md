@@ -918,7 +918,9 @@ What's built (server):
     The web draws them in the theme's text color, white on cards.
   - The artwork is made once by `cmd/logoart` (designs in `logodesign.go`), drawn with Google Fonts'
     OFL display faces. The fonts stay on the machine that ran it (`-fonts <folder>`; the families are
-    named in `logodesign.go`).
+    named in `logodesign.go`, the .ttf files from github.com/google/fonts' `ofl/<family>/` or `apache/<family>/`).
+    `-new` draws only the designs without artwork and keeps the rest, so a new logo needs only its own font (the
+    older logos' fonts are gone).
   - The outlines are saved in `guide/logoart/*.json`, which the server embeds: a logo per genre
     channel, and a pool of made-up stations that network channels take their call signs from
     (`PickStation`: none taken twice, none in another channel's font).
@@ -1039,9 +1041,16 @@ What's built (server):
   filler, `Slot.Parts`; `ProgramInfo.block`, no voice-overs), topped up by the definition's clips not aired in the
   last 2 hours, which fill all its channels' gaps.
   `TypedChannels` splits a definition's content: a channel per kind with a day of it, the rest joining the
-  largest, then splits while each part has two weeks. Each type has four channel names with logos of their own
-  (`TypedChannelNames`, `typedDesigns` in `logodesign.go`, `typed-*.json`), taken in order (`TypedName`; a fifth is
-  the first name and a number). A folder library's program is titled "<folder> - <the file's>" (`Title.Folder`):
+  largest, then splits while each part has three days. Late Night puts its series and long videos in one pool
+  (blocks only with nothing else), so each of its channels mixes every folder: a collection's long video is a title of
+  its own (`folder:<hash>:video`), and a series of clips (`shortEpisodes`) is clips. Its channels pick by share
+  (`pickShare`: each title due again the channel's hours over its airings after it last aired), not prime-time
+  positions and strips. Each type has its channel names (Late Night 11, the others 8) with logos of their own
+  (`TypedChannelNames`, `typedDesigns` in `logodesign.go`, `typed-*.json`), given with the numbers in the channels' order
+  at every planning (`TypedLineup`, in `renumber`: each definition's active channels from its block's first, by kind
+  then part; names through the type's, definition after definition, `TypedNameAt`, round again with a number,
+  "Nightcap 2" having Nightcap's logo, `TypedBaseName`; inactive ones step aside below 0; `Renumber` leaves typed
+  channels to it). A folder library's program is titled "<folder> - <the file's>" (`Title.Folder`):
   an episode's own title, else its file name cleaned (`fileTitle`, `episodeSummary`; nothing but SnnEnn: the folder's alone); a block's first clip "and
   N more". Late Night channels aren't previewed on the Guide channel. Nothing checked in names what a Late Night library holds.
 - **Settings' Guide tab** (admins; web, phone, TV, iPhone): `GET/PUT /api/admin/guide` (`handlers/guideadmin.go`):

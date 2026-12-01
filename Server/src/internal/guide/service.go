@@ -209,8 +209,6 @@ func (s *Service) Refresh(ctx context.Context) error {
 		switch {
 		case ch.Network && !IsStation(c.Name): // named before the pool of stations
 			rename = pickStation(ch.Key, byKey)
-		case ch.Type != "" && !IsTypedName(ch.Type, c.Name): // named before its type's names, or its type changed
-			rename = TypedName(ch.Type, takenNames(ch.Key, byKey))
 		}
 		if rename != "" {
 			c.Name = rename
@@ -296,7 +294,7 @@ func (s *Service) Refresh(ctx context.Context) error {
 			}
 		}
 	}
-	if err := s.renumber(typed); err != nil {
+	if err := s.renumber(typed, cfg.Guide.TypedChannels); err != nil {
 		return err
 	}
 	if err := s.db.DeleteGuideSlotsBefore(now.Add(-KeepHistory)); err != nil {
@@ -452,7 +450,7 @@ func (s *Service) addChannel(ch Channel, existing map[string]database.GuideChann
 	case ch.Network:
 		name = pickStation(ch.Key, existing)
 	case ch.Type != "":
-		name = TypedName(ch.Type, takenNames(ch.Key, existing))
+		name = TypedNameAt(ch.Type, 0) // TypedLineup names it in its place
 	}
 	c := database.GuideChannel{Key: ch.Key, LibraryID: ch.LibraryID, Name: name, Genre: ch.Genre,
 		Kind: ch.Kind, Color: Colors[hash(ch.Key)%uint64(len(Colors))], Active: true}
@@ -468,21 +466,34 @@ func (s *Service) addSpecial(sc SpecialChannel, existing map[string]database.Gui
 	return c, s.db.AddGuideChannel(c)
 }
 
-// renumber moves the channels numbered outside their blocks into them (numbers.go): first to
-// numbers no channel can have, then to their own, so no two hold one number on the way.
-func (s *Service) renumber(typed Typed) error {
+// renumber moves the channels numbered outside their blocks into them, and numbers and names the typed
+// channels in their order (numbers.go): first to numbers no channel can have, then to their own, so no two
+// hold one number on the way.
+func (s *Service) renumber(typed Typed, defs []config.TypedChannel) error {
 	all, err := s.db.GuideChannels()
 	if err != nil {
 		return err
 	}
-	moves := Renumber(all, typed)
+	var tds []TypedDef
+	for _, d := range defs {
+		tds = append(tds, TypedDef{ID: d.ID, Type: d.Type, First: d.Number})
+	}
+	moves, names := TypedLineup(all, tds)
+	for key, name := range names {
+		if err := s.db.SetGuideChannelName(key, name); err != nil {
+			return err
+		}
+	}
+	for key, n := range Renumber(all, typed) {
+		moves[key] = n
+	}
 	if len(moves) == 0 {
 		return nil
 	}
 	i := 0
 	for key := range moves {
 		i++
-		if err := s.db.SetGuideChannelNumber(key, -i); err != nil {
+		if err := s.db.SetGuideChannelNumber(key, -1_000_000-i); err != nil {
 			return err
 		}
 	}
@@ -491,7 +502,7 @@ func (s *Service) renumber(typed Typed) error {
 			return err
 		}
 	}
-	log.Printf("[GUIDE] Renumbered %d channels into their blocks", len(moves))
+	log.Printf("[GUIDE] Renumbered %d channels", len(moves))
 	return nil
 }
 
@@ -706,15 +717,4 @@ func (s *Service) typedContent(ctx context.Context, cfg *config.Config, def conf
 	}
 	sort.Slice(clips, func(i, j int) bool { return clips[i].Path < clips[j].Path })
 	return groups, clips, nil
-}
-
-// takenNames are the names the active channels besides key have.
-func takenNames(key string, existing map[string]database.GuideChannel) map[string]bool {
-	out := map[string]bool{}
-	for k, c := range existing {
-		if k != key && c.Active {
-			out[c.Name] = true
-		}
-	}
-	return out
 }

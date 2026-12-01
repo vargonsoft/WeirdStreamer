@@ -11,8 +11,9 @@ import (
 )
 
 // A folder library (no TMDB) read for typed channels (docs/GUIDE.md, "Typed channels"): a folder whose
-// videos mostly share a name apart from their numbers is a series; any other is a collection, aired in a
-// shuffled order, its short clips packed into blocks. Small collections join their parent's.
+// videos mostly share a name apart from their numbers is a series (of episodes longer than a clip); any
+// other folder's long videos are programs of their own, aired mixed with every other folder's, and its short
+// clips filler (or, for a definition with nothing else, blocks). Small collections join their parent's.
 
 // FolderFile is a folder library's video as the Guide reads it.
 type FolderFile struct {
@@ -38,8 +39,8 @@ var (
 	digits   = regexp.MustCompile(`\d+`)
 )
 
-// FolderTitles reads a folder library's videos (libraryID, named libraryName) as titles: series, collections
-// of long videos, and blocks of short clips (with the clips themselves, for filler).
+// FolderTitles reads a folder library's videos (libraryID, named libraryName) as titles: series, a title per
+// long video of the other folders, and blocks of short clips (with the clips themselves, for filler).
 func FolderTitles(libraryID, libraryName string, files []FolderFile) (series, long, blocks []*Title, clips []Clip) {
 	type file struct {
 		FolderFile
@@ -87,7 +88,7 @@ func FolderTitles(libraryID, libraryName string, files []FolderFile) (series, lo
 				Name: fileTitle(f.rel)}}
 		}
 		items, ok := seriesItems(sf)
-		if !ok {
+		if !ok || shortEpisodes(items) { // a series of clips is clips: filler
 			collections[dir] = append(collections[dir], fs...)
 			continue
 		}
@@ -137,9 +138,9 @@ func FolderTitles(libraryID, libraryName string, files []FolderFile) (series, lo
 			}
 		}
 		key := hashKey(libraryID + "/" + dir)
-		if len(longItems) > 0 {
-			shuffle(longItems, "long|"+dir) // each once before any again: the planner goes through them in turn
-			long = append(long, &Title{Key: "folder:" + key + ":long", Kind: KindShow, Name: name(dir), Folder: true, Items: longItems})
+		for _, it := range longItems { // each its own program, mixed with every other folder's
+			long = append(long, &Title{Key: "folder:" + hashKey(it.Path) + ":video", Kind: KindShow, Name: name(dir), Folder: true,
+				Items: []Item{it}})
 		}
 		if len(short) > 0 {
 			clips = append(clips, short...)
@@ -153,6 +154,16 @@ func FolderTitles(libraryID, libraryName string, files []FolderFile) (series, lo
 		}
 	}
 	return series, long, blocks, clips
+}
+
+// shortEpisodes says whether a series' episodes are clips (their median 15 minutes or less).
+func shortEpisodes(items []Item) bool {
+	lengths := make([]time.Duration, len(items))
+	for i, it := range items {
+		lengths[i] = it.Duration
+	}
+	slices.Sort(lengths)
+	return len(lengths) > 0 && lengths[len(lengths)/2] <= MaxClip
 }
 
 type seriesFile struct {

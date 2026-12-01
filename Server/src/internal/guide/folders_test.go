@@ -104,12 +104,22 @@ func TestFolderCollections(t *testing.T) {
 		files = append(files, ff("Shorts/"+who+"/Beach day with "+who+".mp4", 6))
 	}
 	files = append(files, ff("loose clip.mp4", 3), ff("another loose one.mp4", 4))
+	// a series of clips is clips
+	for i := range 6 {
+		files = append(files, ff("Minis/Mini S01E0"+strconv.Itoa(i+1)+".mp4", 3))
+	}
 	series, long, blocks, clips := FolderTitles("lib", "Library", files)
 	if len(series) != 0 {
 		t.Errorf("series %v", series[0].Name)
 	}
-	if len(long) != 1 || long[0].Name != "Features" || len(long[0].Items) != 5 {
-		t.Fatalf("long %+v", long)
+	// each long video is a program of its own, named for its folder
+	if len(long) != 5 {
+		t.Fatalf("long %d titles", len(long))
+	}
+	for _, l := range long {
+		if l.Name != "Features" || len(l.Items) != 1 || !l.Folder {
+			t.Errorf("long %+v", l)
+		}
 	}
 	names := map[string]int{}
 	for _, b := range blocks {
@@ -119,10 +129,10 @@ func TestFolderCollections(t *testing.T) {
 		}
 	}
 	// the people's folders (two clips each) join Shorts; the loose clips are the library's own
-	if names["Shorts"] != 14 || names["Library"] != 2 || len(names) != 2 {
+	if names["Shorts"] != 14 || names["Library"] != 2 || names["Minis"] != 6 || len(names) != 3 {
 		t.Errorf("blocks %v", names)
 	}
-	if len(clips) != 16 {
+	if len(clips) != 22 {
 		t.Errorf("%d clips", len(clips))
 	}
 }
@@ -147,7 +157,7 @@ func TestTypedChannelSplit(t *testing.T) {
 	}
 	check := func(max int, want ...string) {
 		t.Helper()
-		got := keys(TypedChannels("d", TypedLateNight, max, groups))
+		got := keys(TypedChannels("d", "comedy", max, groups))
 		if len(got) != len(want) {
 			t.Fatalf("max %d: %v, want %v", max, got, want)
 		}
@@ -162,12 +172,30 @@ func TestTypedChannelSplit(t *testing.T) {
 	check(2, "series:1", "long:1")
 	check(1, "series:1")
 	small := map[string][]*Title{TypedSeries: {hoursTitle("a", 10)}, TypedClips: {hoursTitle("b", 3)}}
-	if got := keys(TypedChannels("d", TypedLateNight, 4, small)); len(got) != 1 || got[0] != "series:1" {
+	if got := keys(TypedChannels("d", "comedy", 4, small)); len(got) != 1 || got[0] != "series:1" {
 		t.Errorf("small: %v", got)
 	}
+	// Late Night: series and videos in one pool, each channel a mix of them; clips only filler
 	chans := TypedChannels("d", TypedLateNight, 4, groups)
-	if !chans[0].AnyTime || chans[0].Type != TypedLateNight || chans[0].LibraryID != TypedLibraryID("d") {
-		t.Errorf("channel %+v", chans[0])
+	if got := keys(chans); strings.Join(got, " ") != "long:1 long:2 long:3 long:4" {
+		t.Errorf("late night: %v", got)
+	}
+	for _, c := range chans {
+		if !c.AnyTime || c.Type != TypedLateNight || c.LibraryID != TypedLibraryID("d") {
+			t.Errorf("channel %+v", c)
+		}
+		for _, ti := range c.Titles {
+			if ti.Key == "c1" {
+				t.Errorf("%s has the clips' block", c.Key)
+			}
+		}
+	}
+	if got := keys(TypedChannels("d", TypedLateNight, 4, small)); strings.Join(got, " ") != "long:1" {
+		t.Errorf("late night small: %v", got)
+	}
+	onlyClips := map[string][]*Title{TypedClips: {hoursTitle("b", 3)}}
+	if got := keys(TypedChannels("d", TypedLateNight, 4, onlyClips)); strings.Join(got, " ") != "clips:1" {
+		t.Errorf("late night of clips: %v", got)
 	}
 }
 
@@ -212,21 +240,22 @@ func TestPlanBlock(t *testing.T) {
 }
 
 func TestTypedNames(t *testing.T) {
-	taken := map[string]bool{}
 	var got []string
-	for range 5 {
-		n := TypedName("kids", taken)
-		taken[n] = true
-		got = append(got, n)
+	for i := range 10 {
+		got = append(got, TypedNameAt("kids", i))
 	}
-	want := []string{"Kid Zone", "Playground", "Toy Box", "Jamboree", "Kid Zone 2"}
+	want := []string{"Kid Zone", "Playground", "Toy Box", "Jamboree", "Sandbox", "Lollipop", "Treehouse", "Sunny Side",
+		"Kid Zone 2", "Playground 2"}
 	for i := range want {
 		if got[i] != want[i] {
 			t.Fatalf("%v, want %v", got, want)
 		}
 	}
-	if !IsTypedName("kids", "Kid Zone 2") || IsTypedName("kids", "WKBT") || IsTypedName("comedy", "Kid Zone") {
+	if !IsTypedName("kids", "Kid Zone 2") || !IsTypedName("kids", "Toy Box 3") || IsTypedName("kids", "WKBT") || IsTypedName("comedy", "Kid Zone") {
 		t.Error("IsTypedName")
+	}
+	if a := LogoFor("Playground 2", "Kids", false); a == nil || a.Name != "Playground" {
+		t.Error("Playground 2 has no Playground logo")
 	}
 	// every type's names have their logos
 	for typ, names := range TypedChannelNames {

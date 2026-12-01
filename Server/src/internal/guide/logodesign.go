@@ -73,7 +73,7 @@ var stationDesigns = []design{
 	{"WNSF", "Nosifer-Regular", "", "beside", "triangle", false},
 }
 
-// The typed channels' logos (typed.go's TypedChannelNames: four for each type, in order).
+// The typed channels' logos (typed.go's TypedChannelNames, in order).
 var typedDesigns = []design{
 	{"After Dark", "Limelight-Regular", "crescent", "beside", "ring", false},
 	{"Nightcap", "Damion-Regular", "martini", "beside", "disc", true},
@@ -111,6 +111,46 @@ var typedDesigns = []design{
 	{"Creature Feature", "Eater-Regular", "claw", "below", "ring", false},
 	{"Spook House", "Frijole-Regular", "ghost", "beside", "disc", false},
 	{"Haunt", "MetalMania-Regular", "bat", "below", "triangle", false},
+	// the further names (2026-12-01)
+	{"Rendezvous", "MarcellusSC-Regular", "champagne", "below", "rect", false},
+	{"Secrets", "PoiretOne-Regular", "keyhole", "below", "disc", false},
+	{"Hot Nights", "Yellowtail-Regular", "candle", "beside", "ring", true},
+	{"Silk", "Tangerine-Bold", "ribbon", "beside", "square", true},
+	{"Dreams", "GreatVibes-Regular", "cloudmoon", "below", "ring", true},
+	{"Soft Touch", "Satisfy-Regular", "feather", "beside", "disc", true},
+	{"Masquerade", "CinzelDecorative-Bold", "mask", "below", "rect", false},
+	{"Sandbox", "LuckiestGuy-Regular", "bucket", "beside", "square", false},
+	{"Lollipop", "Chewy-Regular", "lollipop", "beside", "disc", true},
+	{"Treehouse", "FingerPaint-Regular", "tree", "below", "triangle", false},
+	{"Sunny Side", "Coiny-Regular", "sun", "beside", "ring", false},
+	{"Squiggle", "GochiHand-Regular", "squiggle", "beside", "rect", true},
+	{"Paintbox", "Knewave-Regular", "brush", "beside", "block", false},
+	{"Wiggle Room", "Shojumaru-Regular", "spring", "below", "square", false},
+	{"Anvil Drop", "Ranchers-Regular", "anvil", "beside", "disc", false},
+	{"Knee Slapper", "Kavoon-Regular", "jester", "beside", "ring", false},
+	{"Gag Reel", "LondrinaSolid-Black", "pie", "beside", "rect", false},
+	{"Wisecrack", "Lemon-Regular", "zigzag", "below", "bar", false},
+	{"Belly Laugh", "Modak-Regular", "laughface", "below", "disc", false},
+	{"Quasar", "Oxanium[wght]", "quasar", "beside", "ring", false},
+	{"Hyperspace", "BakbakOne-Regular", "streaks", "below", "bar", false},
+	{"Starfield", "Syncopate-Bold", "stars3", "below", "rect", false},
+	{"Cosmos", "Electrolize-Regular", "galaxy", "beside", "disc", false},
+	{"Encore", "Prata-Regular", "rose", "beside", "ring", false},
+	{"Footlights", "Forum-Regular", "lamps", "below", "rect", false},
+	{"Center Stage", "DMSerifDisplay-Regular", "masks", "below", "square", false},
+	{"Premiere", "Bellefair-Regular", "ticket", "beside", "block", false},
+	{"Dispatch", "SpecialElite-Regular", "envelope", "beside", "rect", false},
+	{"Odyssey", "Philosopher-Bold", "compass", "beside", "disc", false},
+	{"Close Up", "Alata-Regular", "magnifier", "beside", "square", false},
+	{"Chronicle", "UnifrakturMaguntia-Book", "newspaper", "below", "ring", true},
+	{"Full Throttle", "SairaCondensed-ExtraBold", "gauge", "beside", "bar", false},
+	{"Showdown", "Smokum-Regular", "target", "below", "disc", false},
+	{"Ricochet", "TurretRoad-ExtraBold", "ricochet", "beside", "triangle", false},
+	{"High Octane", "Sarpanch-Black", "fuelcan", "below", "rect", false},
+	{"Nightmare", "Griffy-Regular", "spider", "below", "ring", false},
+	{"Shriek", "JollyLodger-Regular", "skull", "below", "disc", false},
+	{"Crypt", "NewRocker-Regular", "coffin", "beside", "square", false},
+	{"Witching Hour", "PirataOne-Regular", "clock", "beside", "rect", false},
 }
 
 // The channels of their own (not a library's titles): the Guide's listings, the weather and music.
@@ -120,8 +160,9 @@ var channelDesigns = []design{
 	{"Music", "SedgwickAveDisplay-Regular", "notes", "beside", "square", false},
 }
 
-// Design draws every logo's artwork with the fonts in fontDir (their .ttf files, by the names above).
-func Design(fontDir string) ([]Artwork, error) {
+// Design draws the logos' artwork with the fonts in fontDir (their .ttf files, by the names above): every
+// logo, or with skip those it doesn't skip (by artwork ID).
+func Design(fontDir string, skip func(id string) bool) ([]Artwork, error) {
 	fonts := map[string]*sfnt.Font{}
 	load := func(name string) (*sfnt.Font, error) {
 		if f := fonts[name]; f != nil {
@@ -141,10 +182,6 @@ func Design(fontDir string) ([]Artwork, error) {
 	var out []Artwork
 	for i, ds := range [][]design{genreDesigns, stationDesigns, channelDesigns, typedDesigns} {
 		for _, d := range ds {
-			f, err := load(d.font)
-			if err != nil {
-				return nil, err
-			}
 			id := "genre-" + slug(d.name)
 			switch i {
 			case 1:
@@ -153,6 +190,13 @@ func Design(fontDir string) ([]Artwork, error) {
 				id = "channel-" + slug(d.name)
 			case 3:
 				id = "typed-" + slug(d.name)
+			}
+			if skip != nil && skip(id) {
+				continue
+			}
+			f, err := load(d.font)
+			if err != nil {
+				return nil, err
 			}
 			p, bug := d.draw(f)
 			out = append(out, Artwork{ID: id, Name: d.name, Font: d.font, Bug: bug, Shapes: []artShape{{D: pathData(p)}}})

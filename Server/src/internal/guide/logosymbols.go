@@ -467,6 +467,339 @@ var symbols = map[string]func() path{
 		p.add(circleHole(pt{.5, .5}, .18))
 		return p
 	},
+	// The typed channels' further names' symbols
+	"champagne": func() path { // two flutes clinking, a sparkle where they meet
+		var p path
+		for _, side := range []float64{-1, 1} {
+			c := pt{.5 + side*.2, .98}
+			p.add(turned(c, side*.22, polygon(pt{c.x - .09, c.y - .9}, pt{c.x + .09, c.y - .9}, pt{c.x + .06, c.y - .45},
+				pt{c.x + .015, c.y - .4}, pt{c.x + .015, c.y - .06}, pt{c.x + .08, c.y - .03}, pt{c.x + .08, c.y},
+				pt{c.x - .08, c.y}, pt{c.x - .08, c.y - .03}, pt{c.x - .015, c.y - .06}, pt{c.x - .015, c.y - .4},
+				pt{c.x - .06, c.y - .45})))
+		}
+		p.add(polygon(starPoints(pt{.5, .1}, .1, .035, 4)...))
+		return p
+	},
+	"keyhole": func() path { // a round plate, a keyhole cut out
+		p := circle(pt{.5, .5}, .48)
+		ps := arcPoints(pt{.5, .4}, .13, 2.1, 2*math.Pi+1.04, 40)
+		ps = append(ps, pt{.6, .78}, pt{.4, .78})
+		p.add(polygon(reversed(ps)...))
+		return p
+	},
+	"candle": func() path { // a candle, its flame and a drip
+		p := rect(.34, .42, .32, .56, .02)
+		p.add(polygon(pt{.5, 0}, pt{.6, .2}, pt{.6, .28}, pt{.5, .36}, pt{.4, .28}, pt{.4, .2}))
+		p.add(rect(.6, .42, .07, .2, .035))
+		return p
+	},
+	"ribbon": func() path { // a band of silk in an S
+		var top, bottom []pt
+		for k := 0; k <= 48; k++ {
+			t := float64(k) / 48
+			x, y := .04+.92*t, .5-.3*math.Sin(2*math.Pi*t)
+			w := .03 + .1*math.Sin(math.Pi*t)
+			top = append(top, pt{x, y - w})
+			bottom = append(bottom, pt{x, y + w})
+		}
+		return polygon(append(top, reversed(bottom)...)...)
+	},
+	"cloudmoon": func() path { // a crescent moon over a cloud
+		p := circle(pt{.3, .72}, .16)
+		p.add(circle(pt{.52, .63}, .21))
+		p.add(circle(pt{.74, .73}, .15))
+		p.add(rect(.14, .72, .75, .17, .08))
+		outer := arcPoints(pt{.36, .3}, .27, math.Pi*0.3, math.Pi*1.7, 48)
+		inner := reversed(arcPoints(pt{.47, .24}, .22, math.Pi*0.55, math.Pi*1.45, 48))
+		p.add(polygon(append(outer, inner...)...))
+		return p
+	},
+	"feather": func() path { // a feather on a slant, its shaft cut out, the quill below
+		p := ellipse(pt{.57, .43}, .44, .15, -math.Pi/4, false)
+		p.add(turned(pt{.57, .43}, -math.Pi/4, polygon(reversed(rectPoints(.2, .42, .72, .02))...)))
+		p.add(stroke(pt{.08, .92}, pt{.3, .7}, .035))
+		return p
+	},
+	"mask": func() path { // a masquerade mask on its stick, its eyes cut out
+		p := ellipse(pt{.3, .42}, .27, .19, .18, false)
+		p.add(ellipse(pt{.7, .42}, .27, .19, -.18, false))
+		p.add(ellipse(pt{.29, .4}, .1, .055, .3, true))
+		p.add(ellipse(pt{.71, .4}, .1, .055, -.3, true))
+		p.add(stroke(pt{.8, .55}, pt{.92, 1}, .045))
+		return p
+	},
+	"bucket": func() path { // a sand pail and its handle
+		p := polygon(pt{.16, .38}, pt{.84, .38}, pt{.74, .98}, pt{.26, .98})
+		p.add(polygon(reversed(rectPoints(.21, .5, .58, .06))...))
+		p.add(sector(pt{.5, .38}, .27, .33, math.Pi, 2*math.Pi))
+		return p
+	},
+	"lollipop": func() path { // a swirled lollipop on its stick
+		p := circle(pt{.5, .36}, .34)
+		p.add(circleHole(pt{.5, .36}, .24))
+		p.add(circle(pt{.5, .36}, .16))
+		p.add(circleHole(pt{.5, .36}, .07))
+		p.add(rect(.465, .7, .07, .3, .02))
+		return p
+	},
+	"tree": func() path { // a tree with a little house in its branches
+		p := circle(pt{.5, .3}, .3)
+		p.add(circle(pt{.24, .48}, .18))
+		p.add(circle(pt{.76, .48}, .18))
+		p.add(polygon(reversed([]pt{{.43, .5}, {.43, .38}, {.5, .3}, {.57, .38}, {.57, .5}})...))
+		p.add(rect(.44, .6, .12, .4, 0))
+		return p
+	},
+	"sun": func() path { // a sun, its rays around it
+		p := circle(pt{.5, .5}, .24)
+		for i := range 10 {
+			a := 2 * math.Pi * float64(i) / 10
+			c, s := math.Cos(a), math.Sin(a)
+			p.add(stroke(pt{.5 + .32*c, .5 + .32*s}, pt{.5 + .48*c, .5 + .48*s}, .06))
+		}
+		return p
+	},
+	"squiggle": func() path { // a doodled line of loops
+		var ps []pt
+		for k := 0; k <= 160; k++ {
+			t := float64(k) / 160
+			ps = append(ps, pt{.12 + .76*t - .1*math.Sin(6*math.Pi*t), .5 - .22*math.Cos(6*math.Pi*t)*(1-.3*t)})
+		}
+		var p path
+		for k := 1; k < len(ps); k++ {
+			p.add(stroke(ps[k-1], ps[k], .08))
+			p.add(circle(ps[k], .04))
+		}
+		return p
+	},
+	"brush": func() path { // a paintbrush on a slant, a drop of paint below
+		p := stroke(pt{.92, .06}, pt{.46, .52}, .09)
+		p.add(turned(pt{.38, .6}, math.Pi/4, polygon(pt{.32, .52}, pt{.44, .52}, pt{.46, .64}, pt{.38, .8}, pt{.3, .64})))
+		p.add(circle(pt{.18, .86}, .08))
+		p.add(polygon(pt{.18, .7}, pt{.25, .83}, pt{.11, .83}))
+		return p
+	},
+	"spring": func() path { // a coiled spring
+		var p path
+		for i := range 5 {
+			y := .12 + .19*float64(i)
+			p.add(ellipseRing(pt{.5, y}, .4, .1, .05, 0))
+		}
+		return p
+	},
+	"anvil": func() path {
+		return polygon(pt{0, .2}, pt{.86, .2}, pt{1, .28}, pt{.84, .36}, pt{.7, .44}, pt{.64, .66}, pt{.82, .78}, pt{.82, .9},
+			pt{.18, .9}, pt{.18, .78}, pt{.36, .66}, pt{.32, .44}, pt{.2, .4}, pt{.04, .34})
+	},
+	"jester": func() path { // a jester's cap: three points, a bell on each
+		p := polygon(pt{.14, .9}, pt{.86, .9}, pt{.86, .78}, pt{.94, .26}, pt{.66, .56}, pt{.5, .1}, pt{.34, .56}, pt{.06, .26},
+			pt{.14, .78})
+		p.add(polygon(reversed(rectPoints(.14, .76, .72, .04))...))
+		for _, c := range []pt{{.94, .2}, {.5, .06}, {.06, .2}} {
+			p.add(circle(c, .065))
+		}
+		return p
+	},
+	"pie": func() path { // a cream pie: its dish, a heap of cream, a cherry
+		p := polygon(pt{0, .62}, pt{1, .62}, pt{.88, .82}, pt{.12, .82})
+		for i, x := range []float64{.24, .5, .76} {
+			p.add(circle(pt{x, .54 - .04*float64(i%2)}, .17))
+		}
+		p.add(circle(pt{.5, .22}, .1))
+		p.add(stroke(pt{.52, .14}, pt{.62, .02}, .03))
+		return p
+	},
+	"zigzag": func() path { // a crack down the middle
+		return polygon(pt{.42, 0}, pt{.62, 0}, pt{.5, .3}, pt{.7, .42}, pt{.44, .72}, pt{.6, .78}, pt{.3, 1}, pt{.38, .74},
+			pt{.24, .68}, pt{.46, .44}, pt{.3, .34})
+	},
+	"laughface": func() path { // a face laughing, its eyes shut, its mouth wide open
+		p := circle(pt{.5, .5}, .48)
+		p.add(polygon(reversed(append(arcPoints(pt{.5, .55}, .28, 0, math.Pi, 32), pt{.22, .55}))...))
+		for _, x := range []float64{.33, .67} {
+			p.add(polygon(reversed(append(arcPoints(pt{x, .38}, .1, math.Pi, 2*math.Pi, 16),
+				reversed(arcPoints(pt{x, .38}, .05, math.Pi, 2*math.Pi, 16))...))...))
+		}
+		return p
+	},
+	"quasar": func() path { // a bright core, its jets out both ways, its disk across
+		p := polygon(starPoints(pt{.5, .5}, .2, .08, 8)...)
+		p.add(polygon(pt{.47, .5}, pt{.5, 0}, pt{.53, .5}, pt{.5, 1}))
+		p.add(ellipseRing(pt{.5, .5}, .46, .14, .05, -.35))
+		return p
+	},
+	"streaks": func() path { // stars stretched into streaks, toward a point
+		var p path
+		for i := range 7 {
+			a := -math.Pi/2 + math.Pi*2*float64(i)/7 + .2
+			c, s := math.Cos(a), math.Sin(a)
+			p.add(polygon(pt{.5 + .14*c, .5 + .14*s}, pt{.5 + .5*c - .05*s, .5 + .5*s + .05*c}, pt{.5 + .5*c + .05*s, .5 + .5*s - .05*c}))
+		}
+		p.add(circle(pt{.5, .5}, .07))
+		return p
+	},
+	"stars3": func() path { // three stars, big to small
+		p := polygon(starPoints(pt{.32, .62}, .32, .13, 5)...)
+		p.add(polygon(starPoints(pt{.78, .32}, .2, .08, 5)...))
+		p.add(polygon(starPoints(pt{.82, .84}, .13, .05, 5)...))
+		return p
+	},
+	"galaxy": func() path { // a spiral galaxy: its core and two arms
+		p := circle(pt{.5, .5}, .13)
+		for _, a0 := range []float64{0, math.Pi} {
+			var out, in []pt
+			for k := 0; k <= 40; k++ {
+				t := float64(k) / 40
+				a := a0 + 3.4*t
+				r := .1 + .38*t
+				w := .1*(1-t) + .015
+				out = append(out, pt{.5 + (r+w)*math.Cos(a), .5 + (r+w)*math.Sin(a)})
+				in = append(in, pt{.5 + (r-w)*math.Cos(a), .5 + (r-w)*math.Sin(a)})
+			}
+			p.add(polygon(append(out, reversed(in)...)...))
+		}
+		return p
+	},
+	"rose": func() path { // a rose's bloom on its stem, a leaf
+		p := polygon(append([]pt{{.22, .08}, {.36, .2}, {.5, .04}, {.64, .2}, {.78, .08}},
+			arcPoints(pt{.5, .28}, .28, 0, math.Pi, 24)...)...)
+		p.add(polygon(reversed([]pt{{.5, .22}, {.58, .32}, {.5, .44}, {.42, .32}})...))
+		p.add(stroke(pt{.5, .55}, pt{.5, 1}, .05))
+		p.add(ellipse(pt{.65, .76}, .14, .06, -.6, false))
+		return p
+	},
+	"lamps": func() path { // a row of footlights shining up
+		p := rect(0, .82, 1, .14, .02)
+		for _, x := range []float64{.17, .5, .83} {
+			p.add(sector(pt{x, .82}, 0, .11, math.Pi, 2*math.Pi))
+			for _, a := range []float64{-.35, 0, .35} {
+				d := pt{math.Sin(a), -math.Cos(a)}
+				p.add(stroke(pt{x + .18*d.x, .78 + .18*d.y}, pt{x + .38*d.x, .78 + .38*d.y}, .04))
+			}
+		}
+		return p
+	},
+	"masks": func() path { // the masks of comedy and tragedy
+		p := ellipse(pt{.34, .42}, .26, .32, -.2, false)
+		p.add(ellipse(pt{.25, .34}, .06, .04, -.2, true))
+		p.add(ellipse(pt{.42, .31}, .06, .04, -.2, true))
+		p.add(polygon(reversed(append(arcPoints(pt{.35, .52}, .12, .2, math.Pi-.2, 16), pt{.23, .54}))...))
+		p.add(ellipse(pt{.73, .64}, .22, .3, .2, false))
+		p.add(ellipse(pt{.68, .56}, .05, .035, .5, true))
+		p.add(ellipse(pt{.84, .6}, .05, .035, -.1, true))
+		p.add(polygon(append(reversed(arcPoints(pt{.75, .86}, .1, math.Pi+.3, 2*math.Pi-.3, 16)), pt{.85, .83}, pt{.66, .8})...))
+		return p
+	},
+	"ticket": func() path { // an admission ticket, notched at its sides, a star cut out
+		p := polygon(pt{0, .22}, pt{1, .22}, pt{1, .4}, pt{.94, .5}, pt{1, .6}, pt{1, .78}, pt{0, .78}, pt{0, .6}, pt{.06, .5}, pt{0, .4})
+		p.add(polygon(reversed(starPoints(pt{.5, .5}, .17, .07, 5))...))
+		return p
+	},
+	"envelope": func() path { // an envelope, its flap a cut line
+		p := rect(0, .18, 1, .64, .03)
+		p.add(polygon(reversed([]pt{{.06, .24}, {.94, .24}, {.5, .56}})...))
+		return p
+	},
+	"compass": func() path { // a compass rose in its ring
+		p := ring(pt{.5, .5}, .4, .48)
+		p.add(polygon(pt{.5, .04}, pt{.58, .42}, pt{.96, .5}, pt{.58, .58}, pt{.5, .96}, pt{.42, .58}, pt{.04, .5}, pt{.42, .42}))
+		return p
+	},
+	"magnifier": func() path { // a magnifying glass
+		p := ring(pt{.4, .4}, .25, .36)
+		p.add(stroke(pt{.65, .65}, pt{.94, .94}, .11))
+		return p
+	},
+	"newspaper": func() path { // a folded newspaper, its columns cut out
+		p := rect(.06, .1, .88, .8, .02)
+		p.add(polygon(reversed(rectPoints(.13, .17, .74, .14))...))
+		for _, x := range []float64{.13, .52} {
+			for _, y := range []float64{.38, .5, .62, .74} {
+				p.add(polygon(reversed(rectPoints(x, y, .35, .05))...))
+			}
+		}
+		return p
+	},
+	"gauge": func() path { // a speedometer, its needle at the top of the dial
+		p := sector(pt{.5, .64}, .36, .46, math.Pi, 2*math.Pi)
+		for i := range 5 {
+			a := math.Pi + math.Pi*float64(i)/4
+			c, s := math.Cos(a), math.Sin(a)
+			p.add(stroke(pt{.5 + .26*c, .64 + .26*s}, pt{.5 + .34*c, .64 + .34*s}, .035))
+		}
+		p.add(stroke(pt{.5, .64}, pt{.78, .36}, .05))
+		p.add(circle(pt{.5, .64}, .07))
+		return p
+	},
+	"target": func() path { // a bullseye
+		p := ring(pt{.5, .5}, .34, .48)
+		p.add(ring(pt{.5, .5}, .14, .26))
+		p.add(circle(pt{.5, .5}, .07))
+		return p
+	},
+	"ricochet": func() path { // an arrow that bounced
+		p := stroke(pt{.04, .14}, pt{.48, .86}, .07)
+		p.add(stroke(pt{.48, .86}, pt{.84, .26}, .07))
+		p.add(polygon(pt{.98, .04}, pt{.92, .4}, pt{.7, .2}))
+		return p
+	},
+	"fuelcan": func() path { // a fuel can, its spout and handle cut out
+		p := polygon(pt{.18, .26}, pt{.66, .26}, pt{.84, .42}, pt{.84, 1}, pt{.18, 1})
+		p.add(polygon(reversed(rectPoints(.28, .34, .26, .08))...))
+		p.add(polygon(pt{.7, .26}, pt{.78, .2}, pt{.92, .02}, pt{.98, .08}, pt{.84, .3}))
+		return p
+	},
+	"spider": func() path { // a spider on its thread
+		p := circle(pt{.5, .6}, .14)
+		p.add(circle(pt{.5, .4}, .09))
+		p.add(stroke(pt{.5, 0}, pt{.5, .34}, .025))
+		for _, side := range []float64{-1, 1} {
+			for i, y := range []float64{.5, .58, .66, .74} {
+				knee := pt{.5 + side*.3, y - .12 + .04*float64(i)}
+				p.add(stroke(pt{.5, y}, knee, .035))
+				p.add(stroke(knee, pt{.5 + side*.44, y + .1 + .04*float64(i)}, .035))
+			}
+		}
+		return p
+	},
+	"skull": func() path { // a skull, its eyes and nose cut out
+		p := circle(pt{.5, .42}, .38)
+		p.add(rect(.3, .62, .4, .3, .06))
+		p.add(circleHole(pt{.36, .45}, .1))
+		p.add(circleHole(pt{.64, .45}, .1))
+		p.add(polygon(reversed([]pt{{.5, .58}, {.55, .7}, {.45, .7}})...))
+		return p
+	},
+	"coffin": func() path { // a coffin, a cross cut out
+		p := polygon(pt{.36, 0}, pt{.64, 0}, pt{.8, .26}, pt{.68, 1}, pt{.32, 1}, pt{.2, .26})
+		p.add(polygon(reversed([]pt{{.46, .2}, {.54, .2}, {.54, .32}, {.64, .32}, {.64, .4}, {.54, .4}, {.54, .66},
+			{.46, .66}, {.46, .4}, {.36, .4}, {.36, .32}, {.46, .32}})...))
+		return p
+	},
+	"clock": func() path { // a clock at midnight
+		p := ring(pt{.5, .5}, .4, .48)
+		for i := range 12 {
+			a := 2 * math.Pi * float64(i) / 12
+			c, s := math.Cos(a), math.Sin(a)
+			p.add(stroke(pt{.5 + .32*c, .5 + .32*s}, pt{.5 + .38*c, .5 + .38*s}, .03))
+		}
+		p.add(stroke(pt{.5, .5}, pt{.5, .14}, .05))
+		p.add(stroke(pt{.5, .5}, pt{.5, .24}, .08))
+		return p
+	},
+}
+
+// stroke is a straight band of width w from a to b.
+func stroke(a, b pt, w float64) path {
+	dx, dy := b.x-a.x, b.y-a.y
+	l := math.Hypot(dx, dy)
+	nx, ny := -dy/l*w/2, dx/l*w/2
+	return polygon(pt{a.x + nx, a.y + ny}, pt{b.x + nx, b.y + ny}, pt{b.x - nx, b.y - ny}, pt{a.x - nx, a.y - ny})
+}
+
+// turned is p rotated by a (radians, clockwise on screen) about c.
+func turned(c pt, a float64, p path) path {
+	return p.transform(translate(c.x, c.y).mul(rotate(a)).mul(translate(-c.x, -c.y)))
 }
 
 // symbol is a symbol filling the square at x, y of side s (centered, its shape kept).
