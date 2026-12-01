@@ -28,6 +28,9 @@ const sceneAfterCredits = 60.0
 type segmentsResponse struct {
 	Intro    *segmentJSON `json:"intro,omitempty"`
 	Credits  *segmentJSON `json:"credits,omitempty"`
+	// The credits' later stretches, in order: a film's credits on after a mid-credits scene. Skip Credits works
+	// in each as in the credits.
+	MoreCredits []*segmentJSON `json:"more_credits,omitempty"`
 	AutoSkip bool         `json:"auto_skip"`         // the user skips this show's intros and credits by themselves
 	ShowID   int          `json:"show_id,omitempty"` // the show an episode belongs to
 	// The episode after this one (on into the next season), for Skip Credits
@@ -57,8 +60,13 @@ func (h *MediaHandler) GetSegments(w http.ResponseWriter, r *http.Request) {
 	}
 	resp := segmentsResponse{Intro: toSegmentJSON(segs.Intro), Credits: toSegmentJSON(segs.Credits)}
 	if resp.Credits != nil {
-		if item, err := h.db.GetMediaItem(path); err == nil && item.Duration-resp.Credits.End > sceneAfterCredits {
-			resp.Credits.SceneAfter = true
+		for i := range segs.MoreCredits {
+			resp.MoreCredits = append(resp.MoreCredits, toSegmentJSON(&segs.MoreCredits[i]))
+		}
+		if item, err := h.db.GetMediaItem(path); err == nil {
+			for _, c := range append([]*segmentJSON{resp.Credits}, resp.MoreCredits...) {
+				c.SceneAfter = item.Duration-c.End > sceneAfterCredits
+			}
 		}
 	}
 	if lib, found := libraryForPath(path); found {

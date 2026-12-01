@@ -22,9 +22,10 @@ import (
 // crawl of white text, which only the last seconds of black were taken for), version 4 credits on
 // black after an episode's fingerprint match (music the episodes share before their credits), version 5
 // intros and credits from chapters (no intro chapter after the credits start; credits on through a title
-// card), so videos with either from chapters are looked at again too.
+// card), version 6 the credits' later stretches from chapters (after a mid-credits scene); so videos with
+// either from chapters are looked at again too.
 const (
-	SegmentAnalysisVersion = 5
+	SegmentAnalysisVersion = 6
 	creditsRecheckFrom     = 1
 )
 
@@ -261,6 +262,7 @@ type analyzedVideo struct {
 	path              string
 	duration          float64
 	intro, credits    *database.Span
+	moreCredits       []database.Span // the credits' later stretches (chapters')
 	opening, ending   []uint32 // fingerprints
 	openFrom, endFrom float64
 }
@@ -282,9 +284,12 @@ func (a *SegmentAnalyzer) analyzeDir(ctx context.Context, paths []string) {
 		if v.duration <= 0 {
 			continue
 		}
-		if intro, credits, err := ChapterSegments(ctx, p); err == nil {
+		if intro, credits, more, err := ChapterSegments(ctx, p); err == nil {
 			v.intro = span(intro, "chapters")
 			v.credits = span(credits, "chapters")
+			for _, m := range more {
+				v.moreCredits = append(v.moreCredits, *span(&m, "chapters"))
+			}
 		}
 	}
 
@@ -368,7 +373,7 @@ func (a *SegmentAnalyzer) analyzeDir(ctx context.Context, paths []string) {
 		if !ok {
 			continue // its library is gone from the settings since
 		}
-		if err := a.db.SaveAnalysis(key, v.intro, v.credits, SegmentAnalysisVersion); err != nil {
+		if err := a.db.SaveAnalysis(key, v.intro, v.credits, v.moreCredits, SegmentAnalysisVersion); err != nil {
 			log.Printf("segments: saving %s: %v", v.path, err)
 		}
 	}

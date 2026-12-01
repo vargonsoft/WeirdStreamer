@@ -108,17 +108,20 @@ func TestChapterSegmentsTitleCardInCredits(t *testing.T) {
 	chapters := []chapter{{0, 40, "Studio Logo"}, {40, 108, "Scene 2"}, {6680, 6836, "Scene 82"},
 		{6836, 6944, "End Credits"}, {6944, 6953, "Title Sequence"}, {6953, 6989, "Scene 85"},
 		{6989, 7407, "End Credits"}, {7407, 7504, "Scene 87"}, {7593, 7604, "Studio Logo"}, {7604, 7670.784, "End Credits"}}
-	intro, credits := chapterSegments(chapters)
+	intro, credits, more := chapterSegments(chapters)
 	if intro != nil {
 		t.Errorf("intro = %+v, want none (the title card is in the credits)", intro)
 	}
 	if credits == nil || credits.Start != 6836 || credits.End != 6953 {
 		t.Errorf("credits = %+v, want 6836 to 6953 (on to the mid-credits scene)", credits)
 	}
+	if len(more) != 2 || more[0] != (Segment{6989, 7407}) || more[1] != (Segment{7604, 7670.784}) {
+		t.Errorf("more credits = %+v, want the crawl and the last credits", more)
+	}
 	// an episode's: an intro early on, credits at the end
-	intro, credits = chapterSegments([]chapter{{0, 90, "Cold Open"}, {90, 120, "Opening"}, {120, 1300, "Episode"},
+	intro, credits, more = chapterSegments([]chapter{{0, 90, "Cold Open"}, {90, 120, "Opening"}, {120, 1300, "Episode"},
 		{1300, 1380, "Credits"}, {1380, 1400, "Preview"}})
-	if intro == nil || intro.Start != 90 || credits == nil || credits.Start != 1300 || credits.End != 1380 {
+	if intro == nil || intro.Start != 90 || credits == nil || credits.Start != 1300 || credits.End != 1380 || len(more) != 0 {
 		t.Errorf("episode: intro %+v, credits %+v", intro, credits)
 	}
 }

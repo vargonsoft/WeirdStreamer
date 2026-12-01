@@ -25,7 +25,8 @@ import kotlinx.coroutines.delay
 // season's shared audio, dark frames) or an admin marks them. The players offer to skip for the
 // first 10 seconds of either (and while their controls show during it); with the show's Auto
 // Skip on, they skip by themselves. Skipping credits goes on to the next episode, else closes; credits a
-// scene follows (`sceneAfter`, a film's mid-credits scene) are skipped to their end.
+// scene follows (`sceneAfter`, a film's mid-credits scene) are skipped to their end. A film's credits can come in
+// stretches (`moreCredits`: on after a mid-credits scene), each skipped the same way.
 
 /** The part of a video the player is in, to skip: the intro, or the credits. */
 data class SkipPrompt(val credits: Boolean, val segment: SegmentSpan) {
@@ -53,8 +54,8 @@ fun rememberSkipPrompt(
     val prompt = when {
         s == null -> null
         s.intro != null && t >= s.intro.start && t < s.intro.end - 0.5 -> SkipPrompt(false, s.intro)
-        s.credits != null && t >= s.credits.start && t < s.credits.end - 0.5 -> SkipPrompt(true, s.credits)
-        else -> null
+        else -> (listOfNotNull(s.credits) + s.moreCredits.orEmpty()).firstOrNull { t >= it.start && t < it.end - 0.5 }
+            ?.let { SkipPrompt(true, it) }
     }
     var fresh by remember(prompt) { mutableStateOf(true) }
     val autoSkipped = remember(path) { mutableSetOf<SkipPrompt>() }

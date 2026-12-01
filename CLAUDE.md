@@ -854,10 +854,12 @@ destination that isn't connected, or a failed install, makes it exit non-zero.
   original keeps all and plays it (`audioTrack` of `audioTracks`), and the chosen subtitle track is
   saved and shown offline (`subtitleTrack`).
 - **Skip Intro / Skip Credits** (`media/segments.go`, `segmentanalyzer.go`): from chapters (an intro chapter only
-  before the credits, in the first half; credits from the first credits chapter on through the credits and title
-  cards after it, up to the next scene: `chapterSegments`), a season's shared audio, or credits on black. Skip
-  Credits finishes the video (the next episode, else closes), except credits the video goes on more than a minute
-  after (`scene_after` in `/api/media/segments`: a film's mid-credits scene), which it skips to their end.
+  before the credits, in the first half; credits are stretches of a credits chapter and the credits and title
+  cards after it, up to the next scene: `chapterSegments`), a season's shared audio, or credits on black. The
+  first stretch is the credits (watched, the Guide, theme music); later ones (a film's credits on after a
+  mid-credits scene) are `more_credits` (the segments table's JSON column, chapters only), skipped as the credits
+  are. Skip Credits finishes the video (the next episode, else closes), except in a stretch the video goes on more
+  than a minute after (`scene_after` in `/api/media/segments`), which it skips to its end.
 - **Progress and resume:** players report position every 5s, on pause and at the end. The
   server decides "watched": leaving at or after the credits start (the segments table's), else the
   last 2 minutes of videos 20 minutes or longer, the end of shorter ones. Credits found or moved

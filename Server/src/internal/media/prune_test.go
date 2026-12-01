@@ -43,7 +43,7 @@ func TestPruneForgetsWhatIsGone(t *testing.T) {
 	for i := 0; i < 30; i++ {                               // most of a library missing at once: kept
 		add(filepath.Join(shows, "Show", fmt.Sprintf("E%02d.mkv", i)), i < 5)
 	}
-	db.SaveAnalysis("aaaaaaaa/Deleted.mkv", &database.Span{Start: 1, End: 2, Source: "chapters"}, nil, 1)
+	db.SaveAnalysis("aaaaaaaa/Deleted.mkv", &database.Span{Start: 1, End: 2, Source: "chapters"}, nil, nil, 1)
 
 	n, err := NewPruner(db).Prune(context.Background(), false)
 	if err != nil {

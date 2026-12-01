@@ -230,7 +230,7 @@ func TestCreditsFoundLaterFinishViewing(t *testing.T) {
 	db.SavePlayback(1, film, database.PlaybackUpdate{Position: 6568, Duration: 6790, UpdatedAt: now}, false)
 	db.SavePlayback(2, film, database.PlaybackUpdate{Position: 3000, Duration: 6790, UpdatedAt: now}, false)
 	// First found as only the last seconds of black: nothing finished.
-	if err := db.SaveAnalysis(film, nil, &database.Span{Start: 6736, End: 6790}, 2); err != nil {
+	if err := db.SaveAnalysis(film, nil, &database.Span{Start: 6736, End: 6790}, nil, 2); err != nil {
 		t.Fatal(err)
 	}
 	get := func(user int64) *models.Playback {
@@ -244,7 +244,7 @@ func TestCreditsFoundLaterFinishViewing(t *testing.T) {
 		t.Fatalf("finished before the credits: %+v", p)
 	}
 	// Found again where they really start.
-	if err := db.SaveAnalysis(film, nil, &database.Span{Start: 6447, End: 6790}, 3); err != nil {
+	if err := db.SaveAnalysis(film, nil, &database.Span{Start: 6447, End: 6790}, nil, 3); err != nil {
 		t.Fatal(err)
 	}
 	if p := get(1); !p.Watched || p.Position != 0 || p.ContinueState != 0 {

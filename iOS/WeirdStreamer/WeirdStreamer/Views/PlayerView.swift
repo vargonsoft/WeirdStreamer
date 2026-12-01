@@ -500,7 +500,9 @@ final class PlaybackModel {
         if let intro = segments?.intro, position >= intro.start, position < intro.end - 1 {
             return ("Skip Intro", intro.end, false)
         }
-        if let credits = segments?.credits, position >= credits.start, position < credits.end - 1 {
+        // the credits, or one of their later stretches (after a mid-credits scene)
+        let stretches = [segments?.credits].compactMap { $0 } + (segments?.moreCredits ?? [])
+        if let credits = stretches.first(where: { position >= $0.start && position < $0.end - 1 }) {
             // a scene after them (a film's mid-credits scene): on to their end, not the next video
             let goesOn = credits.sceneAfter != true && (nextDownload != nil || (download == nil && segments?.next != nil))
             return ("Skip Credits", credits.end, goesOn)

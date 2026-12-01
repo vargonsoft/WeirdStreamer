@@ -31,11 +31,12 @@ var (
 	creditsChapter = regexp.MustCompile(`(?i)^\s*(credits|end credits|closing credits|ending( credits| theme)?|ed|outro|end titles)\s*$`)
 )
 
-// ChapterSegments returns a file's chapters named like an intro or credits (nil for none).
-func ChapterSegments(ctx context.Context, path string) (intro, credits *Segment, err error) {
+// ChapterSegments returns a file's chapters named like an intro or credits (nil for none), and the credits'
+// later stretches.
+func ChapterSegments(ctx context.Context, path string) (intro, credits *Segment, more []Segment, err error) {
 	out, err := backgroundCommand(ctx, "ffprobe", "-v", "error", "-print_format", "json", "-show_chapters", Playable(path)).Output()
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	var probe struct {
 		Chapters []struct {
@@ -45,7 +46,7 @@ func ChapterSegments(ctx context.Context, path string) (intro, credits *Segment,
 		} `json:"chapters"`
 	}
 	if err := json.Unmarshal(out, &probe); err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	var chapters []chapter
 	for _, c := range probe.Chapters {
@@ -56,8 +57,8 @@ func ChapterSegments(ctx context.Context, path string) (intro, credits *Segment,
 		}
 		chapters = append(chapters, chapter{start, end, c.Tags["title"]})
 	}
-	intro, credits = chapterSegments(chapters)
-	return intro, credits, nil
+	intro, credits, more = chapterSegments(chapters)
+	return intro, credits, more, nil
 }
 
 type chapter struct {
@@ -66,32 +67,40 @@ type chapter struct {
 }
 
 // chapterSegments picks the intro and credits from chapters in order.
-//   - Credits start at the first credits chapter and run on through the chapters after it that are part of
-//     them (more credits, or a title card: a film's "Title Sequence" at the end of its opening-style end
-//     credits), up to the next scene: a mid-credits scene isn't skipped.
-//   - An intro is an intro chapter before the credits, in the first half: a title card among the credits
-//     isn't one (Thunderbolts*' "Title Sequence", 9 s after its first credits, showed Skip Intro there).
-func chapterSegments(chapters []chapter) (intro, credits *Segment) {
+//   - Credits are stretches of chapters: a credits chapter, and the chapters after it that are part of the credits
+//     (more credits, or a title card: a film's "Title Sequence" at the end of its opening-style end credits), up to
+//     the next scene. The first is the credits; later ones (after a mid-credits scene) are more.
+//   - An intro is an intro chapter before the credits, in the first half: a title card among the credits isn't
+//     one (Thunderbolts*' "Title Sequence", 9 s after its first credits, showed Skip Intro there).
+func chapterSegments(chapters []chapter) (intro, credits *Segment, more []Segment) {
 	if len(chapters) == 0 {
-		return nil, nil
+		return nil, nil, nil
 	}
 	half := chapters[len(chapters)-1].end / 2
-	for i, c := range chapters {
+	var stretches []Segment
+	for i := 0; i < len(chapters); i++ {
+		c := chapters[i]
 		if creditsChapter.MatchString(c.title) {
-			credits = &Segment{Start: c.start, End: c.end}
-			for _, next := range chapters[i+1:] {
-				if next.start-credits.End > 1 || !creditsChapter.MatchString(next.title) && !introChapter.MatchString(next.title) {
+			seg := Segment{Start: c.start, End: c.end}
+			for i+1 < len(chapters) {
+				next := chapters[i+1]
+				if next.start-seg.End > 1 || !creditsChapter.MatchString(next.title) && !introChapter.MatchString(next.title) {
 					break
 				}
-				credits.End = next.end
+				seg.End = next.end
+				i++
 			}
-			break
+			stretches = append(stretches, seg)
+			continue
 		}
-		if intro == nil && c.start < half && introChapter.MatchString(c.title) {
+		if intro == nil && len(stretches) == 0 && c.start < half && introChapter.MatchString(c.title) {
 			intro = &Segment{Start: c.start, End: c.end}
 		}
 	}
-	return intro, credits
+	if len(stretches) == 0 {
+		return intro, nil, nil
+	}
+	return intro, &stretches[0], stretches[1:]
 }
 
 // fingerprintStep is how much audio each Chromaprint point stands for, at its default settings.

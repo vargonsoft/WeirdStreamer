@@ -577,6 +577,8 @@ data class SegmentSpan(
 data class MediaSegments(
     @SerializedName("intro") val intro: SegmentSpan? = null,
     @SerializedName("credits") val credits: SegmentSpan? = null,
+    /** The credits' later stretches (a film's credits on after a mid-credits scene), skipped as the credits are. */
+    @SerializedName("more_credits") val moreCredits: List<SegmentSpan>? = null,
     @SerializedName("auto_skip") val autoSkip: Boolean = false,
     @SerializedName("show_id") val showId: Int = 0,
     @SerializedName("next") val next: ContinueItem? = null,

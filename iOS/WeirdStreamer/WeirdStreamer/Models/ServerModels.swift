@@ -525,6 +525,8 @@ struct SegmentSpan: Decodable {
 struct MediaSegments: Decodable {
     let intro: SegmentSpan?
     let credits: SegmentSpan?
+    /// The credits' later stretches (a film's credits on after a mid-credits scene), skipped as the credits are.
+    var moreCredits: [SegmentSpan]? = nil
     let autoSkip: Bool?
     let next: ContinueItem?
     let metadata: ContinueMetadata?

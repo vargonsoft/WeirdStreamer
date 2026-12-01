@@ -2206,7 +2206,9 @@ function isDiscImage(item) {
 // Skip Intro / Skip Credits: the server finds each video's intro and credits (chapters, a
 // season's shared audio, dark frames) or an admin marks them. The button shows for the first 10
 // seconds of either (and while fullscreen controls show during it); with the show's Auto Skip on,
-// the player skips by itself. Skipping credits goes on to the next episode, else closes.
+// the player skips by itself. Skipping credits goes on to the next episode, else closes; credits a scene
+// follows (scene_after: a film's mid-credits scene) skip to their end. A film's credits can come in stretches
+// (more_credits: on after a mid-credits scene), each skipped the same way.
 
 const SKIP_SHOWN_MS = 10000;
 
@@ -2226,13 +2228,18 @@ function updateSkipButton() {
     const p = player, btn = document.getElementById('player-skip');
     const s = p && p.segments;
     const t = s ? playerPosition() : 0;
-    const kind = !s ? null : ['intro', 'credits'].find(k => s[k] && t >= s[k].start && t < s[k].end - 0.5);
+    const within = seg => seg && t >= seg.start && t < seg.end - 0.5;
+    let kind = null, seg = null;
+    if (s && within(s.intro)) [kind, seg] = ['intro', s.intro];
+    else if (s) {
+        seg = [s.credits, ...(s.more_credits || [])].find(within) || null;
+        if (seg) kind = 'credits';
+    }
     if (!kind) {
         btn.hidden = true;
         if (p) p.skipFor = null;
         return;
     }
-    const seg = s[kind];
     const key = `${kind}:${seg.start}`;
     if (p.skipFor !== key) { // just entered it
         p.skipFor = key;
@@ -2240,7 +2247,7 @@ function updateSkipButton() {
         p.autoSkipped = p.autoSkipped || {};
         if (s.auto_skip && !p.autoSkipped[key]) {
             p.autoSkipped[key] = true;
-            skipSegment(kind);
+            skipSegment(kind, seg);
             return;
         }
     }
@@ -2248,10 +2255,11 @@ function updateSkipButton() {
     const controlsShown = document.fullscreenElement === box && !box.classList.contains('controls-hidden');
     btn.textContent = kind === 'intro' ? 'Skip Intro' : 'Skip Credits';
     btn.hidden = !(Date.now() - p.skipShownAt < SKIP_SHOWN_MS || controlsShown);
-    btn.onclick = (e) => { e.stopPropagation(); skipSegment(kind); };
+    btn.onclick = (e) => { e.stopPropagation(); skipSegment(kind, seg); };
 }
 
-function skipSegment(kind) {
+// Skips the intro, or the credits stretch seg.
+function skipSegment(kind, seg) {
     const p = player;
     if (!p || !p.segments) return;
     document.getElementById('player-skip').hidden = true;
@@ -2260,8 +2268,8 @@ function skipSegment(kind) {
         return;
     }
     // Credits with a scene after them (a film's mid-credits scene): on to it.
-    if (p.segments.credits.scene_after) {
-        seekTo(p.segments.credits.end);
+    if (seg.scene_after) {
+        seekTo(seg.end);
         return;
     }
     // Credits: this one's watched; on to the next episode, or done.

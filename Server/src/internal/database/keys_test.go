@@ -11,7 +11,7 @@ func TestClientPathKeysOnly(t *testing.T) {
 	const disk, client = "/srv/shows/Show/S01E01.mkv", "8838533a/Show/S01E01.mkv"
 	span := &Span{Start: 1, End: 2, Source: "manual"}
 	writes := map[string]func(key string) error{
-		"SaveAnalysis":       func(k string) error { return db.SaveAnalysis(k, span, nil, 1) },
+		"SaveAnalysis":       func(k string) error { return db.SaveAnalysis(k, span, nil, nil, 1) },
 		"SetManualSegment":   func(k string) error { return db.SetManualSegment(k, "intro", span) },
 		"SetSubtitleOffset":  func(k string) error { return db.SetSubtitleOffset(k, "stream:0", 100) },
 		"SaveDiscInfo":       func(k string) error { return db.SaveDiscInfo(k, 1, 2, []byte("{}")) },

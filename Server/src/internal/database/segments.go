@@ -2,6 +2,7 @@ package database
 
 import (
 	"database/sql"
+	"encoding/json"
 	"errors"
 )
 
@@ -19,6 +20,7 @@ CREATE TABLE IF NOT EXISTS segments (
 	credits_start REAL,
 	credits_end REAL,
 	credits_source TEXT NOT NULL DEFAULT '',
+	more_credits TEXT NOT NULL DEFAULT '', -- later credits stretches (JSON spans): after a mid-credits scene
 	analyzed INTEGER NOT NULL DEFAULT 0
 );`
 
@@ -43,6 +45,7 @@ func (db *DB) initSegmentSchema() error {
 	if _, err := db.mediaConn.Exec(segmentSchema); err != nil {
 		return err
 	}
+	_, _ = db.mediaConn.Exec("ALTER TABLE segments ADD COLUMN more_credits TEXT NOT NULL DEFAULT ''")
 	if _, err := db.mediaConn.Exec(subtitleOffsetSchema); err != nil {
 		return err
 	}
@@ -52,14 +55,16 @@ func (db *DB) initSegmentSchema() error {
 
 // Span is a part of a video, in seconds, and where it was found.
 type Span struct {
-	Start, End float64
-	Source     string // "chapters", "fingerprint", "black" or "manual"
+	Start  float64 `json:"start"`
+	End    float64 `json:"end"`
+	Source string  `json:"source"` // "chapters", "fingerprint", "black" or "manual"
 }
 
-// VideoSegments is a video's intro and credits (nil when it has none), and the analyzer version
-// that last looked.
+// VideoSegments is a video's intro and credits (nil when it has none), the credits' later stretches
+// (a film's credits on after a mid-credits scene), and the analyzer version that last looked.
 type VideoSegments struct {
 	Intro, Credits *Span
+	MoreCredits    []Span
 	Analyzed       int
 }
 
@@ -67,9 +72,9 @@ type VideoSegments struct {
 func (db *DB) GetSegments(path string) (VideoSegments, error) {
 	var out VideoSegments
 	var is, ie, cs, ce sql.NullFloat64
-	var isrc, csrc string
-	err := db.mediaConn.QueryRow(`SELECT intro_start, intro_end, intro_source, credits_start, credits_end, credits_source, analyzed
-		FROM segments WHERE path = ?`, path).Scan(&is, &ie, &isrc, &cs, &ce, &csrc, &out.Analyzed)
+	var isrc, csrc, more string
+	err := db.mediaConn.QueryRow(`SELECT intro_start, intro_end, intro_source, credits_start, credits_end, credits_source,
+		more_credits, analyzed FROM segments WHERE path = ?`, path).Scan(&is, &ie, &isrc, &cs, &ce, &csrc, &more, &out.Analyzed)
 	if errors.Is(err, sql.ErrNoRows) {
 		return out, nil
 	}
@@ -82,6 +87,19 @@ func (db *DB) GetSegments(path string) (VideoSegments, error) {
 	if cs.Valid && ce.Valid {
 		out.Credits = &Span{Start: cs.Float64, End: ce.Float64, Source: csrc}
 	}
+	if more != "" {
+		_ = json.Unmarshal([]byte(more), &out.MoreCredits)
+	}
+	// Only stretches after the credits (ones set by hand may end later than the analyzer's did)
+	if out.Credits != nil {
+		kept := out.MoreCredits[:0]
+		for _, m := range out.MoreCredits {
+			if m.Start >= out.Credits.End {
+				kept = append(kept, m)
+			}
+		}
+		out.MoreCredits = kept
+	}
 	return out, nil
 }
 
@@ -92,16 +110,25 @@ func spanValues(s *Span) (any, any, string) {
 	return s.Start, s.End, s.Source
 }
 
-// SaveAnalysis stores what the analyzer found for a video, keeping a part set by hand.
-func (db *DB) SaveAnalysis(path string, intro, credits *Span, version int) error {
+// SaveAnalysis stores what the analyzer found for a video, keeping a part set by hand. more are the
+// credits' later stretches.
+func (db *DB) SaveAnalysis(path string, intro, credits *Span, more []Span, version int) error {
 	if err := checkKey(path); err != nil {
 		return err
 	}
 	is, ie, isrc := spanValues(intro)
 	cs, ce, csrc := spanValues(credits)
+	moreJSON := ""
+	if len(more) > 0 {
+		b, err := json.Marshal(more)
+		if err != nil {
+			return err
+		}
+		moreJSON = string(b)
+	}
 	_, err := db.mediaConn.Exec(`
-		INSERT INTO segments (path, intro_start, intro_end, intro_source, credits_start, credits_end, credits_source, analyzed)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+		INSERT INTO segments (path, intro_start, intro_end, intro_source, credits_start, credits_end, credits_source, more_credits, analyzed)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(path) DO UPDATE SET
 			intro_start = CASE WHEN segments.intro_source = 'manual' THEN segments.intro_start ELSE excluded.intro_start END,
 			intro_end = CASE WHEN segments.intro_source = 'manual' THEN segments.intro_end ELSE excluded.intro_end END,
@@ -109,8 +136,9 @@ func (db *DB) SaveAnalysis(path string, intro, credits *Span, version int) error
 			credits_start = CASE WHEN segments.credits_source = 'manual' THEN segments.credits_start ELSE excluded.credits_start END,
 			credits_end = CASE WHEN segments.credits_source = 'manual' THEN segments.credits_end ELSE excluded.credits_end END,
 			credits_source = CASE WHEN segments.credits_source = 'manual' THEN 'manual' ELSE excluded.credits_source END,
+			more_credits = excluded.more_credits,
 			analyzed = excluded.analyzed`,
-		path, is, ie, isrc, cs, ce, csrc, version)
+		path, is, ie, isrc, cs, ce, csrc, moreJSON, version)
 	if err != nil {
 		return err
 	}
