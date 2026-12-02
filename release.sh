@@ -47,9 +47,9 @@
 #
 # The version is the app's: 0.0.1.<commit count>, the same build number as the APK.
 # It installs on no device: Android/deploy-release.sh does that.
-# What's built elsewhere (the Windows server; the Mac's server and IPA) runs in the background while
-# this machine runs the tests and builds the Linux servers and the APK; each such build's output is
-# shown when it's done.
+# What's built elsewhere (the Windows server; the Mac's server and IPA) and the APK run in the
+# background while this machine runs the tests and builds the Linux servers; each such build's
+# output is shown when it's done.
 set -euo pipefail
 cd "$(dirname "$0")"
 root=$PWD
@@ -348,10 +348,11 @@ build_ipa() {
     fi
 }
 
-# At once: what's built on other machines (the Windows one; the Mac's server, then the IPA) runs in
-# the background while this machine tests and builds its own (the tests first, so nothing here
-# slows them). Each background lane writes its own log, shown when it's done; one that fails stops
-# the release.
+# At once: what's built on other machines (the Windows one; the Mac's server, then the IPA) and the
+# APK run in the background while this machine tests and builds its Linux servers. The APK beside
+# the tests took 67 s for both instead of 111 s one after the other (the tests 51 s instead of 37 s,
+# on 28 threads). Each background lane writes its own log, shown when it's done; one that fails
+# stops the release.
 lane_names=() lane_pids=()
 lane() { # lane NAME COMMAND...: runs COMMAND in the background, its output in $stage/NAME.log
     local name=$1; shift
@@ -363,6 +364,20 @@ mac_lane() {
     if [ -n "$mac_host" ]; then echo "== Server for darwin-arm64"; build_darwin "$stage/bin-darwin-arm64"; fi
     if [ "$ipa" = 1 ]; then echo "== iPhone"; build_ipa "$out/WeirdStreamer-$version.ipa"; fi
 }
+apk=Android/app/build/outputs/apk/release/app-release.apk
+# android_lane: the APK, checked to carry this version, into $out.
+android_lane() {
+    (cd Android && ./gradlew :app:assembleRelease -q) || exit 1
+    local built
+    built=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["elements"][0]["versionName"])' \
+        "$(dirname "$apk")/output-metadata.json")
+    if [ "$built" != "${version%-dirty}" ]; then
+        echo "The APK says $built, not ${version%-dirty}." >&2
+        exit 1
+    fi
+    cp -p "$apk" "$out/WeirdStreamer-$version.apk"
+}
+lane "Android app" android_lane
 for target in "${targets[@]}"; do
     [ "$target" = windows-amd64 ] && lane "Windows server" build_windows "$stage/bin-$target"
 done
@@ -397,17 +412,6 @@ for target in "${targets[@]}"; do
         linux-*) echo "== Server for $target"; build_linux "${target#linux-}" "$stage/bin-$target" ;;
     esac
 done
-
-echo "== Android"
-(cd Android && ./gradlew :app:assembleRelease -q)
-apk=Android/app/build/outputs/apk/release/app-release.apk
-built=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["elements"][0]["versionName"])' \
-    "$(dirname "$apk")/output-metadata.json")
-if [ "$built" != "${version%-dirty}" ]; then
-    echo "The APK says $built, not ${version%-dirty}." >&2
-    exit 1
-fi
-cp -p "$apk" "$out/WeirdStreamer-$version.apk"
 
 wait_lanes
 for target in "${targets[@]}"; do
