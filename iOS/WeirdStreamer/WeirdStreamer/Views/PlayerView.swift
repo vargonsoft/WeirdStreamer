@@ -617,8 +617,9 @@ struct PlayerView: View {
     @State private var showDisc = false
     @State private var showTiming = false
     @State private var showSubtitleSearch = false
-    // Swipes (as Android's PhoneGestures): sideways seeks, applied on release; up and down set the
-    // brightness (left half) or the volume (right half) as the finger moves.
+    // Swipes (as Android's PhoneGestures), once the finger has moved `swipeStart`: sideways seeks
+    // (started in the middle half of the height), applied on release; up and down set the brightness
+    // (started in the left quarter of the width) or the volume (the right quarter) as the finger moves.
     @State private var swipe: PlayerSwipe?
     @State private var swipeCancelled = false   // a second finger came: this drag swipes no more
     @State private var swipeLast: CGSize = .zero // the drag's translation last time
@@ -796,8 +797,12 @@ struct PlayerView: View {
         UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.screen }.first
     }
 
-    /// A one-finger drag on the unzoomed picture: once past the slop, mostly sideways seeks, up or
-    /// down is brightness (left half) or volume (right half).
+    /// How far a finger moves before a swipe starts.
+    private let swipeStart: CGFloat = 24
+
+    /// A one-finger drag on the unzoomed picture: once it has moved `swipeStart`, sideways seeks if
+    /// it started in the middle half of the height, up or down is brightness if it started in the
+    /// left quarter of the width and volume in the right quarter; elsewhere it does nothing.
     private func swipeMoved(_ drag: DragGesture.Value) {
         guard !swipeCancelled, !showSpeed, !showDisc, videoArea.width > 0, videoArea.height > 0,
               !(showControls && drag.startLocation.y >= bottomControlsTop) else { return }
@@ -807,8 +812,12 @@ struct PlayerView: View {
         if let swipe {
             kind = swipe
         } else {
-            kind = abs(drag.translation.width) > abs(drag.translation.height) ? .seek
-                : (drag.startLocation.x < videoArea.width / 2 ? .brightness : .volume)
+            guard hypot(drag.translation.width, drag.translation.height) >= swipeStart else { return }
+            guard let started = swipeKind(start: drag.startLocation, moved: drag.translation, area: videoArea) else {
+                swipeCancelled = true // outside the swipe areas: this drag does nothing
+                return
+            }
+            kind = started
             swipe = kind
             swipeHide?.cancel()
             switch kind {
@@ -842,6 +851,17 @@ struct PlayerView: View {
             }
             swipeIndicator = .level(volume: kind == .volume, level: swipeLevel)
         }
+    }
+
+    /// The swipe a drag makes, as Android's `swipeKind`: sideways in the middle half of the height
+    /// seeks; up or down in the left quarter of the width is brightness, in the right quarter volume.
+    private func swipeKind(start: CGPoint, moved: CGSize, area: CGSize) -> PlayerSwipe? {
+        if abs(moved.width) > abs(moved.height) {
+            return start.y >= area.height * 0.25 && start.y <= area.height * 0.75 ? .seek : nil
+        }
+        if start.x <= area.width * 0.25 { return .brightness }
+        if start.x >= area.width * 0.75 { return .volume }
+        return nil
     }
 
     /// The swipe ended (a lift, or a second finger: `cancelled`): a seek is applied unless cancelled,

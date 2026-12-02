@@ -48,8 +48,11 @@ enum class PlayerSwipe { Seek, Brightness, Volume }
  * - two fingers pinch-zoom and pan (`onTransform`), as before, at any time; a second finger
  *   during a swipe cancels the swipe and zooms instead;
  * - one finger on a zoomed picture pans it;
- * - one finger on an unzoomed picture swipes: mostly sideways seeks, up or down on the left half
- *   is brightness and on the right half volume (`onSwipe` gets the move and the area's size).
+ * - one finger on an unzoomed picture swipes once it has moved `SWIPE_START` (well past the touch
+ *   slop, so a resting or tapping finger doesn't start one): sideways seeks if it started in the
+ *   middle half of the height, up or down is brightness if it started in the left quarter of the
+ *   width and volume in the right quarter (`swipeKind`); elsewhere it does nothing. `onSwipe` gets
+ *   the moves after the start and the area's size.
  * A tap is left to the clickable after it (it's cancelled once a drag takes over), and drags a
  * child takes (the seek bar, the trickplay row) are left alone.
  */
@@ -64,6 +67,7 @@ fun Modifier.phonePlayerGestures(
     awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false)
         val slop = viewConfiguration.touchSlop
+        val swipeStart = maxOf(SWIPE_START.toPx(), slop)
         var mode = 0 // 0 undecided, 1 pinch, 2 one-finger pan, 3 swipe
         var swipe: PlayerSwipe? = null
         var moved = Offset.Zero
@@ -90,20 +94,18 @@ fun Modifier.phonePlayerGestures(
                     val change = event.changes.firstOrNull { it.id == down.id } ?: break
                     if (change.isConsumed) break // a child's drag (seek bar, trickplay row)
                     moved += change.positionChange()
-                    if (moved.getDistance() > slop) {
-                        if (zoomed()) {
+                    if (zoomed()) {
+                        if (moved.getDistance() > slop) {
                             mode = 2
                             onTransform(moved, 1f)
-                        } else if (enabled()) {
-                            val kind = when {
-                                abs(moved.x) > abs(moved.y) -> PlayerSwipe.Seek
-                                down.position.x < size.width / 2 -> PlayerSwipe.Brightness
-                                else -> PlayerSwipe.Volume
-                            }
-                            swipe = kind
-                            mode = 3
-                            onSwipeStart(kind)
-                        } else break
+                            change.consume()
+                        }
+                    } else if (moved.getDistance() > swipeStart) {
+                        val kind = if (enabled()) swipeKind(down.position, moved, size) else null
+                        if (kind == null) break
+                        swipe = kind
+                        mode = 3
+                        onSwipeStart(kind)
                         change.consume()
                     }
                 }
@@ -112,6 +114,23 @@ fun Modifier.phonePlayerGestures(
         swipe?.let { onSwipeEnd(it, false) }
     }
 }
+
+/** How far a finger moves before a swipe starts (the touch slop is about 8 dp). */
+private val SWIPE_START = 24.dp
+
+/**
+ * The swipe a finger that went down at `start` and has moved `moved` makes, or none: sideways seeks
+ * in the middle half of the height; up or down is brightness in the left quarter of the width and
+ * volume in the right quarter.
+ */
+fun swipeKind(start: Offset, moved: Offset, size: IntSize): PlayerSwipe? =
+    if (abs(moved.x) > abs(moved.y)) {
+        PlayerSwipe.Seek.takeIf { start.y >= size.height * 0.25f && start.y <= size.height * 0.75f }
+    } else when {
+        start.x <= size.width * 0.25f -> PlayerSwipe.Brightness
+        start.x >= size.width * 0.75f -> PlayerSwipe.Volume
+        else -> null
+    }
 
 /** The window's brightness, 0 to 1: the player's own once set, else the system's. */
 fun Activity.playerBrightness(): Float {

@@ -599,11 +599,12 @@ destination that isn't connected, or a failed install, makes it exit non-zero.
   - Same transcode menu (a dropdown) and fallback to Compatibility (Auto) as the TV.
   - Touch (`PhoneGestures.kt`, `phonePlayerGestures`, one detector on the root `Box`, then
     `clickable` to show or hide the controls): two fingers pinch-zoom and pan; one finger pans a
-    zoomed picture; on an unzoomed one a sideways swipe seeks (the screen's width is 90 s, a
-    "+0:30 / 12:34" indicator, applied on release through `seekPlayer`), and up or down sets the
-    brightness on the left half (`window.attributes.screenBrightness`, given back to the system
-    when the player closes) or the media volume on the right (`AudioManager`), with a level
-    indicator. Drags the seek bar or trickplay row take are left to them.
+    zoomed picture; on an unzoomed one a swipe starts once the finger has moved 24 dp (`SWIPE_START`;
+    the iPhone's `swipeStart`, 24 pt) and only in its area (`swipeKind`): sideways from the middle half
+    of the height seeks (the screen's width is 90 s, a "+0:30 / 12:34" indicator, applied on release
+    through `seekPlayer`), and up or down from the left quarter of the width sets the brightness
+    (`window.attributes.screenBrightness`, given back to the system when the player closes) or from
+    the right quarter the media volume (`AudioManager`), with a level indicator; elsewhere a drag does nothing. Drags the seek bar or trickplay row take are left to them.
   - It has a subtitle menu like the TV's (tracks, online search, timing) and an Audio menu (files
     with more than one track) that works as the TV's.
   - Picture-in-picture (`PhonePip.kt`): going home while a video plays shrinks it into a window
