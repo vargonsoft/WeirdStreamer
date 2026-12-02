@@ -105,7 +105,7 @@ func (d folderDisc) readFile(parts ...string) ([]byte, error) {
 }
 
 // discInfoVersion changes when probing changes, so discs stored by older builds are probed again.
-const discInfoVersion = 6
+const discInfoVersion = 7
 
 // DiscInfo describes what a DVD disc image holds.
 type DiscInfo struct {
@@ -273,8 +273,9 @@ func (t *DiscTitle) SegmentAt(at float64) (int, float64) {
 }
 
 // InputArgs are the ffmpeg input options (with -i) that play segment i of the title at an angle,
-// starting seek seconds in. Seeking works in ffmpeg itself for whole titles; within a chained
-// PGC it doesn't, so the returned trim is how much the caller must cut after decoding.
+// starting seek seconds in. The returned trim is how much the caller must cut after decoding: a
+// whole title is sought by ffmpeg to just before the time (planDiscSeek); within a chained PGC
+// or from a chapter, it reads from the start of the PGC or chapter.
 func (t *DiscTitle) InputArgs(path string, i, angle int, seek float64) (args []string, trim float64) {
 	args = []string{"-f", "dvdvideo", "-title", strconv.Itoa(t.Number)}
 	if t.Padding {
@@ -293,7 +294,15 @@ func (t *DiscTitle) InputArgs(path string, i, angle int, seek float64) (args []s
 		args = append(args, "-chapter_start", strconv.Itoa(c))
 		trim = max(seek-t.Chapters[c-1], 0)
 	} else if seek > 0 {
-		args = append(args, "-ss", strconv.FormatFloat(seek, 'f', 3, 64))
+		// ffmpeg's seek lands seconds away and labels the landing as the time asked for: ask the
+		// seek that lands just before, and cut to the time (planDiscSeek).
+		request := seek
+		if plan, err := planDiscSeek(path, t.Number, seek); err == nil {
+			request, trim = plan.request, max(seek-plan.landing, 0)
+		} else {
+			log.Printf("[DISC] Seeking title %d of %s to %.3f s lands where ffmpeg puts it: %v", t.Number, path, seek, err)
+		}
+		args = append(args, "-ss", strconv.FormatFloat(request, 'f', 3, 64))
 	}
 	if angle > 1 && angle <= t.Angles {
 		args = append(args, "-angle", strconv.Itoa(angle))
@@ -501,6 +510,11 @@ func probeDisc(path string, prev *DiscInfo) (*DiscInfo, error) {
 				if len(segs) > 1 {
 					t.Segments = segs
 					t.Duration = segs[len(segs)-1].Start + segs[len(segs)-1].Duration
+				} else if starts := tt.programs[segs[0].PGC]; len(starts) >= segFirstPG(segs, segs[0].PGC) {
+					// ffprobe's length is the tables' count, 0.1% short for NTSC: the pictures'
+					// time, from the chapter the title starts at, as the chapters are.
+					t.Duration = segs[0].Duration - starts[segFirstPG(segs, segs[0].PGC)-1]
+					t.Segments[0].Duration = t.Duration
 				}
 			}
 		}
@@ -744,23 +758,13 @@ func (t dvdTitleTable) segments() []DiscSegment {
 }
 
 // readDVDTables reads the title table from VIDEO_TS.IFO and each title's chapters and PGC
-// lengths from its title set's IFO.
+// lengths from its title set's IFO, timed by the navigation packs (readPGCCells).
 func readDVDTables(path string) ([]dvdTitleTable, error) {
-	var fs dvdFiles
-	if info, err := os.Stat(path); err == nil && info.IsDir() {
-		fs = folderDisc(path)
-	} else {
-		f, err := fileio.Open(path)
-		if err != nil {
-			return nil, err
-		}
-		defer f.Close()
-		iso, err := openISO9660(f)
-		if err != nil {
-			return nil, err
-		}
-		fs = iso
+	fs, iso, closeFiles, err := openDiscFiles(path)
+	if err != nil {
+		return nil, err
 	}
+	defer closeFiles()
 	vmg, err := fs.readFile("VIDEO_TS", "VIDEO_TS.IFO")
 	if err != nil {
 		return nil, err
@@ -773,7 +777,11 @@ func readDVDTables(path string) ([]dvdTitleTable, error) {
 		return nil, errors.New("bad title table")
 	}
 	n := int(be16(vmg, srpt))
-	vtsCache := map[int][]byte{}
+	type titleSet struct {
+		ifo  []byte
+		vobs *discVOBs
+	}
+	sets := map[int]titleSet{}
 	var titles []dvdTitleTable
 	for i := 0; i < n; i++ {
 		e := srpt + 8 + 12*i
@@ -781,15 +789,22 @@ func readDVDTables(path string) ([]dvdTitleTable, error) {
 			break
 		}
 		angles, vtsn, ttn := int(vmg[e+1]), int(vmg[e+6]), int(vmg[e+7])
-		vts, ok := vtsCache[vtsn]
+		set, ok := sets[vtsn]
 		if !ok {
-			vts, _ = fs.readFile("VIDEO_TS", fmt.Sprintf("VTS_%02d_0.IFO", vtsn))
-			vtsCache[vtsn] = vts
+			set.ifo, _ = fs.readFile("VIDEO_TS", fmt.Sprintf("VTS_%02d_0.IFO", vtsn))
+			if set.ifo != nil {
+				set.vobs, _ = openDiscVOBs(path, iso, vtsn, set.ifo)
+			}
+			sets[vtsn] = set
 		}
 		tt := dvdTitleTable{angles: angles, pgcDuration: map[int]float64{}, programs: map[int][]float64{}}
-		if vts != nil {
-			tt.ptts = readPTTs(vts, ttn)
-			tt.pgcDuration, tt.programs = readPGCs(vts)
+		if set.ifo != nil {
+			tt.ptts = readPTTs(set.ifo, ttn)
+			var pgcs []int
+			for _, p := range tt.ptts {
+				pgcs = append(pgcs, p.pgc)
+			}
+			tt.pgcDuration, tt.programs = readPGCs(set.ifo, pgcs, set.vobs)
 		}
 		titles = append(titles, tt)
 	}
@@ -824,9 +839,11 @@ func readPTTs(vts []byte, ttn int) []ptt {
 	return ptts
 }
 
-// readPGCs returns, for each PGC in a title set IFO, its playback time and where each of its
-// programs starts. Program times add up the PGC's cells, counting each angle block once.
-func readPGCs(vts []byte) (map[int]float64, map[int][]float64) {
+// readPGCs returns, for the PGCs of a title set IFO asked for, each one's length and where each
+// of its programs starts on its timeline, in seconds: its cells' times as their pictures take
+// (readPGCCells, from vobs' navigation packs where they can be read), each angle block counted
+// once. A PGC without cells has its playback time (NTSC's made 0.1% longer).
+func readPGCs(vts []byte, pgcs []int, vobs *discVOBs) (map[int]float64, map[int][]float64) {
 	durations, programs := map[int]float64{}, map[int][]float64{}
 	if len(vts) < 0xD0 {
 		return durations, programs
@@ -835,40 +852,30 @@ func readPGCs(vts []byte) (map[int]float64, map[int][]float64) {
 	if off+8 > len(vts) {
 		return durations, programs
 	}
-	n := int(be16(vts, off))
-	for i := 0; i < n; i++ {
-		e := off + 8 + 8*i
-		if e+8 > len(vts) {
-			break
-		}
-		pgc := off + int(be32(vts, e+4))
-		if pgc+0xEC > len(vts) {
+	for _, n := range pgcs {
+		if _, done := durations[n]; done {
 			continue
 		}
-		durations[i+1] = dvdTime(vts[pgc+4 : pgc+8])
-		nPrograms, nCells := int(vts[pgc+2]), int(vts[pgc+3])
-		programMap, cellTable := pgc+int(be16(vts, pgc+0xE6)), pgc+int(be16(vts, pgc+0xE8))
-		if programMap+nPrograms > len(vts) || cellTable+24*nCells > len(vts) {
+		if pc, err := readPGCCells(vts, n, vobs); err == nil {
+			durations[n] = float64(pc.duration()) / ticksPerSecond
+			var starts []float64
+			for _, t := range pc.programStarts() {
+				starts = append(starts, float64(t)/ticksPerSecond)
+			}
+			programs[n] = starts
 			continue
 		}
-		// Start time of each cell on the PGC's timeline.
-		cellStart := make([]float64, nCells+1)
-		for c := 0; c < nCells; c++ {
-			cell := vts[cellTable+24*c:]
-			blockMode, blockType := cell[0]>>6, (cell[0]>>4)&3
-			length := dvdTime(cell[4:8])
-			if blockType == 1 && blockMode != 1 {
-				length = 0 // another angle of the block: same stretch of time
-			}
-			cellStart[c+1] = cellStart[c] + length
+		e := off + 8 + 8*(n-1)
+		if n < 1 || n > int(be16(vts, off)) || e+8 > len(vts) {
+			continue
 		}
-		starts := make([]float64, nPrograms)
-		for p := 0; p < nPrograms; p++ {
-			if entry := int(vts[programMap+p]); entry >= 1 && entry <= nCells {
-				starts[p] = cellStart[entry-1]
+		if pgc := off + int(be32(vts, e+4)); pgc+8 <= len(vts) {
+			d := dvdTicks(vts[pgc+4 : pgc+8])
+			if vts[pgc+7]&0xC0 == 0xC0 {
+				d = d * 1001 / 1000
 			}
+			durations[n] = float64(d) / ticksPerSecond
 		}
-		programs[i+1] = starts
 	}
 	return durations, programs
 }
@@ -898,17 +905,6 @@ func segFirstPG(segs []DiscSegment, pgc int) int {
 		}
 	}
 	return 1
-}
-
-// dvdTime decodes a DVD playback time: BCD hours, minutes, seconds, and frames with the frame
-// rate in the top two bits.
-func dvdTime(b []byte) float64 {
-	bcd := func(v byte) float64 { return float64(v>>4)*10 + float64(v&0x0f) }
-	fps := 30.0 / 1.001
-	if b[3]>>6 == 1 {
-		fps = 25
-	}
-	return bcd(b[0])*3600 + bcd(b[1])*60 + bcd(b[2]) + bcd(b[3]&0x3f)/fps
 }
 
 func be16(b []byte, off int) uint16 { return binary.BigEndian.Uint16(b[off:]) }
@@ -998,13 +994,13 @@ func IsNonDiscISOWithin(path string, wait time.Duration) bool {
 	return IsNotVideoDisc(err)
 }
 
-// readFile reads a file by its path components (case-insensitive), up to 16 MB.
-func (fs *iso9660) readFile(parts ...string) ([]byte, error) {
-	lba, size := fs.rootLBA, fs.rootSize
+// locate finds a file by its path components (case-insensitive): where it starts and its size.
+func (fs *iso9660) locate(parts ...string) (lba, size uint32, err error) {
+	lba, size = fs.rootLBA, fs.rootSize
 	for i, part := range parts {
 		entries, err := fs.list(lba, size)
 		if err != nil {
-			return nil, err
+			return 0, 0, err
 		}
 		found := false
 		for _, e := range entries {
@@ -1014,8 +1010,17 @@ func (fs *iso9660) readFile(parts ...string) ([]byte, error) {
 			}
 		}
 		if !found {
-			return nil, fmt.Errorf("%s %w", strings.Join(parts, "/"), errNotOnDisc)
+			return 0, 0, fmt.Errorf("%s %w", strings.Join(parts, "/"), errNotOnDisc)
 		}
+	}
+	return lba, size, nil
+}
+
+// readFile reads a file by its path components (case-insensitive), up to 16 MB.
+func (fs *iso9660) readFile(parts ...string) ([]byte, error) {
+	lba, size, err := fs.locate(parts...)
+	if err != nil {
+		return nil, err
 	}
 	if size > 16<<20 {
 		return nil, errors.New("file too large")

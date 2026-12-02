@@ -47,12 +47,10 @@ Requests saved for later, newest last.
       player draws them as PGS over the transcode (`media/dvddiscsub.go`), switching without a
       restart, and with subtitles off shows a DVD track's forced lines (files' too). Drawn
       subtitles don't show in the iPhone's picture-in-picture or AirPlay, as for files.
-- [ ] **Disc seeks land up to 15 s from where they say.** ffmpeg's dvdvideo demuxer lands a seek
-      near its target and labels what follows as the target, so a disc stream started at 3000 s can
-      show 3002 s (on the sample disc, between 2 and 14 s off). The subtitles follow the same labels
-      (see CLAUDE.md), but the clock, chapter jumps and resume points are off by as much. Ideas:
-      seek to the chapter before and trim (accurate, but decodes up to a chapter's length), or read
-      the landing's true time from the disc's navigation packets.
+- [x] **Disc seeks land where they say.** ffmpeg's dvdvideo demuxer landed a seek up to 15 s from its
+      target and labelled it as the target. The server now works out from the disc's tables where a seek
+      lands, asks the one landing just before and trims to the time; titles' chapters and lengths come
+      from the pictures' times (the tables run 0.1% short for NTSC). See CLAUDE.md, "Disc timelines and seeks".
 - [ ] **Subtitles in downloads of a disc's titles.** A disc download (its main title as MP4) saves
       no subtitle tracks yet; the server now reads them (`DiscSubtitlesAsPGS` with from 0).
 

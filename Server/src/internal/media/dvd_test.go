@@ -8,12 +8,13 @@ import (
 	"testing"
 )
 
-func TestDVDTime(t *testing.T) {
-	// 1:02:03 and 15 frames at 30 fps (rate bits 11), and 25 frames at 25 fps (01).
-	if got := dvdTime([]byte{0x01, 0x02, 0x03, 0xC0 | 0x15}); got < 3723.49 || got > 3723.51 {
+func TestDVDTicks(t *testing.T) {
+	// 1:02:03 and 15 frames at 30 fps (rate bits 11, 3000 ticks a frame as libdvdnav counts), and
+	// 20 frames at 25 fps (01).
+	if got := dvdTicks([]byte{0x01, 0x02, 0x03, 0xC0 | 0x15}); got != 3723*ticksPerSecond+15*3000 {
 		t.Errorf("30 fps time = %v", got)
 	}
-	if got := dvdTime([]byte{0x00, 0x00, 0x10, 0x40 | 0x20}); got != 10.8 {
+	if got := dvdTicks([]byte{0x00, 0x00, 0x10, 0x40 | 0x20}); got != 10*ticksPerSecond+20*3600 {
 		t.Errorf("25 fps time = %v", got)
 	}
 }
@@ -45,8 +46,8 @@ func vtsWith(ptts []ptt, pgcTimes [][4]byte) []byte {
 func TestTitleTables(t *testing.T) {
 	// A title of three chained PGCs; the second holds two chapters.
 	vts := vtsWith([]ptt{{1, 1}, {2, 1}, {2, 2}, {3, 1}},
-		[][4]byte{{0, 0, 0x07, 0xC0}, {0, 0x01, 0x13, 0xC0}, {0, 0x04, 0x34, 0xC0}})
-	durations, programs := readPGCs(vts)
+		[][4]byte{{0, 0, 0x07, 0x40}, {0, 0x01, 0x13, 0x40}, {0, 0x04, 0x34, 0x40}})
+	durations, programs := readPGCs(vts, []int{1, 2, 3}, nil)
 	tt := dvdTitleTable{angles: 2, ptts: readPTTs(vts, 1), pgcDuration: durations, programs: programs}
 	want := []DiscSegment{{PGC: 1, PG: 1, Start: 0, Duration: 7}, {PGC: 2, PG: 1, Start: 7, Duration: 73},
 		{PGC: 3, PG: 1, Start: 80, Duration: 274}}
@@ -65,6 +66,7 @@ func TestTitleTables(t *testing.T) {
 	if strings.Join(args, " ") != "-f dvdvideo -title 1 -pgc 3 -pg 1 -angle 2 -i /d.iso" || trim != 20 {
 		t.Errorf("chained input = %v, trim %v", args, trim)
 	}
+	// A whole title is sought by ffmpeg (as it puts it, when the disc can't be read to plan it).
 	whole := DiscTitle{Number: 4, Angles: 1, Duration: 600, Segments: []DiscSegment{{Duration: 600}}}
 	args, trim = whole.InputArgs("/d.iso", 0, 3, 90)
 	if strings.Join(args, " ") != "-f dvdvideo -title 4 -ss 90.000 -i /d.iso" || trim != 0 {
@@ -122,7 +124,8 @@ func TestMainTitle(t *testing.T) {
 }
 
 // A PGC whose programs start at its 1st, 2nd and 4th cells, with cells 2 and 3 the two angles of
-// one block: the block counts once, so program 3 starts after cell 1 and one angle cell.
+// one block: the block counts once, so program 3 starts after cell 1 and one angle cell, and the
+// PGC lasts its cells' time (the PGC's own playback time isn't used when it has cells).
 func TestProgramStarts(t *testing.T) {
 	b := make([]byte, 4*sectorSize)
 	copy(b, "DVDVIDEO-VTS")
@@ -132,7 +135,7 @@ func TestProgramStarts(t *testing.T) {
 	binary.BigEndian.PutUint32(b[g+12:], 16) // the PGC, 16 bytes into the table
 	pgc := g + 16
 	b[pgc+2], b[pgc+3] = 3, 4                                                               // programs, cells
-	copy(b[pgc+4:], []byte{0, 0, 0x50, 0xC0})                                               // PGC length 50s
+	copy(b[pgc+4:], []byte{0, 0, 0x50, 0x40})                                               // PGC length 50s
 	binary.BigEndian.PutUint16(b[pgc+0xE6:], 0xEC)                                          // program map
 	binary.BigEndian.PutUint16(b[pgc+0xE8:], 0xF0)                                          // cell table
 	copy(b[pgc+0xEC:], []byte{1, 2, 4})                                                     // programs' first cells
@@ -140,11 +143,11 @@ func TestProgramStarts(t *testing.T) {
 	for i, c := range cells {
 		e := pgc + 0xF0 + 24*i
 		b[e] = c.flags
-		copy(b[e+4:], []byte{0, 0, c.secs, 0xC0})
+		copy(b[e+4:], []byte{0, 0, c.secs, 0x40})
 	}
-	durations, programs := readPGCs(b)
-	if durations[1] != 50 || !reflect.DeepEqual(programs[1], []float64{0, 10, 25}) {
-		t.Errorf("PGC = %v, programs %v; want 50s and starts [0 10 25]", durations[1], programs[1])
+	durations, programs := readPGCs(b, []int{1}, nil)
+	if durations[1] != 45 || !reflect.DeepEqual(programs[1], []float64{0, 10, 25}) {
+		t.Errorf("PGC = %v, programs %v; want its cells' 45s and starts [0 10 25]", durations[1], programs[1])
 	}
 	tt := dvdTitleTable{ptts: []ptt{{1, 1}, {1, 2}, {1, 3}}, pgcDuration: durations, programs: programs}
 	if got := tt.chapters(tt.segments()); !reflect.DeepEqual(got, []float64{0, 10, 25}) {

@@ -22,14 +22,14 @@ import (
 // transcode. The palette is the disc's (ffmpeg's dvdvideo demuxer gives it as .idx text), the
 // canvas the title's picture and its pixels' shape the title's.
 //
-// The times must be the stream's. ffmpeg's dvdvideo demuxer lands a seek near its target and
-// labels what follows as if it were the target: the stream started at 3000 s may show the picture
-// of 3002 s as 3000 s (up to 15 s off on a feature). The labels depend only on the seek target, so
-// the subtitles are read the same way: a reader per stream start (the player's from=) seeks where
-// the stream did and reads on, every subtitle track at once, about 160 times faster than playback,
-// keeping what it read for the windows the player asks for next. A title of chained program chains,
-// or read from a later chapter, isn't sought (InputArgs trims it to the time), so its reader reads
-// from the start in the title's own time, for every stream start.
+// The times are the title's (dvdseek.go). ffmpeg's dvdvideo demuxer lands a seek near its target
+// and labels what follows as the time asked for; the stream asks the seek that lands just before
+// the time it starts at and cuts to it (planDiscSeek), and a reader per stream start (the player's
+// from=) asks the same seek and puts each line where the landing really is, reading on from there,
+// every subtitle track at once, about 160 times faster than playback, keeping what it read for the
+// windows the player asks for next. A title of chained program chains, or read from a later
+// chapter, isn't sought (InputArgs trims it to the time), so its reader reads from the start in
+// the title's own time, for every stream start.
 
 // ServeDiscSubtitles writes subtitle track (among the title's) of a disc's title from start to
 // start+duration (0: to the end) as a PGS .sup stream, for a stream that started at from;
@@ -216,7 +216,14 @@ func (r *discReader) read(ctx context.Context, path string, t *DiscTitle, angle 
 	err := func() error {
 		if seekable(t) {
 			input, _ := t.InputArgs(path, 0, angle, 0)
-			return r.readInput(ctx, input, from, 0, false)
+			// The stream's seek (InputArgs): labelled as request, really at landing.
+			seek, shift := from, 0.0
+			if from > 0 {
+				if plan, err := planDiscSeek(path, t.Number, from); err == nil {
+					seek, shift = plan.request, plan.landing-plan.request
+				}
+			}
+			return r.readInput(ctx, input, seek, shift, false)
 		}
 		for i, seg := range t.Segments {
 			input, _ := t.InputArgs(path, i, angle, 0)
@@ -240,7 +247,7 @@ func (r *discReader) read(ctx context.Context, path string, t *DiscTitle, angle 
 }
 
 // readInput reads one input's subtitle packets as ffprobe goes, from seek (0: its start). Times
-// are the labels, or with relative base plus the time since the input's first picture.
+// are base plus the labels, or with relative base plus the time since the input's first picture.
 func (r *discReader) readInput(ctx context.Context, input []string, seek, base float64, relative bool) error {
 	// The input's subtitle streams in order, and where its first picture is.
 	args := append([]string{"-v", "error"}, input...)
@@ -271,7 +278,7 @@ func (r *discReader) readInput(ctx context.Context, input []string, seek, base f
 		}
 	}
 	if !relative {
-		base, videoStart = 0, 0
+		videoStart = 0
 	}
 
 	args = append(args, "-select_streams", "s", "-show_entries", "packet=stream_index,pts_time,duration_time,data", "-show_data", "-of", "json")

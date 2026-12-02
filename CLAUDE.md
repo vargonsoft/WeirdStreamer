@@ -362,14 +362,25 @@ destination that isn't connected, or a failed install, makes it exit non-zero.
     the apps' ServerSubtitles).
   - A disc image's subtitles come the same way (`media/dvddiscsub.go`; `format=sup` with `title=`,
     `angle=` and `from=`, where the player's stream started), drawn over the transcode, so choosing
-    them doesn't restart it. The demuxer lands a seek near its target and labels what follows as the
-    target (the stream started at 3000 s may show 3002 s as 3000 s, up to 15 s off), and the labels
-    depend only on the target: so a reader per stream start (`discReaderFor`) seeks where the stream
-    did and reads on, every track at once, about 160 times faster than playback, and the windows
-    wait for it. A title of chained program chains or read from a later chapter isn't sought (the
+    them doesn't restart it. A reader per stream start (`discReaderFor`) seeks as the stream did
+    (the planned seek below) and puts each line where the landing really is, reading on, every track
+    at once, about 160 times faster than playback, and the windows wait for it. A title of chained program chains or read from a later chapter isn't sought (the
     transcode trims), so its reader reads from the start in the title's own time. The palette is the
     demuxer's `.idx` extradata; the canvas and pixel shape the title's. An open interval with
     `-show_data` (`3000%`) makes ffprobe read nothing, so it's given an end.
+  - **Disc timelines and seeks** (`media/dvdseek.go`): a title's time is its pictures' (what ffmpeg
+    labels them with played from the start), from each cell's presentation times in its navigation
+    packs (`readPGCCells`: the first VOBU's `vobu_s_ptm` to the last's `vobu_e_ptm`). The disc's tables
+    count NTSC as 30 frames a second, 0.1% short (Yes Man's last chapter was 5.8 s early), and so do
+    libdvdnav and ffprobe's chapters and length: the stored chapters and lengths are the packs' (a cell
+    that can't be read: its playback time, NTSC's × 1.001; `discInfoVersion` 7). ffmpeg's dvdvideo seek
+    (libdvdnav's `dvdnav_time_search`) guesses a sector by the time's share of its cell, goes back to
+    the VOBU there (the VOBU address map) and labels it as the time asked for: 2 to 15 s off on a feature.
+    `planDiscSeek` works that out from the tables (`landing`, a port of libdvdnav's search and
+    `scanAdmap` of `dvdnav_scan_admap`) and asks the seek that lands nearest before the time, and
+    `InputArgs` trims the rest (a tenth of a second or so): on Yes Man the stream's first frames match
+    playing from the start exactly. Untried on a multi-angle title (ffmpeg skips 3 VOBUs after its seek
+    there; `landing` adds their time).
   - ASS/SSA tracks and files (codec `ass` or `ssa`) are drawn styled by libass: JASSUB 1.8.8, vendored in
     `Server/web/vendor/jassub` (loaded on first use). `format=ass` gives each 2-minute window as a
     whole script (header, styles and its Dialogue lines, at the file's times); `loadAssWindow` keeps
