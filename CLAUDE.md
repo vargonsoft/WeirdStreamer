@@ -554,6 +554,15 @@ destination that isn't connected, or a failed install, makes it exit non-zero.
     they are, so HDR10, HLG and Dolby Vision switch the TV into its HDR or Dolby Vision mode (in a TextureView
     they were composed as SDR and came out dark). A SurfaceView follows the zoom, pan and fill scaling but not
     rotation, so while the picture is turned it's a TextureView (HDR dim again).
+  - The display follows the video (`DisplayMatch.kt`; Settings › General "Match the display to the video",
+    `matchDisplay`, on by default; `FRAME_RATE` and `HDR_RESET` turn either part off in code). The codecs
+    report's `frame_rate` (constant rates only: ffprobe's `r_frame_rate` and `avg_frame_rate` agree) is asked of
+    the SurfaceView's surface once, when it's a usual rate (23.976 to 60), allowing switches that blank the
+    screen; the box's own "Match content frame rate" setting still decides, and ExoPlayer's own requests are
+    off. Closing a viewing that showed HDR or Dolby Vision on a TV, when the display mode didn't change while
+    playing, resets the display 2 s later (`HDR_RESET_METHOD`: the window's color mode to HDR and back, or a
+    switch to the neighbouring refresh rate and back): on the onn the TV kept HDR's colors after the box went
+    back to SDR, until the display mode changed. Untested on the onn so far.
   - Transcode modes come from `transcodeModes` in `UiUtils.kt`, picked in a D-pad dialog in
     `PlayerDialogs.kt`. `transcodeQuery()` caps the height at what the hardware decodes.
   - Any playback error on the original switches to Compatibility (Auto), and so does a track

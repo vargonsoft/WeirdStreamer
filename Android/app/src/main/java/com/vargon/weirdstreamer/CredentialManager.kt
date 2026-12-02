@@ -129,6 +129,13 @@ class CredentialManager(context: Context) {
 
     fun getRewindOnResume(): Boolean = sharedPreferences.getBoolean("rewind_on_resume", false)
 
+    // The TV's display follows the video: its frame rate, and a reset after HDR (on unless turned off)
+    fun setMatchDisplay(on: Boolean) {
+        sharedPreferences.edit().putBoolean("match_display", on).apply()
+    }
+
+    fun getMatchDisplay(): Boolean = sharedPreferences.getBoolean("match_display", true)
+
     // The Guide: a show that plays to its end while its channel is on is marked watched (this device's; off unless turned on)
     fun setGuideMarksWatched(on: Boolean) {
         sharedPreferences.edit().putBoolean("guide_marks_watched", on).apply()

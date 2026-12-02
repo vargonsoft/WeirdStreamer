@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"math"
 	"net/http"
 	"os/exec"
 	"path/filepath"
@@ -45,6 +46,9 @@ type VideoCodec struct {
 	ColorSpace     string `json:"color_space,omitempty"`     // the matrix: bt2020nc, bt709…
 	ColorPrimaries string `json:"color_primaries,omitempty"` // bt2020, bt709…
 	DolbyVision    int    `json:"dolby_vision,omitempty"`    // its profile (5, 7, 8…); 0 none
+	// FrameRate is the video's frames per second when it's constant (ffprobe's r_frame_rate and
+	// avg_frame_rate agree), else 0: the TV and phone players switch the display to it.
+	FrameRate float64 `json:"frame_rate,omitempty"`
 }
 
 type AudioCodec struct {
@@ -108,7 +112,7 @@ func isFont(mimetype, name string) bool {
 // ProbeCodecs reads the codecs of a file's first video stream and of all its audio streams.
 func ProbeCodecs(path string) (*Codecs, error) {
 	out, err := exec.Command("ffprobe", "-v", "error",
-		"-show_entries", "format=format_name,duration:stream=codec_type,codec_name,profile,level,pix_fmt,color_transfer,color_space,color_primaries,channels:stream_tags=language,title,filename,mimetype:stream_disposition=default,forced,attached_pic:stream_side_data=dv_profile",
+		"-show_entries", "format=format_name,duration:stream=codec_type,codec_name,profile,level,pix_fmt,color_transfer,color_space,color_primaries,r_frame_rate,avg_frame_rate,channels:stream_tags=language,title,filename,mimetype:stream_disposition=default,forced,attached_pic:stream_side_data=dv_profile",
 		"-of", "json", path).Output()
 	if err != nil {
 		return nil, err
@@ -127,6 +131,8 @@ func ProbeCodecs(path string) (*Codecs, error) {
 			Transfer  string `json:"color_transfer"`
 			Matrix    string `json:"color_space"`
 			Primaries string `json:"color_primaries"`
+			Rate      string `json:"r_frame_rate"`
+			AvgRate   string `json:"avg_frame_rate"`
 			SideData  []struct {
 				DVProfile int `json:"dv_profile"`
 			} `json:"side_data_list"`
@@ -147,7 +153,8 @@ func ProbeCodecs(path string) (*Codecs, error) {
 		case "video":
 			if c.Video == nil && s.Disposition["attached_pic"] == 0 { // not cover art
 				c.Video = &VideoCodec{Codec: s.CodecName, Profile: s.Profile, Level: max(s.Level, 0), PixFmt: s.PixFmt,
-					ColorTransfer: s.Transfer, ColorSpace: s.Matrix, ColorPrimaries: s.Primaries}
+					ColorTransfer: s.Transfer, ColorSpace: s.Matrix, ColorPrimaries: s.Primaries,
+					FrameRate: constantRate(s.Rate, s.AvgRate)}
 				for _, d := range s.SideData {
 					if d.DVProfile > 0 {
 						c.Video.DolbyVision = d.DVProfile
@@ -169,6 +176,29 @@ func ProbeCodecs(path string) (*Codecs, error) {
 		}
 	}
 	return c, nil
+}
+
+// constantRate is the frame rate ffprobe gives as r_frame_rate (the stream's base rate) and
+// avg_frame_rate ("24000/1001"), when they agree within 0.1%; else 0. They differ for variable
+// frame rates (the base rate is then a common multiple, as 120 or 1000) and for interlaced
+// video, whose base rate counts fields.
+func constantRate(base, avg string) float64 {
+	b, a := ratio(base), ratio(avg)
+	if b <= 0 || a <= 0 || math.Abs(b-a) > a/1000 {
+		return 0
+	}
+	return math.Round(a*1000) / 1000
+}
+
+// ratio reads ffprobe's "num/den" (0 for "0/0" or anything else).
+func ratio(s string) float64 {
+	num, den, ok := strings.Cut(s, "/")
+	n, err1 := strconv.ParseFloat(num, 64)
+	d, err2 := strconv.ParseFloat(den, 64)
+	if !ok || err1 != nil || err2 != nil || d == 0 {
+		return 0
+	}
+	return n / d
 }
 
 // DefaultAudio is the audio track a player picks on its own: the first one marked default, or

@@ -779,7 +779,8 @@ fun PhoneVideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -
                     ),
                 contentAlignment = Alignment.Center
             ) {
-                PlayerVideoView(exoPlayer, rotated = rotation % 360f != 0f, modifier = Modifier.fillMaxSize().graphicsLayer(videoTransform))
+                PlayerVideoView(exoPlayer, rotated = rotation % 360f != 0f, frameRate = choice?.frameRate ?: 0.0,
+                    matchDisplay = viewModel.matchDisplay, modifier = Modifier.fillMaxSize().graphicsLayer(videoTransform))
                 // ASS subtitles are placed on the picture: drawn here, moved with it.
                 serverSubs?.takeIf { it.styled }?.let { subs ->
                     AssSubtitle(subs, position = subtitlePosition, videoAspect = videoShape,

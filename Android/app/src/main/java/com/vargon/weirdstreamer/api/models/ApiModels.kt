@@ -666,6 +666,8 @@ data class VideoCodec(
     @SerializedName("codec") val codec: String = "",
     @SerializedName("profile") val profile: String? = null,
     @SerializedName("pix_fmt") val pixFmt: String? = null,
+    // Frames per second when constant, else 0 (the players match the display to it, DisplayMatch)
+    @SerializedName("frame_rate") val frameRate: Double = 0.0,
 )
 
 /** Where a stream that copies the video really starts, in seconds (GET /api/media/seekpoint). */

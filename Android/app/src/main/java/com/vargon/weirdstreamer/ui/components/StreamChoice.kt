@@ -140,13 +140,16 @@ class StreamChoice(private val api: ApiService, private val encodedPath: String)
     /** The file's audio tracks, once the server has said. */
     var audioTracks by mutableStateOf<List<AudioTrackInfo>>(emptyList())
         private set
+    /** The video's constant frame rate, once the server has said (0: unknown or variable). */
+    var frameRate by mutableStateOf(0.0)
+        private set
     private var ladder = emptyList<AudioStep>()
     private var videoFailed = false
     private var codecs: CodecsInfo? = null
 
     private suspend fun codecs(): CodecsInfo? = codecs ?: withContext(Dispatchers.IO) {
         runCatching { api.getCodecs(encodedPath).body() }.getOrNull()
-    }?.also { codecs = it; audioTracks = it.audio.orEmpty() }
+    }?.also { codecs = it; audioTracks = it.audio.orEmpty(); frameRate = it.video?.frameRate ?: 0.0 }
 
     /** The audio track in the account's audio language, if the file has one (the server's pick), else -1. */
     val preferredTrack: Int get() = codecs?.preferredAudio ?: -1

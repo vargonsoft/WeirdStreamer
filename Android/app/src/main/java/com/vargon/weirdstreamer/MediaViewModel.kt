@@ -149,6 +149,8 @@ class MediaViewModel(application: Application) : AndroidViewModel(application) {
 
     var showHiddenFiles by mutableStateOf(credentialManager.getShowHiddenFiles())
     var rewindOnResume by mutableStateOf(credentialManager.getRewindOnResume())
+    /** The display follows the video (DisplayMatch): its frame rate, and a reset after HDR. */
+    var matchDisplay by mutableStateOf(credentialManager.getMatchDisplay())
         private set
 
     /** The Guide marks a show watched when it plays to its end on the channel you're watching (off by default). */
@@ -902,6 +904,11 @@ class MediaViewModel(application: Application) : AndroidViewModel(application) {
 
     fun getSelection(parentPath: String): String? {
         return selectionMap[parentPath]
+    }
+
+    fun updateMatchDisplay(on: Boolean) {
+        matchDisplay = on
+        credentialManager.setMatchDisplay(on)
     }
 
     fun updateRewindOnResume(on: Boolean) {

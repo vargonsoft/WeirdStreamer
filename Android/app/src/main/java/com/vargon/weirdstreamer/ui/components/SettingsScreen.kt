@@ -61,6 +61,7 @@ fun SettingsScreen(viewModel: MediaViewModel, onBack: () -> Unit, onThemeChanged
     val hiddenFilesFocus = remember { FocusRequester() }
     val rewindFocus = remember { FocusRequester() }
     val themeMusicFocus = remember { FocusRequester() }
+    val matchDisplayFocus = remember { FocusRequester() }
     val guideWatchedFocus = remember { FocusRequester() }
     val clearCacheFocus = remember { FocusRequester() }
     val updateFocus = remember { FocusRequester() }
@@ -184,9 +185,15 @@ fun SettingsScreen(viewModel: MediaViewModel, onBack: () -> Unit, onThemeChanged
                         onClick = { viewModel.updateShowHiddenFiles(!viewModel.showHiddenFiles) }) {
                         Switch(checked = viewModel.showHiddenFiles, onCheckedChange = null, colors = tvSwitchColors())
                     }
-                    TvSettingsRow("Rewind 5 seconds when resuming", focus = rewindFocus, up = hiddenFilesFocus, down = themeMusicFocus,
+                    TvSettingsRow("Rewind 5 seconds when resuming", focus = rewindFocus, up = hiddenFilesFocus, down = matchDisplayFocus,
                         onClick = { viewModel.updateRewindOnResume(!viewModel.rewindOnResume) }) {
                         Switch(checked = viewModel.rewindOnResume, onCheckedChange = null, colors = tvSwitchColors())
+                    }
+                    TvSettingsRow("Match the display to the video",
+                        "Its frame rate, as this device's Match content frame rate setting allows, and a display reset after HDR",
+                        focus = matchDisplayFocus, up = rewindFocus, down = themeMusicFocus,
+                        onClick = { viewModel.updateMatchDisplay(!viewModel.matchDisplay) }) {
+                        Switch(checked = viewModel.matchDisplay, onCheckedChange = null, colors = tvSwitchColors())
                     }
                     // Off, Low, Medium or High: Left and Right step, OK goes round
                     val themeChoices = listOf("Off") + THEME_VOLUMES.map { it.second }
@@ -197,7 +204,7 @@ fun SettingsScreen(viewModel: MediaViewModel, onBack: () -> Unit, onThemeChanged
                         viewModel.updateThemeVolume(THEME_VOLUMES[i - 1].first)
                         viewModel.updateThemeMusic(true)
                     }
-                    TvSettingsRow("Theme music on title pages", focus = themeMusicFocus, up = rewindFocus, down = guideWatchedFocus,
+                    TvSettingsRow("Theme music on title pages", focus = themeMusicFocus, up = matchDisplayFocus, down = guideWatchedFocus,
                         stepValue = themeChoices[themeChoice],
                         onStep = { by -> pickTheme((themeChoice + by).coerceIn(0, themeChoices.lastIndex)) },
                         onClick = { pickTheme((themeChoice + 1) % themeChoices.size) }) {}

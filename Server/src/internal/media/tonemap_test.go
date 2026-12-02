@@ -163,3 +163,18 @@ func TestGPUToneMapArgs(t *testing.T) {
 		t.Errorf("inserted: %s", got)
 	}
 }
+
+// A constant frame rate is reported; a variable or interlaced one (base and average rates differ) isn't.
+func TestConstantRate(t *testing.T) {
+	for _, c := range []struct {
+		base, avg string
+		want      float64
+	}{
+		{"24000/1001", "24000/1001", 23.976}, {"25/1", "25/1", 25}, {"30000/1001", "2997/100", 29.97},
+		{"60000/1001", "30000/1001", 0}, {"120/1", "2873/120", 0}, {"0/0", "0/0", 0}, {"", "25/1", 0},
+	} {
+		if got := constantRate(c.base, c.avg); got != c.want {
+			t.Errorf("constantRate(%q, %q) = %v, want %v", c.base, c.avg, got, c.want)
+		}
+	}
+}
