@@ -1032,6 +1032,34 @@ func (fs *iso9660) readFile(parts ...string) ([]byte, error) {
 	return data, nil
 }
 
+// DiscCodecs is the codecs report of a disc's main title, as its downloads have it (an MP4 of the
+// title, from its start): its length, its MPEG-2 video, and its audio and subtitle tracks in the
+// title's order (the first audio track the default), the subtitles DVD pictures, which downloads
+// save as PGS from GET /api/media/subtitles (format=sup, the main title).
+func DiscCodecs(path string) (*Codecs, error) {
+	info, err := LoadDiscWithin(path, DiscRequestWait)
+	if err != nil {
+		return nil, err
+	}
+	t := info.Title(0)
+	if t == nil {
+		return nil, errors.New("no titles")
+	}
+	c := &Codecs{Container: "dvdvideo", Duration: t.Duration, Video: &VideoCodec{Codec: "mpeg2video"},
+		Audio: []AudioCodec{}, Subtitles: []SubtitleCodec{}, Fonts: []FontAttachment{}}
+	for i, a := range t.Audio {
+		c.Audio = append(c.Audio, AudioCodec{Index: i, Codec: a.Codec, Channels: a.Channels, Language: a.Language, Default: i == 0})
+	}
+	for i, s := range t.Subtitles {
+		codec := s.Codec
+		if codec == "" {
+			codec = "dvd_subtitle"
+		}
+		c.Subtitles = append(c.Subtitles, SubtitleCodec{Index: i, Codec: codec, Language: s.Language, Key: fmt.Sprintf("stream:%d", i)})
+	}
+	return c, nil
+}
+
 // DiscFrameArgs are ffmpeg arguments (inputs, then an accurate seek) for a frame of the main
 // title at the given fraction of its length, for thumbnails.
 func DiscFrameArgs(path string, fraction float64) ([]string, error) {

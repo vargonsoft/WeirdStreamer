@@ -377,8 +377,11 @@ final class ServerClient: Sendable {
     }
 
     /// Raw bytes (a .sup subtitle window, a WebVTT body).
-    func data(_ path: String, query: [(String, String)]) async throws -> Data {
-        try await perform(try request("GET", path, query: query))
+    /// `timeout` (seconds) is how long the reply may take, when longer than the session's 30.
+    func data(_ path: String, query: [(String, String)], timeout: TimeInterval? = nil) async throws -> Data {
+        var req = try request("GET", path, query: query)
+        if let timeout { req.timeoutInterval = timeout }
+        return try await perform(req)
     }
 
     /// A subset of the server's CJK subtitle font holding these characters (POST

@@ -510,6 +510,19 @@ func (h *MediaHandler) GetCodecs(w http.ResponseWriter, r *http.Request) {
 	if respondUnreadable(w, path) {
 		return
 	}
+	if media.IsDiscImage(path) {
+		// The main title's (what its downloads hold; disc players read GET /api/media/disc).
+		codecs, err := media.DiscCodecs(path)
+		if respondDiscBusy(w, err) {
+			return
+		}
+		if err != nil {
+			respondError(w, http.StatusUnprocessableEntity, "Could not read the disc")
+			return
+		}
+		h.respondCodecs(w, r, codecs)
+		return
+	}
 	codecs, err := media.ProbeCodecs(h.playable(r, path))
 	if err != nil {
 		respondError(w, http.StatusUnprocessableEntity, "Could not read the file's codecs")
@@ -517,6 +530,11 @@ func (h *MediaHandler) GetCodecs(w http.ResponseWriter, r *http.Request) {
 	}
 	addExternalSubtitles(codecs, externalSubtitles(path))
 	h.addSubtitleOffsets(path, codecs)
+	h.respondCodecs(w, r, codecs)
+}
+
+// respondCodecs answers with a codecs report and the tracks to start with for the account's languages.
+func (h *MediaHandler) respondCodecs(w http.ResponseWriter, r *http.Request, codecs *media.Codecs) {
 	if claims := auth.GetClaims(r.Context()); claims != nil {
 		l := h.db.UserLanguages(claims.UserID)
 		codecs.PreferredAudio, codecs.PreferredSubtitle = media.PreferredTracks(codecs, l.Audio, l.Subtitle, l.SubtitlesOn)

@@ -299,7 +299,8 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
 
     /**
      * Saves [item]'s subtitle tracks beside it, for playing offline: the ones the players draw
-     * (text, as WebVTT; ASS/SSA whole, styled, with the video's fonts; and PGS pictures), in this
+     * (text, as WebVTT; ASS/SSA whole, styled, with the video's fonts; and PGS pictures, a disc's
+     * main title's DVD tracks among them, as the server's codecs report for a disc lists them), in this
      * phone's languages, the one chosen for it, forced ones and files the server has beside the video. Each is read from
      * the server whole, as it sends a window.
      */
@@ -314,7 +315,9 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
                     t.index == item.subtitleTrack)
         }
         val dir = DownloadStore.subtitleDir(item).apply { mkdirs() }
+        // A disc's track comes once the server has read the whole title (a minute or so).
         val http = ApiClient.downloadClient(item.serverAddress, credentials, item.account)
+            .newBuilder().readTimeout(5, java.util.concurrent.TimeUnit.MINUTES).build()
         val saved = wanted.filter { t ->
             val file = File(dir, savedSubtitleName(t))
             if (file.length() > 0) return@filter true

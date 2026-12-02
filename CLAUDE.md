@@ -66,7 +66,7 @@ for each TODO item are at the end of this file.
     `keep_audio`, the rest H.264 CRF 18 and stereo AAC; nothing to convert makes it an original)
     or Compressed. A download belongs to the account it was made in (`DownloadItem.account`): only
     that account sees and plays it, and the worker downloads it with that account's token (older
-    ones have none, and every account sees them). Each download also saves its subtitle tracks (text as WebVTT, ASS/SSA whole as .ass with the video's fonts, PGS and DVD as .sup; the
+    ones have none, and every account sees them). Each download also saves its subtitle tracks (text as WebVTT, ASS/SSA whole as .ass with the video's fonts, PGS and DVD as .sup, a disc's main title's too: `GET /api/media/codecs` gives a disc's main title, `media.DiscCodecs`, with its audio and DVD tracks, and its download encodes the audio track chosen; the whole track takes the server a minute or so of reading the title, so the apps wait 5 minutes for it; the
     phone's languages, forced ones and files beside the video) in `subtitles/<id>/`, which
     `ServerSubtitles.forDownload` reads offline (a file's by its `key`, the video's own by index), its intro and credits (`segments/<id>.json`, which `segmentsFor` reads for a `file://` path; offline, Skip Credits goes on to the next downloaded episode) and its trickplay frames (`trickplay/<id>/`, from `GET /api/media/trickplay?path=`). The worker saves them again every 12 hours and when a subtitle is downloaded for the video (`DownloadStore.needsExtras`, `extrasChanged`); older downloads get them on its next run.
     A video that's downloaded, opened from the server (a folder, a title page, Continue Watching), asks

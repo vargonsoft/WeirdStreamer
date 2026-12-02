@@ -126,7 +126,8 @@ enum DownloadExtras {
             var query = [("path", encoded), ("track", String(t.index)), ("start", "0"), ("duration", "0")]
             if t.isStyled { query.append(("format", "ass")) } else if !t.isText { query.append(("format", "sup")) }
             do {
-                try write(try await client.data("/api/media/subtitles", query: query), to: file)
+                // A disc's track comes once the server has read the whole title (a minute or so).
+                try write(try await client.data("/api/media/subtitles", query: query, timeout: 300), to: file)
                 saved.append(t)
             } catch ServerError.transport(let m) {
                 throw ServerError.transport(m)

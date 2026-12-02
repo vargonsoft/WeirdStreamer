@@ -51,8 +51,9 @@ Requests saved for later, newest last.
       target and labelled it as the target. The server now works out from the disc's tables where a seek
       lands, asks the one landing just before and trims to the time; titles' chapters and lengths come
       from the pictures' times (the tables run 0.1% short for NTSC). See CLAUDE.md, "Disc timelines and seeks".
-- [ ] **Subtitles in downloads of a disc's titles.** A disc download (its main title as MP4) saves
-      no subtitle tracks yet; the server now reads them (`DiscSubtitlesAsPGS` with from 0).
+- [x] **Subtitles in downloads of a disc's titles.** A disc's codecs report is its main title's
+      (`media.DiscCodecs`), so phone and iPhone downloads save its DVD tracks as PGS (.sup) and keep the
+      chosen audio track, as for a file.
 
 ## The Guide
 
