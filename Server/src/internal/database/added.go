@@ -102,7 +102,7 @@ func (db *DB) NewestMedia(root string, limit int) ([]AddedMedia, error) {
 	lo, hi := under(root)
 	rows, err := db.mediaConn.Query(`SELECT a.path, a.added_at FROM media_added a
 		JOIN media_items m ON m.path = a.path
-		WHERE m.type = 'video' AND a.path >= ? AND a.path < ?
+		WHERE +m.type = 'video' AND a.path >= ? AND a.path < ?
 		ORDER BY date(a.added_at, 'unixepoch', 'localtime') DESC, a.path LIMIT ?`, lo, hi, limit)
 	if err != nil {
 		return nil, err

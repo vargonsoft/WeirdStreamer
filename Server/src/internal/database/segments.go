@@ -256,7 +256,7 @@ func (db *DB) VideosWithoutLength() (map[string]bool, error) {
 func (db *DB) LargestVideo(dir string) (string, error) {
 	var p string
 	lo, hi := under(dir)
-	err := db.mediaConn.QueryRow(`SELECT path FROM media_items WHERE type = 'video' AND path >= ? AND path < ?
+	err := db.mediaConn.QueryRow(`SELECT path FROM media_items WHERE +type = 'video' AND path >= ? AND path < ?
 		ORDER BY size DESC LIMIT 1`, lo, hi).Scan(&p)
 	if err == sql.ErrNoRows {
 		return "", nil
