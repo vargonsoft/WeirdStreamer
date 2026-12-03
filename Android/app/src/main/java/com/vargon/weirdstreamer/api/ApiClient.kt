@@ -19,6 +19,16 @@ object ApiClient {
     // One client per server, so browsing reuses connections instead of a new pool and TLS
     // handshake for every folder.
     private val services = ConcurrentHashMap<String, ApiService>()
+    private val clients = ConcurrentHashMap<String, OkHttpClient>()
+
+    /**
+     * Closes the pooled connections of every server's client (and [extra]): after the app was in the
+     * background they may be dead (the server restarted, the network changed), and a request on one
+     * can hang until it times out instead of connecting again.
+     */
+    fun dropConnections(vararg extra: OkHttpClient) {
+        (clients.values + extra).forEach { it.connectionPool.evictAll() }
+    }
     
     /**
      * A short-timeout client for checking an address before it's saved: any certificate, which
@@ -56,11 +66,13 @@ object ApiClient {
         serverUrl: String,
         credentialManager: CredentialManager,
         account: String? = null
-    ): ApiService = services.getOrPut(if (account == null) serverUrl else "$serverUrl|@$account") {
-        build(serverUrl, credentialManager, account)
+    ): ApiService {
+        val key = if (account == null) serverUrl else "$serverUrl|@$account"
+        return services.getOrPut(key) { build(key, serverUrl, credentialManager, account) }
     }
 
     private fun build(
+        key: String,
         serverUrl: String,
         credentialManager: CredentialManager,
         account: String?
@@ -75,6 +87,7 @@ object ApiClient {
             .writeTimeout(30, TimeUnit.SECONDS)
         
         val okHttpClient = ServerTrust.secure(okHttpClientBuilder).build()
+        clients[key] = okHttpClient
         
         val gson = GsonBuilder()
             .setLenient()

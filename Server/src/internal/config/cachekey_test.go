@@ -14,10 +14,10 @@ func withLibraries(t *testing.T, paths ...MediaPath) {
 }
 
 func TestCacheKeyIgnoresLibraryRoot(t *testing.T) {
-	withLibraries(t, MediaPath{ID: "8838533a", Path: abs("/old/shows")})
+	withLibraries(t, MediaPath{ID: "8838533a", Folders: []string{abs("/old/shows")}})
 	before := CacheKey(abs("/old/shows/Show/S01E01.mkv"))
 
-	GlobalConfig.Media.Paths[0].Path = abs("/new/place/shows")
+	GlobalConfig.Media.Paths[0].Folders = []string{abs("/new/place/shows")}
 	after := CacheKey(abs("/new/place/shows/Show/S01E01.mkv"))
 
 	if before != after {
@@ -27,15 +27,15 @@ func TestCacheKeyIgnoresLibraryRoot(t *testing.T) {
 
 func TestCacheKeySeparatesLibraries(t *testing.T) {
 	withLibraries(t,
-		MediaPath{ID: "aaaaaaaa", Path: abs("/one")},
-		MediaPath{ID: "bbbbbbbb", Path: abs("/two")})
+		MediaPath{ID: "aaaaaaaa", Folders: []string{abs("/one")}},
+		MediaPath{ID: "bbbbbbbb", Folders: []string{abs("/two")}})
 	if CacheKey(abs("/one/Movie.mkv")) == CacheKey(abs("/two/Movie.mkv")) {
 		t.Fatal("same relative path in two libraries gave one key")
 	}
 }
 
 func TestLibraryRelative(t *testing.T) {
-	withLibraries(t, MediaPath{ID: "01c6653f", Path: abs("/media/lib")})
+	withLibraries(t, MediaPath{ID: "01c6653f", Folders: []string{abs("/media/lib")}})
 	id, rel, ok := LibraryRelative(filepath.Join(abs("/media/lib"), "EAC3 Test", "EAC3 Test.mkv"))
 	if !ok || id != "01c6653f" || rel != "EAC3 Test/EAC3 Test.mkv" {
 		t.Fatalf("got %q %q %v", id, rel, ok)
@@ -46,14 +46,14 @@ func TestLibraryRelative(t *testing.T) {
 }
 
 func TestCacheKeyOutsideLibraryUsesPath(t *testing.T) {
-	withLibraries(t, MediaPath{ID: "aaaaaaaa", Path: abs("/one")})
+	withLibraries(t, MediaPath{ID: "aaaaaaaa", Folders: []string{abs("/one")}})
 	if CacheKey(abs("/elsewhere/x.mkv")) == CacheKey(abs("/elsewhere/y.mkv")) {
 		t.Fatal("different paths outside libraries gave one key")
 	}
 }
 
 func TestClientPathBothWays(t *testing.T) {
-	withLibraries(t, MediaPath{ID: "01c6653f", Path: abs("/media/lib")}, MediaPath{ID: "8838533a", Path: abs("/media/shows")})
+	withLibraries(t, MediaPath{ID: "01c6653f", Folders: []string{abs("/media/lib")}}, MediaPath{ID: "8838533a", Folders: []string{abs("/media/shows")}})
 	cases := map[string]string{
 		abs("/media/lib/EAC3 Test/EAC3 Test.mkv"): "01c6653f/EAC3 Test/EAC3 Test.mkv",
 		abs("/media/shows"):                       "8838533a",
@@ -83,10 +83,10 @@ func TestClientPathBothWays(t *testing.T) {
 }
 
 func TestClientPathIgnoresLibraryRoot(t *testing.T) {
-	withLibraries(t, MediaPath{ID: "8838533a", Path: abs("/old/shows")})
+	withLibraries(t, MediaPath{ID: "8838533a", Folders: []string{abs("/old/shows")}})
 	before, _ := ClientPath(abs("/old/shows/Show/S01E01.mkv"))
 
-	GlobalConfig.Media.Paths[0].Path = abs("/new/place/shows")
+	GlobalConfig.Media.Paths[0].Folders = []string{abs("/new/place/shows")}
 	after, _ := ClientPath(abs("/new/place/shows/Show/S01E01.mkv"))
 	if before != after || after != "8838533a/Show/S01E01.mkv" {
 		t.Fatalf("client path changed when the library moved: %q, %q", before, after)

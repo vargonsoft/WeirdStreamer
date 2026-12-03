@@ -1,7 +1,7 @@
 import SwiftUI
 
-// The Guide tab of Settings (admins): typed channels (a type, its libraries, up to how many channels),
-// each library's Show in Guide and Use for Guide Filler, and the schedule. Saved with its button
+// The Guide tab of Settings (admins): typed channels (a type, its libraries, up to how many channels)
+// and the schedule (a library's Show in Guide and Use for Guide Filler are in its dialog, LibrarySettings). Saved with its button
 // (PUT /api/admin/guide), apart from the Server tab. Android's is PhoneGuideSettings.kt.
 
 private let primeTimes = [("20", "8 to 11 pm"), ("19", "7 to 10 pm")]
@@ -17,15 +17,6 @@ private struct TypedEdit: Identifiable {
     var channels: [GuideAdminChannel]
 }
 
-/// A library's Guide switches being edited.
-private struct GuideLibraryEdit: Identifiable {
-    var id: String { library.id }
-    let library: GuideAdminLibrary
-    var showInGuide: String
-    var guideFiller: Bool
-    var airs: Bool { library.type == "movie" || library.type == "tv" } // only those take Show in Guide
-}
-
 func guideLibraryKind(_ type: String) -> String {
     switch type { case "movie": "Movies"; case "tv": "TV Shows"; default: "Folders" }
 }
@@ -35,7 +26,6 @@ struct GuideSettingsTab: View {
     @State private var data: GuideAdmin?
     @State private var loadError: String?
     @State private var typed: [TypedEdit] = []
-    @State private var libraries: [GuideLibraryEdit] = []
     @State private var primeTime = "20"
     @State private var weatherZip = ""
     @State private var message: (String, Bool)?
@@ -88,22 +78,8 @@ struct GuideSettingsTab: View {
                     .buttonStyle(PhoneSecondaryButtonStyle())
                     .disabled(typed.count >= data.maxTyped)
 
-                SectionTitle(text: "Libraries")
-                Text("Show in Guide puts a movie or TV library's titles on the channels, by network and genre. Use for Guide Filler lends its videos of 15 minutes or less to the gaps between programs.")
-                    .font(.caption).foregroundStyle(Palette.muted)
-                ForEach($libraries) { $l in
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(l.library.name).font(.headline)
-                        if l.airs && !inTyped(l.library.id) {
-                            OptionMenu(label: "Show in Guide", options: libraryRowModes, value: $l.showInGuide)
-                        } else {
-                            Text(typedWhere(l.library.id, airs: l.airs, data)).font(.caption).foregroundStyle(Palette.muted)
-                        }
-                        Toggle("Use for Guide Filler", isOn: $l.guideFiller)
-                        Divider().overlay(Palette.muted.opacity(0.35))
-                    }
-                    .padding(.top, 6)
-                }
+                Text("A library's Show in Guide and Use for Guide Filler are in its settings (Server, Libraries).")
+                    .font(.caption).foregroundStyle(Palette.muted).padding(.top, 10)
 
                 SectionTitle(text: "Schedule")
                 OptionMenu(label: "Prime time (then the news hour)", options: primeTimes, value: $primeTime)
@@ -174,21 +150,6 @@ struct GuideSettingsTab: View {
         return out
     }
 
-    private func inTyped(_ id: String) -> Bool { typed.contains { $0.libraries.contains(id) } }
-
-    /// What a library's row says of the typed channels it's in: a folder library can be in nothing else.
-    private func typedWhere(_ id: String, airs: Bool, _ data: GuideAdmin) -> String {
-        let defs = typed.filter { $0.libraries.contains(id) }
-        var names: [String] = []
-        for d in defs {
-            let name = data.types.first { $0.id == d.type }?.name ?? d.type
-            if !names.contains(name) { names.append(name) }
-        }
-        let n = defs.count
-        let now = "Currently in \(n) \(airs ? "typed " : "")channel\(n == 1 ? "" : "s")\(n > 0 ? " (\(names.joined(separator: ", ")))" : "")."
-        return airs ? now : "Can only be added to typed channels. " + now
-    }
-
     private func addTyped(_ data: GuideAdmin) {
         typed.append(TypedEdit(serverID: "", type: data.types.first?.id ?? "latenight", libraries: [], max: data.maxChannels,
                                number: 0, channels: []))
@@ -206,8 +167,6 @@ struct GuideSettingsTab: View {
         weatherZip = g.weatherZip
         typed = g.typedChannels.map { TypedEdit(serverID: $0.id, type: $0.type, libraries: $0.libraries, max: $0.max,
                                                 number: $0.number, channels: $0.channels) }
-        libraries = g.libraries.map { GuideLibraryEdit(library: $0, showInGuide: $0.showInGuide.isEmpty ? "off" : $0.showInGuide,
-                                                       guideFiller: $0.guideFiller) }
     }
 
     private func load() async {
@@ -228,7 +187,6 @@ struct GuideSettingsTab: View {
             return
         }
         let body = GuideAdminSave(primeTime: Int(primeTime) ?? 20, weatherZip: zip,
-            libraries: libraries.map { .init(id: $0.library.id, showInGuide: $0.showInGuide == "off" ? "" : $0.showInGuide, guideFiller: $0.guideFiller) },
             typedChannels: typed.map { .init(id: $0.serverID, type: $0.type, libraries: $0.libraries, max: $0.max) })
         saving = true
         defer { saving = false }

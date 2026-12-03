@@ -8,8 +8,8 @@ func TestNestedLibrary(t *testing.T) {
 	old := GlobalConfig
 	defer func() { GlobalConfig = old }()
 	GlobalConfig = &Config{}
-	outer := MediaPath{ID: "aaaa", Name: "Home", Path: "/media/home"}
-	inner := MediaPath{ID: "bbbb", Name: "Trips", Path: "/media/home/Family/Trips", GuideFiller: true}
+	outer := MediaPath{ID: "aaaa", Name: "Home", Folders: []string{"/media/home"}}
+	inner := MediaPath{ID: "bbbb", Name: "Trips", Folders: []string{"/media/home/Family/Trips"}, GuideFiller: true}
 	GlobalConfig.Media.Paths = []MediaPath{outer, inner}
 
 	if l, ok := OtherLibrary("/media/home/Family/Trips", outer); !ok || l.ID != "bbbb" {

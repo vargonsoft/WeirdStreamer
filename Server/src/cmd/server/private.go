@@ -74,12 +74,10 @@ func holdsLibrary(c *config.Config, dir string) bool {
 		return true
 	}
 	for _, lib := range c.Media.Paths {
-		libAbs, err := filepath.Abs(lib.Path)
-		if err != nil {
-			return true
-		}
-		if within(abs, libAbs) || within(libAbs, abs) {
-			return true
+		for _, libAbs := range lib.Roots() {
+			if within(abs, libAbs) || within(libAbs, abs) {
+				return true
+			}
 		}
 	}
 	return false

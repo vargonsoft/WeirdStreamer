@@ -905,6 +905,24 @@ final class AppModel {
     /// Download ahead runs once per episode a viewing reaches two minutes into (or the end of).
     @ObservationIgnored private var aheadDone: Set<String> = []
 
+    /// The app came back from the background (Android's `returnedFromBackground`): what it shows may be
+    /// stale (watched elsewhere, the server restarted, the network changed). The session's connections are
+    /// dropped, the thumbnail events start again, and the screen is loaded again, in full when it showed an
+    /// error. Not while a video, photo or the Guide is open: those keep themselves current.
+    func returnedFromBackground() {
+        guard let client, currentAddress != nil else { return }
+        Task {
+            await client.session.flush() // later requests go on new connections
+            listenForThumbnails()
+            guard playing == nil, viewingImage == nil, guideOpen == nil, !isLoading else { return }
+            if errorMessage != nil { loadPath(path, displayName: pathDisplayName) }
+            else {
+                playerClosed()
+                if openTitle != nil || isLibraryView { loadContinueWatching() }
+            }
+        }
+    }
+
     /// After the player closes: the lists show the new progress.
     func playerClosed() {
         if openTitle != nil { reloadTitle() }

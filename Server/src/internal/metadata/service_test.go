@@ -78,8 +78,8 @@ func TestServiceSyncMatchesAndAnnotates(t *testing.T) {
 	os.WriteFile(moviePath, nil, 0644)
 	os.WriteFile(episodePath, nil, 0644)
 
-	movieLib := config.MediaPath{Name: "Movies", Path: movies, ID: "m", Type: config.LibraryTypeMovie}
-	tvLib := config.MediaPath{Name: "TV", Path: tv, ID: "t", Type: config.LibraryTypeTV}
+	movieLib := config.MediaPath{Name: "Movies", Folders: []string{movies}, ID: "m", Type: config.LibraryTypeMovie}
+	tvLib := config.MediaPath{Name: "TV", Folders: []string{tv}, ID: "t", Type: config.LibraryTypeTV}
 	config.GlobalConfig = &config.Config{
 		Media: config.MediaConfig{
 			Paths:                 []config.MediaPath{movieLib, tvLib},

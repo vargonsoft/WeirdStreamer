@@ -59,21 +59,23 @@ func (s *Scanner) ScanMediaPaths() error {
 	// First pass: count total files
 	totalFiles := 0
 	for _, mediaPath := range config.GlobalConfig.Media.Paths {
-		filepath.Walk(mediaPath.Path, func(p string, info os.FileInfo, err error) error {
-			if err == nil && info.IsDir() && p != mediaPath.Path {
-				if _, other := config.OtherLibrary(p, mediaPath); other {
-					return filepath.SkipDir // a library of its own: counted by its own walk
+		for _, root := range mediaPath.Roots() {
+			filepath.Walk(root, func(p string, info os.FileInfo, err error) error {
+				if err == nil && info.IsDir() && p != root {
+					if _, other := config.OtherLibrary(p, mediaPath); other {
+						return filepath.SkipDir // a library of its own: counted by its own walk
+					}
 				}
-			}
-			if err == nil && info.IsDir() && DVDFolder(p) {
-				totalFiles++ // an unpacked DVD: one video
-				return filepath.SkipDir
-			}
-			if err == nil && !info.IsDir() && config.MediaType(p) != "" {
-				totalFiles++
-			}
-			return nil
-		})
+				if err == nil && info.IsDir() && DVDFolder(p) {
+					totalFiles++ // an unpacked DVD: one video
+					return filepath.SkipDir
+				}
+				if err == nil && !info.IsDir() && config.MediaType(p) != "" {
+					totalFiles++
+				}
+				return nil
+			})
+		}
 	}
 
 	log.Printf("Found %d media files to scan\n", totalFiles)
@@ -81,12 +83,26 @@ func (s *Scanner) ScanMediaPaths() error {
 
 	// Second pass: scan with progress
 	processedFiles := 0
+	missing := 0
+	beginHidden()
 	for _, mediaPath := range config.GlobalConfig.Media.Paths {
-		if err := s.scanDirectory(mediaPath, &processedFiles, totalFiles); err != nil {
-			s.job.End("Failed: couldn't read the " + mediaPath.Name + " library")
-			return fmt.Errorf("failed to scan %s: %w", mediaPath.Path, err)
+		roots := mediaPath.Roots()
+		for _, root := range roots {
+			if _, err := os.Stat(root); err != nil && len(roots) > 1 {
+				// One of several folders missing (a disk not mounted): the library has the others'.
+				// Settings shows it (LibraryProblems).
+				log.Printf("[SCAN] %s: can't read its folder %s: %v", mediaPath.Name, root, err)
+				missing++
+				continue
+			}
+			if err := s.scanDirectory(mediaPath, root, &processedFiles, totalFiles); err != nil {
+				s.job.End("Failed: couldn't read the " + mediaPath.Name + " library")
+				return fmt.Errorf("failed to scan %s: %w", root, err)
+			}
 		}
 	}
+
+	endHidden()
 
 	// Clear progress line and print completion
 	fmt.Printf("\r%s\n", strings.Repeat(" ", 100))
@@ -97,6 +113,9 @@ func (s *Scanner) ScanMediaPaths() error {
 		log.Printf("Warning: failed to cleanup thumbnails: %v\n", err)
 	}
 	result := fmt.Sprintf("%s checked, %d new or changed", plural(processedFiles, "file"), s.probed)
+	if missing > 0 {
+		result += fmt.Sprintf(", %s of libraries missing", plural(missing, "folder"))
+	}
 	if s.lengthsFilled > 0 {
 		result += fmt.Sprintf(", %d lengths filled in", s.lengthsFilled)
 		log.Printf("[SCAN] Read the lengths of %s the library had none for", plural(s.lengthsFilled, "video"))
@@ -106,8 +125,8 @@ func (s *Scanner) ScanMediaPaths() error {
 	return nil
 }
 
-func (s *Scanner) scanDirectory(lib config.MediaPath, processed *int, total int) error {
-	root := lib.Path
+func (s *Scanner) scanDirectory(lib config.MediaPath, root string, processed *int, total int) error {
+	several := len(lib.Folders) > 1
 	return filepath.Walk(root, func(path string, info os.FileInfo, err error) error {
 		if err != nil {
 			if path == root {
@@ -163,6 +182,12 @@ func (s *Scanner) scanDirectory(lib config.MediaPath, processed *int, total int)
 		mediaType := config.MediaType(path)
 		if mediaType == "" {
 			return nil // Skip unsupported files
+		}
+		if several {
+			if by := config.ShadowedBy(path); by != "" {
+				recordHidden(lib, path, by)
+				return next(nil) // an earlier folder of the library has this file: that one's shown
+			}
 		}
 		if IsNonDiscISO(path) {
 			return next(nil) // An installer or data disc image, not a video

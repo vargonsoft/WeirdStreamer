@@ -1290,15 +1290,10 @@ async function loadVoiceTester() {
 
 // ---- The Guide tab (Settings, admins; docs/GUIDE.md, "The Guide tab") ----
 
-// Typed channels (a type, its libraries, up to how many), each library's Show in Guide and Use for
-// Guide Filler, and the schedule's settings: edited here, saved together (PUT /api/admin/guide).
-const guideTab = { data: null, typed: [], libraries: {} };
-
-const GUIDE_WHERE = [
-    { value: 'on', label: 'Home screen and library' },
-    { value: 'libraryOnly', label: 'Library only' },
-    { value: 'off', label: 'Off' },
-];
+// Typed channels (a type, its libraries, up to how many) and the schedule's settings: edited here,
+// saved together (PUT /api/admin/guide). Each library's Show in Guide and Use for Guide Filler are in
+// its library dialog (Server & Media).
+const guideTab = { data: null, typed: [] };
 
 async function loadGuideSettings() {
     const message = document.getElementById('guide-save-message');
@@ -1315,8 +1310,6 @@ async function loadGuideSettings() {
 function showGuideSettings(data) {
     guideTab.data = data;
     guideTab.typed = data.typed_channels.map(t => ({ ...t, libraries: [...t.libraries] }));
-    guideTab.libraries = {};
-    data.libraries.forEach(l => { guideTab.libraries[l.id] = { show_in_guide: l.show_in_guide || 'off', guide_filler: l.guide_filler }; });
     document.getElementById('guide-prime-time').value = String(data.prime_time || 20);
     document.getElementById('guide-weather-zip').value = data.weather_zip || '';
     const extras = [];
@@ -1324,7 +1317,6 @@ function showGuideSettings(data) {
     extras.push(data.voice_overs ? 'Voice-overs: Piper is set up.' : 'Voice-overs: off (Piper isn’t set up: guide.piperCommand, or the setup’s Guide step).');
     document.getElementById('guide-extras').textContent = extras.join(' ');
     renderTypedChannels();
-    renderGuideLibraries();
 }
 
 function libraryTypeName(type) {
@@ -1349,7 +1341,7 @@ function renderTypedChannels() {
         max.onchange = () => { t.max = parseInt(max.value); };
         const remove = el('button', 'btn btn-small btn-secondary', 'Remove');
         remove.type = 'button';
-        remove.onclick = () => { guideTab.typed.splice(index, 1); renderTypedChannels(); renderGuideLibraries(); };
+        remove.onclick = () => { guideTab.typed.splice(index, 1); renderTypedChannels(); };
         head.append(type, max, remove);
         card.appendChild(head);
 
@@ -1365,7 +1357,6 @@ function renderTypedChannels() {
             box.onchange = () => {
                 if (box.checked) t.libraries.push(l.id); else t.libraries = t.libraries.filter(id => id !== l.id);
                 renderTypedChannels();
-                renderGuideLibraries();
             };
             const groups = (l.groups || []).length ? l.groups.join(', ') : 'no group';
             label.append(box, ` ${l.name}`, el('span', 'settings-hint', ` (${libraryTypeName(l.type)}; ${groups}${other ? '; another typed channel has it' : ''})`));
@@ -1397,50 +1388,6 @@ function renderTypedChannels() {
 }
 
 // What a library's row says of the typed channels it's in: a folder library can be in nothing else.
-function typedWhere(typed, airs, types) {
-    const names = [...new Set(typed.map(t => (types.find(ty => ty.id === t.type) || {}).name || t.type))];
-    const n = typed.length;
-    const now = `Currently in ${n} ${airs ? 'typed ' : ''}channel${n === 1 ? '' : 's'}${n ? ` (${names.join(', ')})` : ''}.`;
-    return airs ? now : 'Can only be added to typed channels. ' + now;
-}
-
-function renderGuideLibraries() {
-    const data = guideTab.data;
-    const box = document.getElementById('guide-libraries');
-    box.innerHTML = '';
-    const table = el('table', 'guide-libraries-table');
-    const head = el('tr');
-    ['Library', 'Show in Guide', 'Use for Guide Filler'].forEach(h => head.appendChild(el('th', '', h)));
-    table.appendChild(head);
-    data.libraries.forEach(l => {
-        const cur = guideTab.libraries[l.id];
-        const row = el('tr');
-        const name = el('td');
-        name.append(el('div', '', l.name), el('div', 'settings-hint', libraryTypeName(l.type)));
-        const where = el('td');
-        const airs = l.type === 'movie' || l.type === 'tv';
-        const typed = guideTab.typed.filter(t => t.libraries.includes(l.id));
-        if (typed.length || !airs) {
-            where.appendChild(el('span', 'settings-hint', typedWhere(typed, airs, data.types)));
-        } else {
-            const select = el('select', 'settings-input');
-            GUIDE_WHERE.forEach(o => select.appendChild(new Option(o.label, o.value)));
-            select.value = cur.show_in_guide || 'off';
-            select.onchange = () => { cur.show_in_guide = select.value; };
-            where.appendChild(select);
-        }
-        const filler = el('td');
-        const check = el('input');
-        check.type = 'checkbox';
-        check.checked = !!cur.guide_filler;
-        check.onchange = () => { cur.guide_filler = check.checked; };
-        filler.appendChild(check);
-        row.append(name, where, filler);
-        table.appendChild(row);
-    });
-    box.appendChild(table);
-}
-
 async function saveGuideSettings() {
     const message = document.getElementById('guide-save-message');
     const zip = document.getElementById('guide-weather-zip').value.trim();
@@ -1451,7 +1398,6 @@ async function saveGuideSettings() {
     const body = {
         prime_time: parseInt(document.getElementById('guide-prime-time').value) || 20,
         weather_zip: zip,
-        libraries: Object.entries(guideTab.libraries).map(([id, l]) => ({ id, show_in_guide: l.show_in_guide === 'off' ? '' : l.show_in_guide, guide_filler: !!l.guide_filler })),
         typed_channels: guideTab.typed.map(t => ({ id: t.id || '', type: t.type, libraries: t.libraries, max: t.max })),
     };
     message.textContent = 'Saving…';

@@ -18,6 +18,26 @@ struct APIContractTests {
 
     // MARK: Request bodies
 
+    /// Settings' libraries: the reply (missing folders, hidden files) and a library as sent, with the server's keys.
+    @Test func libraries() throws {
+        let l = try decode(AdminLibraries.self, """
+        {"libraries":[{"name":"TV Shows","paths":["/a/TV","/b/TV"],"id":"tv1","groups":["family"],"type":"tv",
+          "showInGuide":"on","typed":false,"missing":[{"folder":"/b/TV","reason":"It isn't there"}],"hidden":1,
+          "hidden_files":[{"path":"/b/TV/x.mkv","by":"/a/TV/x.mkv"}]},
+          {"name":"Clips","paths":["/c"],"id":"c1","groups":[],"guideFiller":true,"typed":true,"missing":[],"hidden":0,"hidden_files":[]}],
+         "groups":["family","night"]}
+        """)
+        #expect(l.libraries[0].paths == ["/a/TV", "/b/TV"])
+        #expect(l.libraries[0].missing.first?.folder == "/b/TV" && l.libraries[0].hiddenFiles.first?.by == "/a/TV/x.mkv")
+        #expect(l.libraries[0].problems.count == 2 && l.libraries[1].problems.isEmpty)
+        #expect(l.libraries[1].type == nil && l.libraries[1].guideFiller == true && l.libraries[1].continueWatchingMode == nil)
+        #expect(l.groups == ["family", "night"])
+
+        let body = LibrarySave(id: "", name: "Films", paths: ["/m"], type: "movie", groups: ["family"],
+                               continueWatchingMode: "on", showNewAdditions: "off", showInGuide: "", guideFiller: false)
+        #expect(try json(body) == #"{"continueWatchingMode":"on","groups":["family"],"guideFiller":false,"id":"","name":"Films","paths":["\/m"],"showInGuide":"","showNewAdditions":"off","type":"movie"}"#)
+    }
+
     @Test func accountSettingsUseTheServersNames() throws {
         let account = AccountSettings(audioLanguage: "en", subtitleLanguage: "", subtitlesOn: true, languages: ["en", "fr"])
         let expected = #"{"audio_language":"en","subtitle_language":"","subtitles_on":true}"#

@@ -110,20 +110,11 @@
                 <!-- Server & Media Tab -->
                 <div id="server-tab" class="settings-tab-content">
                     <div class="settings-group">
-                        <h3>Media Paths</h3>
-                        <p id="no-libraries-hint" class="settings-hint" hidden>No libraries yet. Add a folder of media below (each one is a library), choose which groups can see it, then Save Settings.</p>
-                        <p class="settings-hint">The home screen shows the libraries in this order, TV Shows and Movies first; the arrows move one.</p>
-                        <div id="media-paths-list"></div>
-                        <div class="new-path-row">
-                            <input type="text" id="new-path-input" placeholder="/path/to/media" class="settings-input">
-                            <button type="button" id="browse-path-btn" class="btn" data-icon="folder"><span class="btn-label">Browse…</span></button>
-                            <select id="new-path-type" class="settings-input" title="Library type">
-                                <option value="">No type</option>
-                                <option value="movie">Movies</option>
-                                <option value="tv">TV Shows</option>
-                            </select>
-                            <button id="add-path-btn" class="btn">Add Path</button>
-                        </div>
+                        <h3>Libraries</h3>
+                        <p id="no-libraries-hint" class="settings-hint" hidden>No libraries yet. Add one: its folders of media and the groups that can see it.</p>
+                        <p class="settings-hint">The home screen shows the libraries in this order, TV Shows and Movies first; the arrows move one. A library can have several folders (on different disks, say): a folder in more than one of them shows as one.</p>
+                        <div id="libraries-list"></div>
+                        <button type="button" id="add-library-btn" class="btn" data-icon="add"><span class="btn-label">Add library</span></button>
                     </div>
 
                     <div class="settings-group">
@@ -248,11 +239,6 @@
                         <p class="settings-hint">Channels made only from the libraries you pick, of one type, numbered from 100. Only the groups that can open every one of their libraries see them, and those libraries are in no other channel. Late Night airs everything in its libraries, all day (folder libraries too, read from their files); the other types take their libraries' TMDB titles of that genre.</p>
                         <div id="typed-channels" class="typed-channels"></div>
                         <button type="button" id="typed-add" class="btn btn-small">Add typed channels</button>
-                    </div>
-                    <div class="settings-group">
-                        <h3>Libraries</h3>
-                        <p class="settings-hint">Show in Guide puts a movie or TV library's titles on the channels, grouped by network and genre. Use for Guide Filler lends a library's videos of 15 minutes or less to the gaps between programs; it stays a library as usual.</p>
-                        <div id="guide-libraries" class="guide-libraries"></div>
                     </div>
                     <div class="settings-group">
                         <h3>Schedule</h3>
@@ -536,6 +522,49 @@
     </div>
 
     <!-- Folder picker: a library's folder on the server (Settings, Media Paths) -->
+    <div id="library-modal" class="modal">
+        <div class="modal-content library-dialog" role="dialog" aria-labelledby="library-title">
+            <span id="library-close" class="match-close">&times;</span>
+            <h2 id="library-title">Library</h2>
+            <div class="library-fields">
+                <label for="library-name">Name</label>
+                <input type="text" id="library-name" class="settings-input" autocomplete="off">
+                <label for="library-type">Type</label>
+                <select id="library-type" class="settings-input"></select>
+                <span class="library-label library-top">Folders</span>
+                <div>
+                    <div id="library-folders" class="library-folders"></div>
+                    <div class="new-path-row">
+                        <input type="text" id="library-folder-input" class="settings-input" placeholder="/path/to/media" autocomplete="off" spellcheck="false" aria-label="Folder to add">
+                        <button type="button" id="library-browse" class="btn" data-icon="folder"><span class="btn-label">Browse…</span></button>
+                        <button type="button" id="library-add-folder" class="btn">Add folder</button>
+                    </div>
+                    <p class="settings-hint">A file in two folders at the same place shows the first folder's; the arrows set the order.</p>
+                </div>
+                <span class="library-label">Groups</span>
+                <div id="library-groups" class="path-groups"></div>
+                <label for="library-continue">Continue Watching</label>
+                <select id="library-continue" class="settings-input"></select>
+                <label for="library-new">Recently Added</label>
+                <select id="library-new" class="settings-input"></select>
+                <label for="library-guide" class="library-top">Show in Guide</label>
+                <div>
+                    <select id="library-guide" class="settings-input"></select>
+                    <p id="library-guide-note" class="settings-hint"></p>
+                </div>
+                <span class="library-label">Guide filler</span>
+                <label class="library-check"><input type="checkbox" id="library-filler"> Lend its videos of 15 minutes or less to the gaps between the Guide's programs</label>
+            </div>
+            <div id="library-problems" class="library-problems"></div>
+            <div class="match-actions">
+                <button type="button" id="library-delete" class="btn btn-danger" data-icon="delete"><span class="btn-label">Remove library</span></button>
+                <span id="library-message" class="match-message"></span>
+                <button type="button" id="library-cancel" class="btn btn-secondary">Cancel</button>
+                <button type="button" id="library-save" class="btn">Save</button>
+            </div>
+        </div>
+    </div>
+
     <div id="folder-modal" class="modal">
         <div class="modal-content folder-dialog">
             <span id="folder-close" class="match-close">&times;</span>

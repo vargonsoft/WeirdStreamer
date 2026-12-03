@@ -119,26 +119,9 @@ fun GuideSettingsTab(server: ServerRepository) {
                 }
             }
             item {
-                SectionTitle("Libraries")
-                Text("Show in Guide puts a movie or TV library's titles on the channels, by network and genre. Use for Guide Filler " +
-                    "lends its videos of 15 minutes or less to the gaps between programs.",
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            items(m.libraries, key = { it.library.id }) { l ->
-                Column(Modifier.padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(l.library.name, style = MaterialTheme.typography.titleSmall)
-                    if (l.airs && !m.inTyped(l.library.id)) {
-                        LibraryOptionMenu("Show in Guide", libraryRowModes, l.showInGuide) { l.showInGuide = it }
-                    } else {
-                        Text(m.typedWhere(l.library.id, l.airs), style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Use for Guide Filler", modifier = Modifier.weight(1f))
-                        Switch(checked = l.guideFiller, onCheckedChange = { l.guideFiller = it })
-                    }
-                    HorizontalDivider()
-                }
+                Text("A library's Show in Guide and Use for Guide Filler are in its settings (Server, Libraries).",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 12.dp))
             }
             item {
                 SectionTitle("Schedule")

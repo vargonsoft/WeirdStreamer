@@ -198,12 +198,12 @@ func TestSettingsChangeOnlyTheirOwnFields(t *testing.T) {
 		t.Fatal(err)
 	}
 	c := u.applyTo(current)
-	if c.Server.Name != "Den" || c.Metadata.TMDBAccessToken != "tok" || c.Metadata.Language != "de-DE" ||
-		len(c.Media.Paths) != 1 || c.Media.Paths[0].Name != "Films" || c.Media.Paths[0].ShowNewAdditions != "on" {
+	if c.Server.Name != "Den" || c.Metadata.TMDBAccessToken != "tok" || c.Metadata.Language != "de-DE" {
 		t.Errorf("Settings' own fields weren't applied: %+v", c)
 	}
+	// The libraries are saved from their own dialog (/api/admin/libraries), not with the rest.
 	if c.Media.SubsetCommand != "pyftsubset" || c.Media.ThumbnailPath != "/data/thumbs" || c.Server.CertFile != "" ||
-		c.Auth.JWTSecret != "test-secret" || len(c.Groups) != 2 {
+		c.Auth.JWTSecret != "test-secret" || len(c.Groups) != 2 || len(c.Media.Paths) != 2 || c.Media.Paths[0].Name != "Movies" {
 		t.Errorf("a field Settings doesn't show was changed: %+v", c)
 	}
 	if len(current.Media.Paths) != 2 {

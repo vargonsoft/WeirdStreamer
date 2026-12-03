@@ -138,7 +138,23 @@ interface ApiService {
     @PUT("/api/config")
     suspend fun updateConfig(@Body config: JsonObject): Response<JsonObject>
 
-    // The Guide tab (admins): typed channels, the libraries' Guide switches, the schedule
+    // The libraries (admins): each change is saved at once, and the reply is every library
+    @GET("/api/admin/libraries")
+    suspend fun getLibraries(): Response<com.vargon.weirdstreamer.api.models.AdminLibraries>
+
+    @POST("/api/admin/libraries")
+    suspend fun addLibrary(@Body body: com.vargon.weirdstreamer.api.models.LibrarySave): Response<com.vargon.weirdstreamer.api.models.AdminLibraries>
+
+    @PUT("/api/admin/libraries")
+    suspend fun updateLibrary(@Body body: com.vargon.weirdstreamer.api.models.LibrarySave): Response<com.vargon.weirdstreamer.api.models.AdminLibraries>
+
+    @DELETE("/api/admin/libraries")
+    suspend fun deleteLibrary(@Query("id") id: String): Response<com.vargon.weirdstreamer.api.models.AdminLibraries>
+
+    @POST("/api/admin/libraries/order")
+    suspend fun orderLibraries(@Body body: com.vargon.weirdstreamer.api.models.LibraryOrder): Response<com.vargon.weirdstreamer.api.models.AdminLibraries>
+
+    // The Guide tab (admins): typed channels and the schedule
     @GET("/api/admin/guide")
     suspend fun getGuideSettings(): Response<com.vargon.weirdstreamer.api.models.GuideAdmin>
 

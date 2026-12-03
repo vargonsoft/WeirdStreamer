@@ -222,6 +222,7 @@ function setupEventListeners() {
     
     setupMatchDialog();
     setupFolderPicker();
+    setupLibraryDialog();
     setupPlayerControls();
     document.querySelector('.app-download-github')?.insertAdjacentHTML('afterbegin', iconSvg('android'));
     decorateIconButtons();
@@ -2460,6 +2461,8 @@ const MATERIAL_ICONS = {
     chevronLeft: 'M15.41 7.41L14 6l-6 6 6 6 1.41-1.41L10.83 12z',
     chevronRight: 'M10 6L8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z',
     close: 'M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z',
+    add: 'M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z',
+    warning: 'M1 21h22L12 2 1 21zm12-3h-2v-2h2v2zm0-4h-2v-4h2v4z',
     android: 'M17.6 9.48l1.84-3.18c.16-.31.04-.69-.26-.85-.29-.15-.65-.06-.83.22l-1.88 3.24c-2.86-1.21-6.08-1.21-8.94 0L5.65 5.67c-.19-.29-.58-.38-.87-.2-.28.18-.37.54-.22.83L6.4 9.48C3.3 11.25 1.28 14.44 1 18h22c-.28-3.56-2.3-6.75-5.4-8.52zM7 15.25c-.69 0-1.25-.56-1.25-1.25s.56-1.25 1.25-1.25 1.25.56 1.25 1.25-.56 1.25-1.25 1.25zm10 0c-.69 0-1.25-.56-1.25-1.25s.56-1.25 1.25-1.25 1.25.56 1.25 1.25-.56 1.25-1.25 1.25z',
     search: 'M15.5 14h-.79l-.28-.27C15.41 12.59 16 11.11 16 9.5 16 5.91 13.09 3 9.5 3S3 5.91 3 9.5 5.91 16 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z',
 };
@@ -2960,11 +2963,11 @@ function selectSettingsTab(tabName) {
     }
 }
 
-// Settings' Server & Media tab, at Media Paths: where a server with no libraries gets its first one.
+// Settings' Server & Media tab, at the libraries: where a server with no libraries gets its first one (the dialog opens).
 async function openLibrarySettings() {
     await showSettings(true, 'server');
     document.getElementById('no-libraries-hint').scrollIntoView({ block: 'center' });
-    document.getElementById('new-path-input').focus({ preventScroll: true });
+    openLibraryDialog(null);
 }
 
 // Admins see when the server's HTTPS certificate is about to expire or has (the server checks
@@ -3036,17 +3039,15 @@ async function showSettings(pushHistory = true, tab = 'account') {
             document.getElementById('opensubtitles-key').value = metadata.openSubtitlesApiKey || '';
             document.getElementById('metadata-language').value = metadata.language || '';
 
-            // Render the groups and media paths
+            // Render the groups and the libraries
             renderGroups();
-            editingPaths.clear(); // opening Settings: every library as it is
-            renderMediaPaths(config.media.paths);
+            await loadLibraries();
             document.getElementById('add-group-btn').onclick = handleAddGroup;
             document.getElementById('new-group-input').onkeydown = (e) => { if (e.key === 'Enter') handleAddGroup(); };
             document.getElementById('new-user-group').onchange = (e) => handleNewUserGroupChange(e.target);
 
             // Setup event listeners for settings
-            document.getElementById('add-path-btn').onclick = handleAddPath;
-            document.getElementById('browse-path-btn').onclick = openFolderPicker;
+            document.getElementById('add-library-btn').onclick = () => openLibraryDialog(null);
             document.getElementById('save-settings-btn').onclick = handleSaveSettings;
         } catch (error) {
             console.error('Failed to load admin settings:', error);
@@ -3165,7 +3166,7 @@ function setGroups(groups) {
     if (state.currentConfig) state.currentConfig.groups = groups;
     state.availableGroups = [...groups];
     renderGroups();
-    if (state.currentConfig) renderMediaPaths(state.currentConfig.media.paths);
+    renderLibraries();
 }
 
 async function handleAddGroup() {
@@ -3186,11 +3187,8 @@ async function handleRenameGroup(name) {
     if (!newName || newName === name) return;
     try {
         const groups = await api.renameGroup(name, newName);
-        // Its libraries in the settings being edited follow, as on the server
-        (state.currentConfig?.media?.paths || []).forEach(p => {
-            p.groups = (p.groups || []).map(g => g === name ? newName : g);
-        });
         setGroups(groups);
+        loadLibraries(); // its libraries follow, as on the server
         groupsMessage(`Renamed ${name} to ${newName}, for its users and libraries`);
         if (document.getElementById('users-tab').classList.contains('active')) loadUsers();
     } catch (error) {
@@ -3253,253 +3251,306 @@ const LIBRARY_TYPES = [
     { value: 'tv', label: 'TV Shows' },
 ];
 
-// Where a library's videos in progress show on Continue Watching (the config's continueWatchingMode)
-const CONTINUE_MODES = [
-    { value: 'on', label: 'Continue Watching: on the home screen and the library' },
-    { value: 'libraryOnly', label: 'Continue Watching: in the library only' },
-    { value: 'off', label: 'Continue Watching: off' },
+// Where a library's rows show: Continue Watching (continueWatchingMode, on by default), Recently
+// Added (showNewAdditions, off by default) and the Guide (showInGuide, off by default).
+const LIBRARY_WHERE = [
+    { value: 'on', label: 'Home screen and library' },
+    { value: 'libraryOnly', label: 'Library only' },
+    { value: 'off', label: 'Off' },
 ];
 
-// Where a library's new videos show on Recently Added (the config's showNewAdditions)
-const NEW_ADDITIONS_MODES = [
-    { value: 'on', label: 'Recently Added: on the home screen and the library' },
-    { value: 'libraryOnly', label: 'Recently Added: in the library only' },
-    { value: 'off', label: 'Recently Added: off' },
-];
+// Settings › Libraries: each library as it is, opened in its dialog to change; each change is saved
+// at once (/api/admin/libraries), apart from Save Settings.
+const libraries = { list: [], editing: null, folders: [] };
 
-
-// Sets a media path's type, omitting the key for "no type" so the saved config stays clean.
-function setMediaPathType(mediaPath, type) {
-    if (type) {
-        mediaPath.type = type;
-    } else {
-        delete mediaPath.type;
+async function loadLibraries() {
+    try {
+        libraries.list = (await api.getLibraries()).libraries;
+    } catch (e) {
+        libraries.list = [];
+        console.error('Failed to load the libraries:', e);
     }
+    renderLibraries();
 }
 
-// The libraries being edited (by index): the others show what they are, with an Edit button, so
-// a stray click can't change one. A library just added opens for editing.
-const editingPaths = new Set();
-
-// Moves a library up (-1) or down (1) the list: config.yml's order, the home screen's.
-// Saved with the rest of Settings.
-function moveButton(index, by) {
-    const paths = state.currentConfig.media.paths;
-    const b = el('button', 'btn btn-small btn-secondary media-path-move');
-    b.type = 'button';
-    b.title = by < 0 ? 'Move up' : 'Move down';
-    b.setAttribute('aria-label', b.title);
-    b.innerHTML = iconSvg(by < 0 ? 'arrowUpward' : 'arrowDownward');
-    const to = index + by;
-    b.disabled = to < 0 || to >= paths.length;
-    b.onclick = () => {
-        [paths[index], paths[to]] = [paths[to], paths[index]];
-        const editing = [...editingPaths].map(i => i === index ? to : i === to ? index : i);
-        editingPaths.clear();
-        editing.forEach(i => editingPaths.add(i));
-        renderMediaPaths(paths);
-    };
-    return b;
+// The libraries' problems, for the list and the dialog: folders that can't be read, files hidden
+// by an earlier folder's.
+function libraryProblems(lib) {
+    const out = [];
+    (lib.missing || []).forEach(m => out.push(`The folder ${m.folder} can’t be used. ${m.reason}. The library shows what its other folders have.`));
+    if (lib.hidden) {
+        out.push(`${lib.hidden} file${lib.hidden === 1 ? ' is' : 's are'} in more than one of its folders: the first folder’s is shown.`);
+    }
+    return out;
 }
 
-// A library as it is, read-only: its name and folder, then its type, groups and rows.
-function mediaPathSummary(mediaPath, index) {
-    const div = el('div', 'media-path');
-    const head = el('div', 'media-path-head');
-    const names = el('div', 'media-path-names');
-    names.append(el('div', 'media-path-name', mediaPath.name || '(no name)'), el('div', 'media-path-folder', mediaPath.path));
-    const edit = el('button', 'btn btn-small');
-    edit.type = 'button';
-    edit.dataset.icon = 'edit';
-    edit.innerHTML = iconSvg('edit') + '<span class="btn-label">Edit</span>';
-    edit.onclick = () => { editingPaths.add(index); renderMediaPaths(state.currentConfig.media.paths); };
-    head.append(names, moveButton(index, -1), moveButton(index, 1), edit);
-    // A label and its value per row: the type, the groups (as chips) and where its rows show.
-    const details = el('dl', 'media-path-details');
-    const row = (term, value) => {
-        const dd = el('dd');
-        if (typeof value === 'string') dd.textContent = value; else dd.appendChild(value);
-        details.append(el('dt', '', term), dd);
-    };
-    const where = { on: 'Home screen and library', libraryOnly: 'Library only', off: 'Off' };
-    row('Type', (LIBRARY_TYPES.find(o => o.value === (mediaPath.type || '')) || LIBRARY_TYPES[0]).label);
-    const chips = el('span', 'media-path-chips');
-    (mediaPath.groups || []).forEach(g => chips.appendChild(el('span', 'media-path-chip', g)));
-    row('Groups', (mediaPath.groups || []).length ? chips : 'None (no one sees it)');
-    row('Continue Watching', where[mediaPath.continueWatchingMode || 'on'] || mediaPath.continueWatchingMode);
-    row('Recently Added', where[mediaPath.showNewAdditions || 'off'] || mediaPath.showNewAdditions);
-    div.append(head, details);
-    return div;
-}
-
-function renderMediaPaths(paths) {
-    const pathsList = document.getElementById('media-paths-list');
-    pathsList.innerHTML = '';
-    document.getElementById('no-libraries-hint').hidden = paths.length > 0;
-    
-    paths.forEach((mediaPath, index) => {
-        if (!editingPaths.has(index)) {
-            pathsList.appendChild(mediaPathSummary(mediaPath, index));
-            return;
+function renderLibraries() {
+    const list = document.getElementById('libraries-list');
+    if (!list) return;
+    list.innerHTML = '';
+    document.getElementById('no-libraries-hint').hidden = libraries.list.length > 0;
+    const where = Object.fromEntries(LIBRARY_WHERE.map(o => [o.value, o.label]));
+    libraries.list.forEach((lib, index) => {
+        const div = el('div', 'media-path');
+        const head = el('div', 'media-path-head');
+        const names = el('div', 'media-path-names');
+        names.appendChild(el('div', 'media-path-name', lib.name || '(no name)'));
+        (lib.paths || []).forEach(f => names.appendChild(el('div', 'media-path-folder', f)));
+        const move = (by) => {
+            const b = el('button', 'btn btn-small btn-secondary media-path-move');
+            b.type = 'button';
+            b.title = by < 0 ? 'Move up' : 'Move down';
+            b.setAttribute('aria-label', b.title);
+            b.innerHTML = iconSvg(by < 0 ? 'arrowUpward' : 'arrowDownward');
+            b.disabled = index + by < 0 || index + by >= libraries.list.length;
+            b.onclick = () => moveLibrary(index, by);
+            return b;
+        };
+        const edit = el('button', 'btn btn-small');
+        edit.type = 'button';
+        edit.dataset.icon = 'edit';
+        edit.innerHTML = iconSvg('edit') + '<span class="btn-label">Edit</span>';
+        edit.onclick = () => openLibraryDialog(lib);
+        head.append(names, move(-1), move(1), edit);
+        const details = el('dl', 'media-path-details');
+        const row = (term, value) => {
+            const dd = el('dd');
+            if (typeof value === 'string') dd.textContent = value; else dd.appendChild(value);
+            details.append(el('dt', '', term), dd);
+        };
+        row('Type', (LIBRARY_TYPES.find(o => o.value === (lib.type || '')) || LIBRARY_TYPES[0]).label);
+        const chips = el('span', 'media-path-chips');
+        (lib.groups || []).forEach(g => chips.appendChild(el('span', 'media-path-chip', g)));
+        row('Groups', (lib.groups || []).length ? chips : 'None (no one sees it)');
+        row('Continue Watching', where[lib.continueWatchingMode || 'on'] || lib.continueWatchingMode);
+        row('Recently Added', where[lib.showNewAdditions || 'off'] || lib.showNewAdditions);
+        if (lib.type === 'movie' || lib.type === 'tv') row('Guide', lib.typed ? 'A typed channel’s' : where[lib.showInGuide || 'off']);
+        if (lib.guideFiller) row('Guide filler', 'Yes');
+        div.append(head, details);
+        const problems = libraryProblems(lib);
+        if (problems.length) {
+            const box = el('div', 'library-warning');
+            box.setAttribute('role', 'alert');
+            box.innerHTML = iconSvg('warning');
+            const text = el('div');
+            problems.forEach(p => text.appendChild(el('div', '', p)));
+            box.appendChild(text);
+            div.appendChild(box);
         }
-        const div = el('div', 'media-path editing');
-        
-        const nameInput = document.createElement('input');
-        nameInput.type = 'text';
-        nameInput.value = mediaPath.name;
-        nameInput.className = 'settings-input';
-        nameInput.style.cssText = 'margin-bottom: 5px; width: calc(100% - 20px);';
-        nameInput.placeholder = 'Display Name';
-        nameInput.onchange = (e) => {
-            state.currentConfig.media.paths[index].name = e.target.value;
-        };
-        
-        // The groups that can see the library: any of the defined ones
-        const groupsInput = document.createElement('div');
-        groupsInput.className = 'path-groups';
-        groupsInput.title = 'Groups that can see this library';
-        const label = document.createElement('span');
-        label.className = 'path-groups-label';
-        label.textContent = 'Groups:';
-        groupsInput.appendChild(label);
-        state.availableGroups.forEach(group => {
-            const option = document.createElement('label');
-            option.className = 'path-group';
-            const box = document.createElement('input');
-            box.type = 'checkbox';
-            box.checked = (mediaPath.groups || []).includes(group);
-            box.onchange = () => {
-                const p = state.currentConfig.media.paths[index];
-                const set = new Set(p.groups || []);
-                if (box.checked) set.add(group); else set.delete(group);
-                p.groups = state.availableGroups.filter(g => set.has(g)); // in the groups' order
-            };
-            option.append(box, document.createTextNode(' ' + group));
-            groupsInput.appendChild(option);
-        });
-        if (!state.availableGroups.length) {
-            groupsInput.appendChild(document.createTextNode(' none defined (add one under Groups)'));
-        }
-
-        const typeSelect = document.createElement('select');
-        typeSelect.className = 'settings-input';
-        typeSelect.style.cssText = 'margin-bottom: 5px; font-size: 12px;';
-        typeSelect.title = 'Library type';
-        LIBRARY_TYPES.forEach(({ value, label }) => {
-            const option = document.createElement('option');
-            option.value = value;
-            option.textContent = label;
-            typeSelect.appendChild(option);
-        });
-        typeSelect.value = mediaPath.type || '';
-        typeSelect.onchange = (e) => {
-            setMediaPathType(state.currentConfig.media.paths[index], e.target.value);
-        };
-
-        const continueSelect = document.createElement('select');
-        continueSelect.className = 'settings-input';
-        continueSelect.style.cssText = 'margin-bottom: 5px; font-size: 12px;';
-        continueSelect.title = 'Where videos in progress show on Continue Watching';
-        CONTINUE_MODES.forEach(({ value, label }) => {
-            const option = document.createElement('option');
-            option.value = value;
-            option.textContent = label;
-            continueSelect.appendChild(option);
-        });
-        continueSelect.value = mediaPath.continueWatchingMode || 'on';
-        continueSelect.onchange = (e) => {
-            state.currentConfig.media.paths[index].continueWatchingMode = e.target.value;
-        };
-
-        const newAdditions = document.createElement('select');
-        newAdditions.className = 'settings-input';
-        newAdditions.style.cssText = 'margin-bottom: 5px; font-size: 12px;';
-        newAdditions.title = 'Where the last videos to arrive show on Recently Added';
-        NEW_ADDITIONS_MODES.forEach(({ value, label }) => {
-            const option = document.createElement('option');
-            option.value = value;
-            option.textContent = label;
-            newAdditions.appendChild(option);
-        });
-        newAdditions.value = mediaPath.showNewAdditions || 'off';
-        newAdditions.onchange = (e) => {
-            state.currentConfig.media.paths[index].showNewAdditions = e.target.value;
-        };
-
-
-        const pathDiv = document.createElement('div');
-        pathDiv.style.cssText = 'display: flex; align-items: center; gap: 10px;';
-        
-        const pathText = document.createElement('span');
-        pathText.textContent = mediaPath.path;
-        pathText.style.cssText = 'flex: 1; min-width: 0; overflow-wrap: anywhere; color: var(--muted-text); font-size: 13px;';
-        
-        const removeBtn = document.createElement('button');
-        removeBtn.type = 'button';
-        removeBtn.className = 'btn btn-danger btn-small';
-        removeBtn.innerHTML = iconSvg('delete') + '<span class="btn-label">Remove</span>';
-        removeBtn.onclick = () => handleRemovePath(index);
-        
-        const doneBtn = document.createElement('button');
-        doneBtn.type = 'button';
-        doneBtn.className = 'btn btn-small';
-        doneBtn.innerHTML = iconSvg('check') + '<span class="btn-label">Done</span>';
-        doneBtn.title = 'Back to the summary (Save Settings saves the change)';
-        doneBtn.onclick = () => { editingPaths.delete(index); renderMediaPaths(state.currentConfig.media.paths); };
-
-        pathDiv.appendChild(pathText);
-        pathDiv.appendChild(removeBtn);
-        pathDiv.appendChild(doneBtn);
-        
-        div.appendChild(nameInput);
-        div.appendChild(groupsInput);
-        div.appendChild(typeSelect);
-        div.appendChild(continueSelect);
-        div.appendChild(newAdditions);
-        div.appendChild(pathDiv);
-        pathsList.appendChild(div);
+        list.appendChild(div);
     });
 }
 
-function handleAddPath() {
-    const input = document.getElementById('new-path-input');
-    const newPath = input.value.trim();
-    
-    if (!newPath) {
-        alert('Please enter a path');
-        return;
-    }
-    
-    // Check if path already exists
-    const exists = state.currentConfig.media.paths.some(mp => mp.path === newPath);
-    if (!exists) {
-        const pathParts = newPath.split('/');
-        const name = pathParts[pathParts.length - 1] || pathParts[pathParts.length - 2] || newPath;
-        const typeSelect = document.getElementById('new-path-type');
-        const mediaPath = { name: name, path: newPath, groups: [] };
-        setMediaPathType(mediaPath, typeSelect.value);
-        state.currentConfig.media.paths.push(mediaPath);
-        editingPaths.add(state.currentConfig.media.paths.length - 1);
-        renderMediaPaths(state.currentConfig.media.paths);
-        input.value = '';
-        typeSelect.value = '';
-    } else {
-        alert('Path already exists');
+async function moveLibrary(index, by) {
+    const ids = libraries.list.map(l => l.id);
+    [ids[index], ids[index + by]] = [ids[index + by], ids[index]];
+    try {
+        libraries.list = (await api.orderLibraries(ids)).libraries;
+        renderLibraries();
+    } catch (e) {
+        alert('Couldn’t move the library: ' + e.message);
     }
 }
 
-// The folder picker: walks the server's folders (hidden ones only by typing their path) and puts
-// the one chosen in the new path's field. It opens where that field points, else beside the
-// last library.
-const folderPicker = { path: null };
+// The library dialog: lib (from the list) to change, or null for a new one.
+function openLibraryDialog(lib) {
+    libraries.editing = lib;
+    libraries.folders = [...(lib?.paths || [])];
+    document.getElementById('library-title').textContent = lib ? `Library: ${lib.name}` : 'New library';
+    document.getElementById('library-name').value = lib?.name || '';
+    const fill = (id, options, value) => {
+        const select = document.getElementById(id);
+        select.innerHTML = '';
+        options.forEach(o => select.appendChild(new Option(o.label, o.value)));
+        select.value = value;
+    };
+    fill('library-type', LIBRARY_TYPES, lib?.type || '');
+    fill('library-continue', LIBRARY_WHERE, lib?.continueWatchingMode || 'on');
+    fill('library-new', LIBRARY_WHERE, lib?.showNewAdditions || 'off');
+    fill('library-guide', LIBRARY_WHERE, lib?.showInGuide || 'off');
+    document.getElementById('library-filler').checked = !!lib?.guideFiller;
+    const groups = document.getElementById('library-groups');
+    groups.innerHTML = '';
+    // A new library starts seen by every group (no one would see it otherwise).
+    const chosen = new Set(lib ? (lib.groups || []) : state.availableGroups);
+    state.availableGroups.forEach(group => {
+        const option = el('label', 'path-group');
+        const box = el('input');
+        box.type = 'checkbox';
+        box.value = group;
+        box.checked = chosen.has(group);
+        option.append(box, document.createTextNode(' ' + group));
+        groups.appendChild(option);
+    });
+    if (!state.availableGroups.length) groups.textContent = 'None defined (add one under Groups)';
+    document.getElementById('library-type').onchange = updateLibraryGuide;
+    document.getElementById('library-folder-input').value = '';
+    document.getElementById('library-delete').hidden = !lib;
+    document.getElementById('library-message').textContent = '';
+    document.getElementById('library-message').classList.remove('error');
+    const problems = document.getElementById('library-problems');
+    problems.innerHTML = '';
+    if (lib) {
+        libraryProblems(lib).forEach(p => problems.appendChild(el('p', 'library-warning-line', p)));
+        if ((lib.hidden_files || []).length) {
+            const details = el('details');
+            details.appendChild(el('summary', '', lib.hidden > lib.hidden_files.length
+                ? `The first ${lib.hidden_files.length} hidden files` : 'The hidden files'));
+            lib.hidden_files.forEach(h => details.appendChild(el('div', 'library-hidden', `${h.path} (shown: ${h.by})`)));
+            problems.appendChild(details);
+        }
+    }
+    renderLibraryFolders();
+    updateLibraryGuide();
+    document.getElementById('library-modal').classList.add('active');
+    document.getElementById(lib ? 'library-name' : 'library-folder-input').focus();
+}
 
-function openFolderPicker() {
-    const typed = document.getElementById('new-path-input').value.trim();
-    const paths = state.currentConfig?.media?.paths || [];
-    const last = paths.length ? paths[paths.length - 1].path : '';
+// Show in Guide is for a movie or TV library outside the typed channels.
+function updateLibraryGuide() {
+    const type = document.getElementById('library-type').value;
+    const select = document.getElementById('library-guide');
+    const note = document.getElementById('library-guide-note');
+    const typed = !!libraries.editing?.typed;
+    select.hidden = typed || !(type === 'movie' || type === 'tv');
+    note.textContent = typed ? 'A typed channel uses this library, so it’s in no other channel (the Guide tab).'
+        : select.hidden ? 'Only movie and TV libraries have channels of their own; typed channels can take any library (the Guide tab).' : '';
+}
+
+function renderLibraryFolders() {
+    const box = document.getElementById('library-folders');
+    box.innerHTML = '';
+    const missing = new Map((libraries.editing?.missing || []).map(m => [m.folder, m.reason]));
+    if (!libraries.folders.length) box.appendChild(el('p', 'settings-hint', 'No folders yet: add one below.'));
+    libraries.folders.forEach((folder, i) => {
+        const row = el('div', 'library-folder');
+        const name = el('span', 'library-folder-path', folder);
+        if (missing.has(folder)) {
+            row.classList.add('missing');
+            name.title = missing.get(folder);
+            name.insertAdjacentHTML('afterbegin', iconSvg('warning'));
+        }
+        const button = (icon, label, onclick, disabled = false) => {
+            const b = el('button', 'btn btn-small btn-secondary');
+            b.type = 'button';
+            b.title = label;
+            b.setAttribute('aria-label', label);
+            b.innerHTML = iconSvg(icon);
+            b.disabled = disabled;
+            b.onclick = onclick;
+            return b;
+        };
+        const swap = (by) => {
+            [libraries.folders[i], libraries.folders[i + by]] = [libraries.folders[i + by], libraries.folders[i]];
+            renderLibraryFolders();
+        };
+        row.append(name,
+            button('arrowUpward', 'Move up', () => swap(-1), i === 0),
+            button('arrowDownward', 'Move down', () => swap(1), i === libraries.folders.length - 1),
+            button('delete', 'Remove this folder (its files stay on disk)', () => { libraries.folders.splice(i, 1); renderLibraryFolders(); }));
+        box.appendChild(row);
+    });
+}
+
+function addLibraryFolder() {
+    const input = document.getElementById('library-folder-input');
+    const folder = input.value.trim();
+    if (!folder) return;
+    if (!libraries.folders.includes(folder)) libraries.folders.push(folder);
+    input.value = '';
+    renderLibraryFolders();
+    if (!document.getElementById('library-name').value.trim()) {
+        const parts = folder.split(/[\\/]/).filter(Boolean);
+        document.getElementById('library-name').value = parts[parts.length - 1] || folder;
+    }
+}
+
+function closeLibraryDialog() {
+    document.getElementById('library-modal').classList.remove('active');
+    libraries.editing = null;
+}
+
+async function saveLibraryDialog() {
+    const message = document.getElementById('library-message');
+    if (document.getElementById('library-folder-input').value.trim()) addLibraryFolder(); // typed but not added
+    const lib = libraries.editing;
+    const body = {
+        id: lib?.id || '',
+        name: document.getElementById('library-name').value.trim(),
+        paths: libraries.folders,
+        type: document.getElementById('library-type').value,
+        groups: state.availableGroups.filter(g => document.querySelector(`#library-groups input[value="${CSS.escape(g)}"]`)?.checked),
+        continueWatchingMode: document.getElementById('library-continue').value,
+        showNewAdditions: document.getElementById('library-new').value,
+        showInGuide: document.getElementById('library-guide').value === 'off' ? '' : document.getElementById('library-guide').value,
+        guideFiller: document.getElementById('library-filler').checked,
+    };
+    if (!body.name || !body.paths.length) {
+        message.classList.add('error');
+        message.textContent = !body.name ? 'It needs a name.' : 'It needs a folder.';
+        return;
+    }
+    message.classList.remove('error');
+    message.textContent = 'Saving…';
+    try {
+        const out = lib ? await api.updateLibrary(body) : await api.addLibrary(body);
+        libraries.list = out.libraries;
+        renderLibraries();
+        if (state.currentConfig) state.currentConfig = await api.getConfig(); // the home screen's list
+        closeLibraryDialog();
+    } catch (e) {
+        message.classList.add('error');
+        message.textContent = e.message;
+    }
+}
+
+async function deleteLibraryDialog() {
+    const lib = libraries.editing;
+    if (!lib || !confirm(`Remove the library “${lib.name}”? Its files stay where they are on disk.`)) return;
+    try {
+        libraries.list = (await api.deleteLibrary(lib.id)).libraries;
+        renderLibraries();
+        closeLibraryDialog();
+    } catch (e) {
+        const message = document.getElementById('library-message');
+        message.classList.add('error');
+        message.textContent = e.message;
+    }
+}
+
+function setupLibraryDialog() {
+    const modal = document.getElementById('library-modal');
+    document.getElementById('library-close').addEventListener('click', closeLibraryDialog);
+    document.getElementById('library-cancel').addEventListener('click', closeLibraryDialog);
+    document.getElementById('library-save').addEventListener('click', saveLibraryDialog);
+    document.getElementById('library-delete').addEventListener('click', deleteLibraryDialog);
+    document.getElementById('library-add-folder').addEventListener('click', addLibraryFolder);
+    document.getElementById('library-folder-input').addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') { e.preventDefault(); addLibraryFolder(); }
+    });
+    document.getElementById('library-browse').addEventListener('click', () => openFolderPicker(
+        document.getElementById('library-folder-input').value.trim() || libraries.folders[libraries.folders.length - 1] || '',
+        (folder) => {
+            document.getElementById('library-folder-input').value = folder;
+            addLibraryFolder();
+        }));
+    modal.addEventListener('click', (e) => { if (e.target === modal) closeLibraryDialog(); });
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && modal.classList.contains('active') && !document.getElementById('folder-modal').classList.contains('active')) closeLibraryDialog();
+    });
+}
+
+// The folder picker: walks the server's folders (hidden ones only by typing their path) and hands
+// the one chosen to onChoose. It opens at start (a typed folder, or beside the dialog's last one),
+// else beside the last library's last folder.
+const folderPicker = { path: null, onChoose: null };
+
+function openFolderPicker(start, onChoose) {
+    folderPicker.onChoose = onChoose;
+    const last = libraries.list.length ? (libraries.list[libraries.list.length - 1].paths || []).slice(-1)[0] || '' : '';
     document.getElementById('folder-modal').classList.add('active');
     // The server's paths may be Windows' (C:\Videos): it says what's a full path and what's above one.
-    if (typed) showFolder(typed, true);
+    if (start) showFolder(start, true, !document.getElementById('library-folder-input').value.trim());
     else if (last) showFolder(last, true, true);
     else showFolder('', true);
 }
@@ -3557,23 +3608,10 @@ function setupFolderPicker() {
     });
     document.getElementById('folder-choose').addEventListener('click', () => {
         if (!folderPicker.path) return;
-        const input = document.getElementById('new-path-input');
-        input.value = folderPicker.path;
+        const chosen = folderPicker.path;
         closeFolderPicker();
-        input.focus();
+        folderPicker.onChoose?.(chosen);
     });
-}
-
-function handleRemovePath(index) {
-    if (confirm('Remove this path?')) {
-        state.currentConfig.media.paths.splice(index, 1);
-        // The ones after it move up a place.
-        const editing = [...editingPaths].filter(i => i !== index).map(i => i > index ? i - 1 : i);
-        editingPaths.clear();
-        editing.forEach(i => editingPaths.add(i));
-        renderMediaPaths(state.currentConfig.media.paths);
-        updateAvailableGroups();
-    }
 }
 
 // Settings › Backups: the schedule (saved with the other settings), Back up now, and the backups

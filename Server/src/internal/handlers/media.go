@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"sort"
 	"strconv"
 	"strings"
@@ -77,25 +78,29 @@ func (h *MediaHandler) shareProbes() []media.ShareProbe {
 	libs := config.GlobalConfig.Media.Paths
 	var out []media.ShareProbe
 	for _, lib := range libs {
-		root, err := filepath.Abs(lib.Path)
-		if err != nil {
-			continue
-		}
-		nested := false
-		for _, other := range libs {
-			if o, err := filepath.Abs(other.Path); err == nil && o != root && config.InDir(root, o) {
-				nested = true
+		for _, root := range lib.Roots() {
+			nested := false
+			for _, other := range libs {
+				for _, o := range other.Roots() {
+					if o != root && config.InDir(root, o) {
+						nested = true
+					}
+				}
 			}
-		}
-		if nested {
-			continue
-		}
-		p, err := h.db.LargestVideo(root)
-		if err != nil || p == "" {
-			continue
-		}
-		if real, err := filepath.EvalSymlinks(p); err == nil && media.IsTimedMount(filepath.Dir(real)) {
-			out = append(out, media.ShareProbe{Library: lib.Name, Path: real})
+			if nested {
+				continue
+			}
+			p, err := h.db.LargestVideo(root)
+			if err != nil || p == "" {
+				continue
+			}
+			if real, err := filepath.EvalSymlinks(p); err == nil && media.IsTimedMount(filepath.Dir(real)) {
+				name := lib.Name
+				if len(lib.Folders) > 1 {
+					name += " (" + filepath.Base(root) + ")"
+				}
+				out = append(out, media.ShareProbe{Library: name, Path: real})
+			}
 		}
 	}
 	return out
@@ -487,7 +492,7 @@ func (h *MediaHandler) BrowseDirectory(w http.ResponseWriter, r *http.Request) {
 	// If no path specified, show root media directories
 	if relativePath == "" {
 		for _, mediaPath := range config.GlobalConfig.Media.Paths {
-			if stat, err := media.StatWaking(mediaPath.Path); err == nil && stat.IsDir() {
+			if root := readableRoot(mediaPath); root != "" {
 				// Check access
 				if !h.canAccessLibrary(r, mediaPath) {
 					continue
@@ -496,18 +501,24 @@ func (h *MediaHandler) BrowseDirectory(w http.ResponseWriter, r *http.Request) {
 				// Use configured name if available, otherwise fall back to base path
 				displayName := mediaPath.Name
 				if displayName == "" {
-					displayName = filepath.Base(mediaPath.Path)
+					displayName = filepath.Base(root)
 				}
 				// Expose stable ID as the directory path at root so clients can reference it
 				dirPath := mediaPath.ID
 				if dirPath == "" {
-					dirPath = filepath.Base(mediaPath.Path)
+					dirPath = filepath.Base(root)
+				}
+				picture := ""
+				for _, folder := range mediaPath.Roots() { // the first folder's thumbnail.png
+					if picture = h.folderImage(folder, true); picture != "" {
+						break
+					}
 				}
 				dirs = append(dirs, models.Directory{
 					Path:         dirPath,
 					Name:         displayName,
 					LibraryType:  mediaPath.Type,
-					ThumbnailURL: h.folderImage(mediaPath.Path, true),
+					ThumbnailURL: picture,
 				})
 			}
 		}
@@ -536,17 +547,14 @@ func (h *MediaHandler) BrowseDirectory(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	entries, err := os.ReadDir(targetPath)
-	if err != nil && media.Wake(targetPath, err) {
-		entries, err = os.ReadDir(targetPath)
-	}
+	entries, err := mergedEntries(relativePath, targetPath)
 	if err != nil {
 		respondError(w, http.StatusNotFound, "Directory not found")
 		return
 	}
 
-	for _, entry := range entries {
-		entryPath := filepath.Join(targetPath, entry.Name())
+	for _, at := range entries {
+		entry, entryPath := at.entry, at.path
 		relPath := relativePath + "/" + entry.Name() // a client path: always "/"
 
 		// Skip Mac-specific files if configured to ignore them
@@ -653,9 +661,8 @@ func (h *MediaHandler) BrowseDirectory(w http.ResponseWriter, r *http.Request) {
 	// Every folder's picture for inside its icon: its thumbnail.png, else one from inside it, else
 	// (a movie's, show's or season's with nothing thumbnailed yet) its poster.
 	for i := range dirs {
-		dir := filepath.Join(targetPath, dirs[i].Name)
-		if dirs[i].ThumbnailURL = h.folderImage(dir, false); dirs[i].ThumbnailURL == "" {
-			dirs[i].ThumbnailURL = h.db.FolderPreview(dir)
+		if dirs[i].ThumbnailURL = h.mergedFolderImage(dirs[i].Path); dirs[i].ThumbnailURL == "" {
+			dirs[i].ThumbnailURL = h.mergedFolderPreview(dirs[i].Path)
 		}
 		if dirs[i].ThumbnailURL == "" && dirs[i].Metadata != nil {
 			dirs[i].ThumbnailURL = dirs[i].Metadata.Poster
@@ -673,6 +680,92 @@ func (h *MediaHandler) BrowseDirectory(w http.ResponseWriter, r *http.Request) {
 	}
 
 	respondJSON(w, http.StatusOK, result)
+}
+
+// readableRoot is the first of a library's folders that can be read ("" when none can: the library
+// isn't listed, as a one-folder library whose disk is gone never was).
+func readableRoot(lib config.MediaPath) string {
+	for _, root := range lib.Roots() {
+		if stat, err := media.StatWaking(root); err == nil && stat.IsDir() {
+			return root
+		}
+	}
+	return ""
+}
+
+// listedEntry is a folder listing's entry, with the disk path it's at.
+type listedEntry struct {
+	entry os.DirEntry
+	path  string
+}
+
+// mergedEntries lists a folder (a client path; first its disk path) as its library's folders have it
+// merged: every folder's entries in their order, a name once (an earlier folder's file hides a later
+// one's; folders of one name are one, opened through the client path).
+func mergedEntries(client, first string) ([]listedEntry, error) {
+	paths, _, ok := config.DiskPaths(client)
+	if !ok || len(paths) < 2 {
+		paths = []string{first}
+	}
+	var out []listedEntry
+	seen := map[string]bool{}
+	var firstErr error
+	read := 0
+	for _, dir := range paths {
+		entries, err := os.ReadDir(dir)
+		if err != nil && media.Wake(dir, err) {
+			entries, err = os.ReadDir(dir)
+		}
+		if err != nil {
+			if firstErr == nil {
+				firstErr = err
+			}
+			continue
+		}
+		read++
+		for _, e := range entries {
+			key := e.Name()
+			if runtime.GOOS == "windows" || runtime.GOOS == "darwin" {
+				key = strings.ToLower(key) // as those file systems compare names
+			}
+			if seen[key] {
+				continue
+			}
+			seen[key] = true
+			out = append(out, listedEntry{e, filepath.Join(dir, e.Name())})
+		}
+	}
+	if read == 0 {
+		return nil, firstErr
+	}
+	if len(paths) > 1 { // in name order, as one folder's are
+		sort.SliceStable(out, func(i, j int) bool { return out[i].entry.Name() < out[j].entry.Name() })
+	}
+	return out, nil
+}
+
+// mergedFolderImage is folderImage for a folder (a client path) in every folder of its library
+// that has it, the first that has a picture.
+func (h *MediaHandler) mergedFolderImage(client string) string {
+	paths, _, _ := config.DiskPaths(client)
+	for _, dir := range paths {
+		if url := h.folderImage(dir, false); url != "" {
+			return url
+		}
+	}
+	return ""
+}
+
+// mergedFolderPreview is the database's FolderPreview for a folder (a client path) on each of its
+// library's disks, the first that has one.
+func (h *MediaHandler) mergedFolderPreview(client string) string {
+	paths, _, _ := config.DiskPaths(client)
+	for _, dir := range paths {
+		if url := h.db.FolderPreview(dir); url != "" {
+			return url
+		}
+	}
+	return ""
 }
 
 // regenerateThumbnail makes a file's thumbnail again and saves its new URL (the thumbnail's file
@@ -707,12 +800,19 @@ func (h *MediaHandler) regenerateThumbnail(path string) string {
 // folderPictureFile is the file whose thumbnail a folder (a disk path) shows in its icon: its
 // thumbnail.png, else the one FolderPreview picks; "" when it has none.
 func (h *MediaHandler) folderPictureFile(dir string) string {
-	png := filepath.Join(dir, "thumbnail.png")
-	if _, err := h.db.GetMediaItem(png); err == nil {
-		return png
+	dirs := mergedDirs(dir) // the folder on each of its library's disks
+	for _, d := range dirs {
+		png := filepath.Join(d, "thumbnail.png")
+		if _, err := h.db.GetMediaItem(png); err == nil {
+			return png
+		}
 	}
-	_, path := h.db.FolderPreviewItem(dir)
-	return path
+	for _, d := range dirs {
+		if _, path := h.db.FolderPreviewItem(d); path != "" {
+			return path
+		}
+	}
+	return ""
 }
 
 // folderImage gives the thumbnail of the thumbnail.png directly in dir (a disk path), the picture
@@ -789,6 +889,9 @@ func (h *MediaHandler) startScan() {
 	}
 }
 
+// ScanSoon scans the libraries in the background (a library's folders changed in Settings).
+func (h *MediaHandler) ScanSoon() { go h.scan() }
+
 // scan adds new and changed files, then has the other jobs pick up what changed.
 func (h *MediaHandler) scan() {
 	if err := h.scanner.ScanMediaPaths(); errors.Is(err, media.ErrScanRunning) {
@@ -852,13 +955,14 @@ func (h *MediaHandler) RegenerateThumbnails(w http.ResponseWriter, r *http.Reque
 	// its subfolders shows in its icon.
 	go func() {
 		count := 0
-		entries, err := os.ReadDir(targetPath)
+		client, _ := config.ClientPath(targetPath)
+		entries, err := mergedEntries(client, targetPath) // every folder of the library that has it
 		if err != nil {
 			log.Printf("Failed to read directory for thumbnail regeneration: %v", err)
 			return
 		}
-		for _, entry := range entries {
-			entryPath := filepath.Join(targetPath, entry.Name())
+		for _, at := range entries {
+			entry, entryPath := at.entry, at.path
 			if entry.IsDir() {
 				if file := h.folderPictureFile(entryPath); file != "" {
 					if url := h.regenerateThumbnail(file); url != "" {

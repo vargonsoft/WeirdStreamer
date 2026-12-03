@@ -249,7 +249,7 @@ redirects, this platform's tarball checked against SHA256SUMS, unpacked in `.upg
 by renames (a running program, setup.sh included, keeps its old file), what it replaced kept in `.previous/`;
 config.yml, `var/`, `ffmpeg/` and the service stay. A service of this folder is restarted, asking first while
 `/local/streams` (with local.key) says someone is watching. Libraries and the TMDB token are set in Settings: while there are no libraries,
-an admin's sign-in opens Settings at Media Paths (`openLibrarySettings` in `app.js`). Its Browse… button picks a library's folder on the server (`openFolderPicker`, from `GET /api/config/folders?path=`, admins only: folders without hidden ones, and how many videos are in it); the apps have it too (Android `FolderPickerModel`: the phone's Browse… beside Add path fills the field, the TV's "Browse for a library's folder" row adds the library; iPhone `FolderPickerSheet`).
+an admin's sign-in opens Settings' library dialog for a new one (`openLibrarySettings` in `app.js`). Its Browse… button picks a folder on the server (`openFolderPicker`, from `GET /api/config/folders?path=`, admins only: folders without hidden ones, and how many videos are in it); the apps have it too (Android `FolderPickerModel`: the phone's Browse… in the library dialog fills the folder field, the TV's "Browse for a library's folder" row adds a library and the dialog's "Browse for a folder" a folder; iPhone `FolderPickerSheet`).
 
 ## Deploying the Android app
 
@@ -293,6 +293,17 @@ destination that isn't connected, or a failed install, makes it exit non-zero.
   `config.CacheKey`: the SHA-256 of the library's ID and the path inside it, so moving a library's
   folder keeps them. Clients treat `path` as a name to hand back, and store it
   (downloads' `sourcePath`, offline progress, remembered track choices).
+  **A library of several folders** (config.yml's `paths:`, a list; a `path:` of before is turned into one
+  at load, comments kept, `convertLibraryPaths` in `config/file.go`): a path below the library is every
+  folder's path there merged. A subfolder in two folders is one folder (listings merge and sort them,
+  `mergedEntries`; pictures, `thumbnail.png` and `theme.*` are the first folder's that has one), and a file in
+  two is the first folder's: the others' are hidden (`config.ShadowedBy`; the scan skips and lists them,
+  `media/hidden.go`). `config.DiskPath` gives the first folder that has the path, `DiskPaths` every candidate,
+  `MergedPath` the one disk path that stands for a merged folder (grouping a show's folders), `LibraryRootOf`
+  the folder a file is in. A folder that's missing or unreadable is skipped (logged; the scan's result counts
+  them) and the rest are shown. A folder may not be in two libraries nor inside another folder of its own
+  library (`validateFolders`); inside another library's is fine (above). Code that walks a library walks
+  `Roots()`; code that lists a folder lists `mergedDirs`.
   Stored user data is keyed by client path too, never a disk path (`config/clientpath.go`:
   `ClientPath` / `DiskPath`; `database/keys.go` refuses a disk path): `playback.path`,
   `segments.path`, `dvd_discs.path`, `subtitle_offsets.path`, `metadata_folders.folder_path`,
@@ -768,7 +779,7 @@ destination that isn't connected, or a failed install, makes it exit non-zero.
   changes (or a restart, or Regenerate Thumbnails), except one the server couldn't open or read (`CheckReadable`:
   refused, gone, the share failing), which is checked each time, so fixing its permissions brings its thumbnail.
 - **The home screen's libraries** (web `renderMedia`, Android `HomeTiles`, iPhone `FileBrowserScreen`): the TV
-  Shows and Movies libraries come first, in config.yml's order (each client keeps the order the server listed them in; Settings' library list moves them: arrows on the web, phone and iPhone, the TV library dialog's Place in the list, `movePath`; `config/file.go` keeps the comment above the first library at the top), each with its kind's icon on its folder (Material movie and
+  Shows and Movies libraries come first, in config.yml's order (each client keeps the order the server listed them in; Settings' library list moves them: arrows on the web, phone and iPhone, the TV library dialog's Place in the list, `/api/admin/libraries/order`; `config/file.go` keeps the comment above the first library at the top), each with its kind's icon on its folder (Material movie and
   TV; in a corner badge over a folder picture; the browse response's `library_type`), then the Guide's tile,
   then the other libraries from the next row, also in config.yml's order (the TV's grid fills the row with empty cells, as it
   moves focus by index; the phone's grid spans a break; the iPhone draws two grids).
@@ -816,6 +827,11 @@ destination that isn't connected, or a failed install, makes it exit non-zero.
   has no version number: `checkForNewWeb` compares its files' dates and sizes with those at page
   load, every 5 minutes and on returning to the tab, so saving a file in `Server/web` shows the
   banner in open pages. A click reloads.
+- **Back from the background** (Android `MainActivity.onStart` after `onStop`, `MediaViewModel.returnedFromBackground`;
+  iPhone `scenePhase` from background, `AppModel.returnedFromBackground`): pooled connections are dropped
+  (`ApiClient.dropConnections`, `URLSession.flush`: a server restarted or the network changed while away), the
+  thumbnail events start again, and the screen is loaded again (quietly; in full when it showed an error), unless a
+  video, photo or the Guide is open.
 - **Sign-ins:** every sign-in (password or TV code) is a row in the users DB's `sessions` table
   (`database/sessions.go`), named by its token's ID (`jti`). The middleware refuses a token whose
   session is gone and reads the user, admin rights and group from the database on every request
@@ -826,8 +842,16 @@ destination that isn't connected, or a failed install, makes it exit non-zero.
   won't start with a blank `auth.jwtSecret` or config.example.yml's placeholder, and `/api/config`
   never sends the secret. Settings' save (`PUT /api/config`) changes only the fields its screens show
   (`settingsUpdate` in `handlers/config.go`: server name, port and host, streaming switches, TMDB,
-  OpenSubtitles, language, libraries); the rest of what it's sent is ignored, and a new field Settings
-  shows must be added there. The Guide's settings are the Guide tab's own save (`PUT /api/admin/guide`,
+  OpenSubtitles, language); the rest of what it's sent is ignored, and a new field Settings
+  shows must be added there. Libraries are their own (`handlers/libraries.go`, admins): `GET`, `POST`
+  (add), `PUT` (change: every field, by `id`) and `DELETE ?id=` on `/api/admin/libraries`, and `POST
+  /api/admin/libraries/order {"ids"}`; each saves config.yml at once and answers with every library and
+  its problems (`missing`: folders that can't be read and why; `hidden`, `hidden_files`: the first 20 files an
+  earlier folder has too, disk paths), and a change of folders starts a scan. Settings' Server tab lists them
+  (web `renderLibraries`, Android `LibrariesModel` drawn by `PhoneServerSettings.kt` and `TvAdminSettings.kt`,
+  iPhone `LibrarySettings.swift`), each opened in a dialog: name, type, folders (added, picked, moved,
+  removed), groups, Continue Watching, Recently Added, Show in Guide and Use for Guide Filler. The phone's,
+  iPhone's and web's dialogs save with Save; the TV's saves each change. The Guide's settings are the Guide tab's own save (`PUT /api/admin/guide`,
   `handlers/guideadmin.go`), which `/api/config`'s keeps as they are. The web UI never sees its token: its sign-in sends `web: true`, so the
   token goes only into the HttpOnly cookie (`Secure` over HTTPS, including behind a trusted proxy
   that sends `X-Forwarded-Proto: https`), and its requests send `X-WeirdStreamer-Web: 1`, without
@@ -904,7 +928,7 @@ What's built (server):
   (`shows.network_id`, `network`, `rating`; `movies.rating`). A title without them (`guide_info` 0) is due
   for the TMDB lookups job.
 - **Library settings.** `showInGuide` (on, libraryOnly, off: `MediaPath.InGuide`) and `guideFiller` on
-  each library, set in Settings' Guide tab (below). A filler library's videos get no trickplay frames (`config.InGuideFiller`): the trickplay job
+  each library, set in its Settings dialog (Server tab). A filler library's videos get no trickplay frames (`config.InGuideFiller`): the trickplay job
   skips them (removing any made before, logged) and only reads a missing length, which the Guide plans with;
   `cli trickplay` for a library or every video skips them too.
 - **Lengths.** The Guide schedules only videos whose length is stored (`media_items.duration`). A scan reads a
@@ -962,8 +986,7 @@ What's built (server):
   - Bumpers are a card drawn over the picture (`showBumper`).
   - There's no seeking, and a pause mutes instead. Typing a number tunes to that channel, and Up and
     Down change channel in full screen.
-  - Settings' Guide tab (`loadGuideSettings` in `guide.js`): typed channels, the libraries' Show in Guide and Use for
-    Guide Filler, prime time, the weather ZIP and the voice-over tester.
+  - Settings' Guide tab (`loadGuideSettings` in `guide.js`): typed channels, prime time, the weather ZIP and the voice-over tester.
 - **Android** (`Guide.kt`: `GuideModel`, `GuidePlayer`, the cards; `TvGuide.kt`, `PhoneGuide.kt`):
   - On the home screen the Guide is a tile after the TV Shows and Movies libraries (`HomeTiles`; `guideRow`
     is "" there); on a library's own page it's the last of the rows above the folders (`MediaViewModel.guideRow`,
@@ -1075,8 +1098,9 @@ What's built (server):
   an episode's own title, else its file name cleaned (`fileTitle`, `episodeSummary`; nothing but SnnEnn: the folder's alone); a block's first clip "and
   N more". Late Night channels aren't previewed on the Guide channel. Nothing checked in names what a Late Night library holds.
 - **Settings' Guide tab** (admins; web, phone, TV, iPhone): `GET/PUT /api/admin/guide` (`handlers/guideadmin.go`):
-  typed channels, every library's Show in Guide (movie and TV) and Use for Guide Filler, prime time, the weather
-  ZIP, the music and Piper found; saved apart from `/api/config` (the Server tab no longer shows these).
+  typed channels, prime time, the weather ZIP, the music and Piper found; saved apart from `/api/config`. A
+  library's Show in Guide and Use for Guide Filler are in its library dialog (`/api/admin/libraries`); the
+  tab's `libraries` (id, name, type, groups, `typed`) are only for its typed channels' pickers.
   Plan again from now (asked first; only by hand, `POST /api/admin/guide/replan`, `Service.Replan`) plans every channel
   again from its next program, the next 6 hours too; what each airs now stays.
 - **iPhone** (`Session/Guide.swift`: `GuideModel`; `Views/GuideView.swift`: `GuideScreen`), as the phone's:

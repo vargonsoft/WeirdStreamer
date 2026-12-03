@@ -20,6 +20,7 @@ import (
 type ConfigHandler struct {
 	db       *database.DB
 	onUpdate func()
+	scan     func()
 }
 
 // OnUpdate registers a callback run after the configuration is saved and reloaded.
@@ -201,17 +202,7 @@ type settingsUpdate struct {
 		OpenSubtitlesAPIKey string `json:"openSubtitlesApiKey"`
 		Language            string `json:"language"`
 	} `json:"metadata"`
-	Media struct {
-		Paths []struct {
-			Name                 string   `json:"name"`
-			Path                 string   `json:"path"`
-			ID                   string   `json:"id"`
-			Groups               []string `json:"groups"`
-			Type                 string   `json:"type"`
-			ContinueWatchingMode string   `json:"continueWatchingMode"`
-			ShowNewAdditions     string   `json:"showNewAdditions"`
-		} `json:"paths"`
-	} `json:"media"`
+	// The libraries are saved one at a time, from their dialog: /api/admin/libraries.
 	// The Guide's settings (prime time, the weather ZIP, each library's Show in Guide and Use for
 	// Guide Filler, typed channels) are the Guide tab's: PUT /api/admin/guide.
 }
@@ -233,14 +224,6 @@ func (u settingsUpdate) applyTo(current *config.Config) *config.Config {
 	c.Metadata.OpenSubtitlesAPIKey = u.Metadata.OpenSubtitlesAPIKey
 	c.Metadata.Language = u.Metadata.Language
 	c.Groups = append([]string(nil), current.Groups...)
-	c.Media.Paths = make([]config.MediaPath, len(u.Media.Paths))
-	for i, p := range u.Media.Paths {
-		c.Media.Paths[i] = config.MediaPath{Name: p.Name, Path: p.Path, ID: p.ID, Groups: p.Groups, Type: p.Type,
-			ContinueWatchingMode: p.ContinueWatchingMode, ShowNewAdditions: p.ShowNewAdditions}
-		if old, ok := current.LibraryByID(p.ID); ok && p.ID != "" { // the Guide tab's switches stay
-			c.Media.Paths[i].ShowInGuide, c.Media.Paths[i].GuideFiller = old.ShowInGuide, old.GuideFiller
-		}
-	}
 	c.Guide.TypedChannels = append([]config.TypedChannel{}, current.Guide.TypedChannels...)
 	return &c
 }
@@ -277,6 +260,7 @@ func currentConfig() config.Config {
 	c.Media.Paths = append([]config.MediaPath{}, c.Media.Paths...)
 	for i := range c.Media.Paths {
 		c.Media.Paths[i].Groups = append([]string{}, c.Media.Paths[i].Groups...)
+		c.Media.Paths[i].Folders = append([]string{}, c.Media.Paths[i].Folders...)
 	}
 	return c
 }

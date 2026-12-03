@@ -27,8 +27,8 @@ func TestTypedChannels(t *testing.T) {
 	saved := config.GlobalConfig
 	t.Cleanup(func() { config.GlobalConfig = saved })
 	config.GlobalConfig = &config.Config{Groups: []string{"family", "night"}, Media: config.MediaConfig{Paths: []config.MediaPath{
-		{Name: "Shows", ID: "a", Path: "/a", Groups: []string{"family", "night"}, Type: "tv", ShowInGuide: config.ContinueOn},
-		{Name: "Folders", ID: "b", Path: "/b", Groups: []string{"night"}},
+		{Name: "Shows", ID: "a", Folders: []string{"/a"}, Groups: []string{"family", "night"}, Type: "tv", ShowInGuide: config.ContinueOn},
+		{Name: "Folders", ID: "b", Folders: []string{"/b"}, Groups: []string{"night"}},
 	}}, Guide: config.GuideConfig{TypedChannels: []config.TypedChannel{
 		{ID: "d1", Type: guide.TypedLateNight, Libraries: []string{"a", "b"}, Max: 4, Number: 100},
 	}}}
@@ -72,7 +72,6 @@ func TestTypedChannels(t *testing.T) {
 		return http.StatusOK, nil
 	})
 	body, _ := json.Marshal(map[string]any{"prime_time": 19, "weather_zip": "02139",
-		"libraries": []map[string]any{{"id": "b", "show_in_guide": "", "guide_filler": true}},
 		"typed_channels": []map[string]any{
 			{"id": "d1", "type": "latenight", "libraries": []string{"b"}, "max": 2},
 			{"type": "kids", "libraries": []string{"a"}, "max": 9},
@@ -89,7 +88,8 @@ func TestTypedChannels(t *testing.T) {
 		tc[1].Max != config.TypedChannelMax {
 		t.Errorf("typed channels %+v", tc)
 	}
-	if savedCfg.Guide.PrimeTime != 19 || savedCfg.Guide.WeatherZip != "02139" || !savedCfg.Media.Paths[1].GuideFiller ||
+	// The libraries' switches are their dialog's (/api/admin/libraries): they stay.
+	if savedCfg.Guide.PrimeTime != 19 || savedCfg.Guide.WeatherZip != "02139" || savedCfg.Media.Paths[1].GuideFiller ||
 		savedCfg.Media.Paths[0].ShowInGuide != config.ContinueOn {
 		t.Errorf("guide %+v, libraries %+v", savedCfg.Guide, savedCfg.Media.Paths)
 	}

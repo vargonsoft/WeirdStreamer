@@ -97,7 +97,7 @@ func TestPlaybackSurvivesLibraryMove(t *testing.T) {
 	defer db.Close()
 	saved := config.GlobalConfig
 	t.Cleanup(func() { config.GlobalConfig = saved })
-	config.GlobalConfig = &config.Config{Media: config.MediaConfig{Paths: []config.MediaPath{{ID: "8838533a", Path: abs("/old/shows")}}}}
+	config.GlobalConfig = &config.Config{Media: config.MediaConfig{Paths: []config.MediaPath{{ID: "8838533a", Folders: []string{abs("/old/shows")}}}}}
 
 	key := clientPath(abs("/old/shows/Show/S01E01.mkv"))
 	if key != "8838533a/Show/S01E01.mkv" {
@@ -107,7 +107,7 @@ func TestPlaybackSurvivesLibraryMove(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	config.GlobalConfig.Media.Paths[0].Path = abs("/new/place/shows")
+	config.GlobalConfig.Media.Paths[0].Folders = []string{abs("/new/place/shows")}
 	if moved := clientPath(abs("/new/place/shows/Show/S01E01.mkv")); moved != key {
 		t.Fatalf("key changed with the library's folder: %q", moved)
 	}

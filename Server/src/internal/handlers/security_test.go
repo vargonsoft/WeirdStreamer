@@ -27,8 +27,8 @@ func setupConfig(t *testing.T) (movies, private string) {
 	os.MkdirAll(private, 0755)
 	config.GlobalConfig = &config.Config{
 		Media: config.MediaConfig{Paths: []config.MediaPath{
-			{Name: "Movies", Path: movies, ID: "movies", Groups: []string{"adults", "normal"}},
-			{Name: "Private", Path: private, ID: "private", Groups: []string{"adults"}},
+			{Name: "Movies", Folders: []string{movies}, ID: "movies", Groups: []string{"adults", "normal"}},
+			{Name: "Private", Folders: []string{private}, ID: "private", Groups: []string{"adults"}},
 		}},
 		Auth: config.AuthConfig{JWTSecret: "test-secret", TokenExpiryHours: 1},
 	}

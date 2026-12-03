@@ -236,7 +236,8 @@ The Guide's settings leave Settings › Server for a Guide tab of their own (adm
 TV), saved apart from the rest (`GET/PUT /api/admin/guide`):
 - **Typed channels:** each with its type, libraries and "up to" count, and the numbers it has now.
 - **Libraries:** every library's Show in Guide (movie and TV libraries) and Use for Guide Filler. They
-  leave Media Paths.
+  left Media Paths for this tab, and on 2026-12-03 moved again, into each library's own dialog on the
+  Server tab (`/api/admin/libraries`), with its folders.
 - **Schedule:** prime time, the weather ZIP code, the music folder in use and its tracks, and whether
   voice-overs are set up. The voice-over tester stays on the web.
 - **Plan again from now** (asked first, only by hand): every channel is planned again from its next program,

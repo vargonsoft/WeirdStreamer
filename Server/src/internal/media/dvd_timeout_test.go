@@ -50,7 +50,7 @@ esac
 	discStore = nil
 	// The disc is in a library: the store keeps it by its client path.
 	savedConfig := config.GlobalConfig
-	config.GlobalConfig = &config.Config{Media: config.MediaConfig{Paths: []config.MediaPath{{ID: "dddddddd", Path: dir}}}}
+	config.GlobalConfig = &config.Config{Media: config.MediaConfig{Paths: []config.MediaPath{{ID: "dddddddd", Folders: []string{dir}}}}}
 	t.Cleanup(func() {
 		discProbeTimeout, discProbeBudget, DiscRequestWait, discStore = savedTimeout, savedBudget, savedWait, savedStore
 		config.GlobalConfig = savedConfig

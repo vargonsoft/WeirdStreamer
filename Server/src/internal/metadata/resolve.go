@@ -45,13 +45,25 @@ func tvRef(lib config.MediaPath, title string, year int, country string) (Ref, b
 
 // ShowFolderOf returns the top-level folder of a TV library path (its show folder), or "" for
 // the library root itself.
+// In a library of several folders it's the merged folder's disk path (config.MergedPath).
 func ShowFolderOf(lib config.MediaPath, path string) string {
-	root, _ := filepath.Abs(lib.Path)
+	root := libraryRoot(lib, path)
 	rel, err := filepath.Rel(root, path)
 	if err != nil || rel == "." || strings.HasPrefix(rel, "..") {
 		return ""
 	}
-	return filepath.Join(root, strings.SplitN(filepath.ToSlash(rel), "/", 2)[0])
+	return config.MergedPath(filepath.Join(root, strings.SplitN(filepath.ToSlash(rel), "/", 2)[0]))
+}
+
+// libraryRoot is the folder of lib that holds path (its first folder when none does).
+func libraryRoot(lib config.MediaPath, path string) string {
+	abs, _ := filepath.Abs(path)
+	for _, root := range lib.Roots() {
+		if config.InDir(abs, root) {
+			return root
+		}
+	}
+	return lib.Root()
 }
 
 // mostCommonKey returns the key seen most often (ties broken by key, for stable results).
@@ -160,7 +172,7 @@ func episodeShowRefs(lib config.MediaPath, root, path string) (file Ref, fileOK 
 // its folder only supplies a missing year when the folder names the same title
 // ("Inception (2010)/Inception.mkv").
 func ResolveFile(lib config.MediaPath, path string) (Ref, bool) {
-	root, _ := filepath.Abs(lib.Path)
+	root := libraryRoot(lib, path)
 	switch lib.Type {
 	case config.LibraryTypeMovie:
 		title, year := ParseTitleYear(filepath.Base(path))
@@ -207,7 +219,7 @@ func ExtraRef(lib config.MediaPath, path string) (Ref, bool) {
 	if ref, ok := ResolveFile(lib, path); ok && ref.IsEpisode {
 		return Ref{}, false
 	}
-	root, _ := filepath.Abs(lib.Path)
+	root := libraryRoot(lib, path)
 	rel, err := filepath.Rel(root, path)
 	if err != nil || rel == "." || strings.HasPrefix(rel, "..") {
 		return Ref{}, false
@@ -223,7 +235,7 @@ func ExtraRef(lib config.MediaPath, path string) (Ref, bool) {
 // key; for TV, the key of the show folder the path is in. Such refs carry only the key, since
 // the title comes from the files. A TV folder without one falls back to its folder name.
 func ResolveFolder(lib config.MediaPath, path, folderKey string) (Ref, bool) {
-	root, _ := filepath.Abs(lib.Path)
+	root := libraryRoot(lib, path)
 	switch lib.Type {
 	case config.LibraryTypeMovie:
 		if folderKey == "" {

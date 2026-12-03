@@ -50,7 +50,7 @@ func TestClientPartsOKWindows(t *testing.T) {
 			t.Errorf("allowed %q", rel)
 		}
 	}
-	libs := []MediaPath{{ID: "lib", Path: root}}
+	libs := []MediaPath{{ID: "lib", Folders: []string{root}}}
 	if _, _, ok := DiskPathIn(libs, "lib/some long folder name/Movie.mkv"); ok {
 		t.Error("DiskPathIn took another case")
 	}

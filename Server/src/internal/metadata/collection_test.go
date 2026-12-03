@@ -51,7 +51,7 @@ func TestCollections(t *testing.T) {
 	artwork := filepath.Join(root, "artwork")
 	os.MkdirAll(filepath.Join(movies, "The Matrix (1999)"), 0755)
 	os.WriteFile(filepath.Join(movies, "The Matrix (1999)", "The Matrix.m4v"), nil, 0644)
-	lib := config.MediaPath{Name: "Movies", Path: movies, ID: "m", Type: config.LibraryTypeMovie}
+	lib := config.MediaPath{Name: "Movies", Folders: []string{movies}, ID: "m", Type: config.LibraryTypeMovie}
 	config.GlobalConfig = &config.Config{
 		Media:    config.MediaConfig{Paths: []config.MediaPath{lib}, ArtworkPath: artwork, SupportedVideoFormats: []string{".m4v"}},
 		Metadata: config.MetadataConfig{TMDBAccessToken: "token"},

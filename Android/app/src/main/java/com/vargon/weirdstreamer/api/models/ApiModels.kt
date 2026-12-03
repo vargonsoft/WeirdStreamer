@@ -1115,8 +1115,6 @@ data class GuideAdminLibrary(
     @SerializedName("name") val name: String = "",
     @SerializedName("type") val type: String = "", // movie, tv or "" (a folder library)
     @SerializedName("groups") val groups: List<String> = emptyList(),
-    @SerializedName("show_in_guide") val showInGuide: String = "",
-    @SerializedName("guide_filler") val guideFiller: Boolean = false,
     @SerializedName("typed") val typed: Boolean = false, // a typed channel uses it
 )
 
@@ -1152,12 +1150,6 @@ data class GuideAdmin(
     @SerializedName("voice_overs") val voiceOvers: Boolean = false,
 )
 
-data class GuideLibrarySave(
-    @SerializedName("id") val id: String,
-    @SerializedName("show_in_guide") val showInGuide: String,
-    @SerializedName("guide_filler") val guideFiller: Boolean,
-)
-
 data class GuideTypedSave(
     @SerializedName("id") val id: String,
     @SerializedName("type") val type: String,
@@ -1168,6 +1160,55 @@ data class GuideTypedSave(
 data class GuideAdminSave(
     @SerializedName("prime_time") val primeTime: Int,
     @SerializedName("weather_zip") val weatherZip: String,
-    @SerializedName("libraries") val libraries: List<GuideLibrarySave>,
     @SerializedName("typed_channels") val typedChannels: List<GuideTypedSave>,
 )
+
+// Settings' libraries (admins; the Server tab): GET/POST/PUT/DELETE /api/admin/libraries, POST …/order.
+// Folders are disk paths, which only admins see.
+
+data class MissingFolder(
+    @SerializedName("folder") val folder: String = "",
+    @SerializedName("reason") val reason: String = "",
+)
+
+/** A file an earlier folder of its library has too: [by] is shown instead. */
+data class HiddenFile(
+    @SerializedName("path") val path: String = "",
+    @SerializedName("by") val by: String = "",
+)
+
+data class AdminLibrary(
+    @SerializedName("id") val id: String = "",
+    @SerializedName("name") val name: String = "",
+    @SerializedName("paths") val paths: List<String> = emptyList(), // its folders, in order
+    @SerializedName("type") val type: String = "", // movie, tv or "" (a folder library)
+    @SerializedName("groups") val groups: List<String> = emptyList(),
+    @SerializedName("continueWatchingMode") val continueWatchingMode: String = "",
+    @SerializedName("showNewAdditions") val showNewAdditions: String = "",
+    @SerializedName("showInGuide") val showInGuide: String = "",
+    @SerializedName("guideFiller") val guideFiller: Boolean = false,
+    @SerializedName("typed") val typed: Boolean = false, // a typed channel of the Guide uses it
+    @SerializedName("missing") val missing: List<MissingFolder> = emptyList(),
+    @SerializedName("hidden") val hidden: Int = 0,
+    @SerializedName("hidden_files") val hiddenFiles: List<HiddenFile> = emptyList(), // the first 20
+)
+
+data class AdminLibraries(
+    @SerializedName("libraries") val libraries: List<AdminLibrary> = emptyList(),
+    @SerializedName("groups") val groups: List<String> = emptyList(),
+)
+
+/** A library as Settings sends it (every field; [id] "" for a new one). */
+data class LibrarySave(
+    @SerializedName("id") val id: String,
+    @SerializedName("name") val name: String,
+    @SerializedName("paths") val paths: List<String>,
+    @SerializedName("type") val type: String,
+    @SerializedName("groups") val groups: List<String>,
+    @SerializedName("continueWatchingMode") val continueWatchingMode: String,
+    @SerializedName("showNewAdditions") val showNewAdditions: String,
+    @SerializedName("showInGuide") val showInGuide: String,
+    @SerializedName("guideFiller") val guideFiller: Boolean,
+)
+
+data class LibraryOrder(@SerializedName("ids") val ids: List<String>)

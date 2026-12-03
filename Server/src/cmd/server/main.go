@@ -231,6 +231,7 @@ func serve(parent context.Context) {
 	guideHandler.SetConfigSaver(configHandler.SaveGuideConfig)
 	// A token or library change saved through Settings starts a sync without a restart
 	configHandler.OnUpdate(func() { go metadataService.SyncAll(ctx); guideHandler.Plan() })
+	configHandler.OnFoldersChanged(mediaHandler.ScanSoon)
 
 	// Setup router
 	r := mux.NewRouter()
@@ -344,6 +345,11 @@ func serve(parent context.Context) {
 	api.HandleFunc("/config", configHandler.GetConfig).Methods("GET")
 	api.HandleFunc("/config", configHandler.UpdateConfig).Methods("PUT")
 	api.HandleFunc("/config/folders", configHandler.ListFolders).Methods("GET")
+	api.HandleFunc("/admin/libraries", configHandler.Libraries).Methods("GET")
+	api.HandleFunc("/admin/libraries", configHandler.AddLibrary).Methods("POST")
+	api.HandleFunc("/admin/libraries", configHandler.UpdateLibrary).Methods("PUT")
+	api.HandleFunc("/admin/libraries", configHandler.DeleteLibrary).Methods("DELETE")
+	api.HandleFunc("/admin/libraries/order", configHandler.OrderLibraries).Methods("POST")
 	api.HandleFunc("/admin/certificate", configHandler.Certificate).Methods("GET")
 	api.HandleFunc("/admin/hardware", configHandler.Hardware).Methods("GET")
 	api.HandleFunc("/admin/backups", configHandler.Backups).Methods("GET")

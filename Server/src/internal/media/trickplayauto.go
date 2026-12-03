@@ -86,7 +86,7 @@ func LibraryDisks() int {
 	var paths []string
 	if c := config.GlobalConfig; c != nil {
 		for _, p := range c.Media.Paths {
-			paths = append(paths, p.Path)
+			paths = append(paths, p.Roots()...)
 		}
 	}
 	libraryDisks.n, libraryDisks.counted = countDisks(paths), time.Now()

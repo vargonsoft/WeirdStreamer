@@ -29,8 +29,8 @@ func TestGuideListingsAndNow(t *testing.T) {
 	saved := config.GlobalConfig
 	t.Cleanup(func() { config.GlobalConfig = saved })
 	config.GlobalConfig = &config.Config{Media: config.MediaConfig{Paths: []config.MediaPath{
-		{Name: "TV", ID: "tv1", Path: "/tv", Groups: []string{"family"}, Type: "tv", ShowInGuide: config.ContinueOn},
-		{Name: "Private", ID: "tv2", Path: "/p", Groups: []string{"adults"}, Type: "tv", ShowInGuide: config.ContinueLibraryOnly},
+		{Name: "TV", ID: "tv1", Folders: []string{"/tv"}, Groups: []string{"family"}, Type: "tv", ShowInGuide: config.ContinueOn},
+		{Name: "Private", ID: "tv2", Folders: []string{"/p"}, Groups: []string{"adults"}, Type: "tv", ShowInGuide: config.ContinueLibraryOnly},
 	}}}
 	for _, c := range []database.GuideChannel{
 		{Key: "tv1/shows:comedy", LibraryID: "tv1", Number: 14, Name: "Comedy", Kind: "shows"},

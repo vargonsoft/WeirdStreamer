@@ -263,7 +263,7 @@ type analyzedVideo struct {
 	duration          float64
 	intro, credits    *database.Span
 	moreCredits       []database.Span // the credits' later stretches (chapters')
-	opening, ending   []uint32 // fingerprints
+	opening, ending   []uint32        // fingerprints
 	openFrom, endFrom float64
 }
 

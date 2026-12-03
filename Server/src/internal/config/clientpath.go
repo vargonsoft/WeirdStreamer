@@ -1,6 +1,8 @@
 package config
 
 import (
+	"os"
+	"slices"
 	"path/filepath"
 	"strings"
 )
@@ -29,31 +31,68 @@ func DiskPath(client string) (string, MediaPath, bool) {
 	return DiskPathIn(GlobalConfig.Media.Paths, client)
 }
 
-// LibraryOf returns the library of libs that holds a disk path, compared by directory boundary, so
-// "/media/movies-private/x" isn't in "/media/movies". A library inside another's folder holds its
-// own files (the innermost wins, whatever the order): they're never reached through the outer one.
-func LibraryOf(libs []MediaPath, path string) (MediaPath, bool) {
-	abs, err := filepath.Abs(path)
-	if err != nil {
-		return MediaPath{}, false
-	}
-	var found MediaPath
-	deepest := -1
-	for _, lib := range libs {
-		root, err := filepath.Abs(lib.Path)
-		if err != nil || lib.Path == "" {
+// Roots are the library's folders as clean absolute paths, in its order (empty ones left out).
+func (p MediaPath) Roots() []string {
+	roots := make([]string, 0, len(p.Folders))
+	for _, f := range p.Folders {
+		if strings.TrimSpace(f) == "" {
 			continue
 		}
-		if InDir(abs, root) && len(root) > deepest {
-			found, deepest = lib, len(root)
+		if abs, err := filepath.Abs(f); err == nil {
+			roots = append(roots, abs)
 		}
 	}
-	return found, deepest >= 0
+	return roots
 }
 
-// OtherLibrary is the library whose own folder dir is, when that isn't lib: a library inside another's
-// folder holds its files, so a walk of the outer library leaves its folder out (the inner library's own
-// walk reads it), and a listing of the outer one shows that folder as the inner library.
+// Root is the library's first folder ("" with none): where its ID is made from, and what a
+// one-folder library's callers mean by its folder.
+func (p MediaPath) Root() string {
+	if roots := p.Roots(); len(roots) > 0 {
+		return roots[0]
+	}
+	return ""
+}
+
+// LibraryOf returns the library of libs that holds a disk path, compared by directory boundary, so
+// "/media/movies-private/x" isn't in "/media/movies". A library inside another's folder holds its
+// own files (the innermost folder wins, whatever the order): they're never reached through the outer one.
+func LibraryOf(libs []MediaPath, path string) (MediaPath, bool) {
+	lib, _, ok := libraryRootOf(libs, path)
+	return lib, ok
+}
+
+// libraryRootOf is LibraryOf with the library's folder that holds the path.
+func libraryRootOf(libs []MediaPath, path string) (MediaPath, string, bool) {
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return MediaPath{}, "", false
+	}
+	var found MediaPath
+	var at string
+	deepest := -1
+	for _, lib := range libs {
+		for _, root := range lib.Roots() {
+			if InDir(abs, root) && len(root) > deepest {
+				found, at, deepest = lib, root, len(root)
+			}
+		}
+	}
+	return found, at, deepest >= 0
+}
+
+// LibraryRootOf is the folder of the library holding path that path is in ("" outside every library).
+func LibraryRootOf(path string) string {
+	if GlobalConfig == nil {
+		return ""
+	}
+	_, root, _ := libraryRootOf(GlobalConfig.Media.Paths, path)
+	return root
+}
+
+// OtherLibrary is the library one of whose own folders dir is, when that isn't lib: a library inside
+// another's folder holds its files, so a walk of the outer library leaves its folder out (the inner
+// library's own walk reads it), and a listing of the outer one shows that folder as the inner library.
 func OtherLibrary(dir string, lib MediaPath) (MediaPath, bool) {
 	if GlobalConfig == nil {
 		return MediaPath{}, false
@@ -63,20 +102,22 @@ func OtherLibrary(dir string, lib MediaPath) (MediaPath, bool) {
 		return MediaPath{}, false
 	}
 	for _, l := range GlobalConfig.Media.Paths {
-		if l.ID == lib.ID || l.Path == "" {
+		if l.ID == lib.ID {
 			continue
 		}
-		if root, err := filepath.Abs(l.Path); err == nil && SamePath(root, abs) {
-			return l, true
+		for _, root := range l.Roots() {
+			if SamePath(root, abs) {
+				return l, true
+			}
 		}
 	}
 	return MediaPath{}, false
 }
 
-// InLibrary reports whether a disk path's files belong to lib: inside its folder and not in another
-// library's inside it.
+// InLibrary reports whether a disk path's files belong to lib: inside one of its folders and not in
+// another library's inside it.
 func InLibrary(path string, lib MediaPath) bool {
-	if GlobalConfig == nil || lib.Path == "" {
+	if GlobalConfig == nil || len(lib.Folders) == 0 {
 		return false
 	}
 	in, ok := LibraryOf(GlobalConfig.Media.Paths, path)
@@ -88,12 +129,11 @@ func ClientPathIn(libs []MediaPath, path string) (string, bool) {
 	if path == "" {
 		return "", false
 	}
-	lib, ok := LibraryOf(libs, path)
+	lib, root, ok := libraryRootOf(libs, path)
 	if !ok || lib.ID == "" {
 		return "", false
 	}
 	abs, _ := filepath.Abs(path)
-	root, _ := filepath.Abs(lib.Path)
 	rel, err := filepath.Rel(root, abs)
 	if err != nil {
 		return "", false
@@ -104,14 +144,40 @@ func ClientPathIn(libs []MediaPath, path string) (string, bool) {
 	return lib.ID + "/" + filepath.ToSlash(rel), true
 }
 
-// DiskPathIn is DiskPath with the given libraries.
+// DiskPathIn is DiskPath with the given libraries. In a library of several folders it's the first
+// folder holding the path; when none does (a file being made, or one that's gone), the first
+// folder's.
 func DiskPathIn(libs []MediaPath, client string) (string, MediaPath, bool) {
-	if strings.HasPrefix(client, "/") {
+	paths, lib, ok := diskPathsIn(libs, client)
+	if !ok {
 		return "", MediaPath{}, false
+	}
+	if len(paths) > 1 {
+		for _, p := range paths {
+			if _, err := os.Lstat(p); err == nil {
+				return p, lib, true
+			}
+		}
+	}
+	return paths[0], lib, true
+}
+
+// DiskPaths is every disk path a client path names, one per folder of its library that could hold it
+// (in the library's order, existing or not): a folder's listing merges them.
+func DiskPaths(client string) ([]string, MediaPath, bool) {
+	if GlobalConfig == nil {
+		return nil, MediaPath{}, false
+	}
+	return diskPathsIn(GlobalConfig.Media.Paths, client)
+}
+
+func diskPathsIn(libs []MediaPath, client string) ([]string, MediaPath, bool) {
+	if strings.HasPrefix(client, "/") {
+		return nil, MediaPath{}, false
 	}
 	parts := strings.SplitN(strings.Trim(client, "/"), "/", 2)
 	if parts[0] == "" {
-		return "", MediaPath{}, false
+		return nil, MediaPath{}, false
 	}
 	var lib MediaPath
 	found := false
@@ -121,22 +187,84 @@ func DiskPathIn(libs []MediaPath, client string) (string, MediaPath, bool) {
 			break
 		}
 	}
-	if !found || lib.Path == "" {
-		return "", MediaPath{}, false
+	if !found {
+		return nil, MediaPath{}, false
 	}
-	path, err := filepath.Abs(lib.Path)
-	if err != nil {
-		return "", MediaPath{}, false
+	if len(parts) == 2 && slices.Contains(strings.Split(parts[1], "/"), "..") {
+		return nil, MediaPath{}, false // a client path never climbs (and across folders it could land in another)
 	}
-	if len(parts) == 2 {
-		if !clientPartsOK(path, parts[1]) {
-			return "", MediaPath{}, false
+	var paths []string
+	for _, root := range lib.Roots() {
+		path := root
+		if len(parts) == 2 {
+			if !clientPartsOK(root, parts[1]) {
+				continue
+			}
+			path = filepath.Join(root, filepath.FromSlash(parts[1]))
 		}
-		path = filepath.Join(path, filepath.FromSlash(parts[1]))
+		// It must stay inside the library it was addressed through, and in this folder of it.
+		if in, at, ok := libraryRootOf(libs, path); !ok || in.ID != lib.ID || !SamePath(at, root) {
+			continue
+		}
+		paths = append(paths, path)
 	}
-	// It must stay inside the library it was addressed through.
-	if in, ok := LibraryOf(libs, path); !ok || in.ID != lib.ID {
-		return "", MediaPath{}, false
+	if len(paths) == 0 {
+		return nil, MediaPath{}, false
 	}
-	return path, lib, true
+	return paths, lib, true
+}
+
+// ShadowedBy is, for a file in a library of several folders that an earlier folder also has at the
+// same place below it, that earlier folder's file (which is the one shown and played): "" for any
+// other path. Walks of a library's folders leave shadowed files out.
+func ShadowedBy(path string) string {
+	if GlobalConfig == nil {
+		return ""
+	}
+	lib, ok := LibraryOf(GlobalConfig.Media.Paths, path)
+	if !ok || len(lib.Folders) < 2 {
+		return ""
+	}
+	client, ok := ClientPath(path)
+	if !ok {
+		return ""
+	}
+	shown, _, ok := DiskPath(client)
+	abs, _ := filepath.Abs(path)
+	if !ok || SamePath(shown, abs) {
+		return ""
+	}
+	if a, err := os.Stat(shown); err == nil && a.IsDir() {
+		if b, err := os.Stat(abs); err == nil && b.IsDir() {
+			return "" // folders merge
+		}
+	}
+	return shown
+}
+
+// MergedPath is the disk path standing for a file or folder in its library: in a library of several
+// folders, the first folder's that has it at that place (what DiskPath gives for its client path), so a
+// show folder on two disks is one folder to whatever groups by folder. Any other path is itself.
+func MergedPath(path string) string {
+	if GlobalConfig == nil {
+		return path
+	}
+	lib, ok := LibraryOf(GlobalConfig.Media.Paths, path)
+	if !ok || len(lib.Folders) < 2 {
+		return path
+	}
+	client, ok := ClientPath(path)
+	if !ok {
+		return path
+	}
+	if merged, _, ok := DiskPath(client); ok {
+		return merged
+	}
+	return path
+}
+
+// IsLibraryRoot reports whether path is one of its library's own folders.
+func IsLibraryRoot(path string) bool {
+	client, ok := ClientPath(path)
+	return ok && !strings.Contains(client, "/")
 }

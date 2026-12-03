@@ -20,7 +20,10 @@ import com.vargon.weirdstreamer.api.models.GuideAdmin
 import com.vargon.weirdstreamer.api.models.GuideAdminChannel
 import com.vargon.weirdstreamer.api.models.GuideAdminLibrary
 import com.vargon.weirdstreamer.api.models.GuideAdminSave
-import com.vargon.weirdstreamer.api.models.GuideLibrarySave
+import com.vargon.weirdstreamer.api.models.AdminLibraries
+import com.vargon.weirdstreamer.api.models.AdminLibrary
+import com.vargon.weirdstreamer.api.models.LibraryOrder
+import com.vargon.weirdstreamer.api.models.LibrarySave
 import com.vargon.weirdstreamer.api.models.GuideTypedSave
 import com.vargon.weirdstreamer.api.models.HardwareReport
 import com.vargon.weirdstreamer.api.models.JobLoad
@@ -57,23 +60,160 @@ internal suspend fun <T> attempt(block: suspend () -> Response<T>): Pair<T?, Str
 /** A message to show under a section: its text, and whether it's an error. */
 typealias Notice = Pair<String, Boolean>
 
-/** One media path being edited; [source] keeps the fields Settings doesn't show. */
-class PathEdit(val source: JsonObject, name: String, path: String, groups: List<String>, type: String) {
-    var name by mutableStateOf(name)
-    var path by mutableStateOf(path)
-    val groups = mutableStateListOf<String>().apply { addAll(groups) } // the groups that can see it
-    var type by mutableStateOf(type)
+/** A library being edited in its dialog: [source] is the library as the server has it (null for a new one). */
+class LibraryEdit(val source: AdminLibrary?, allGroups: List<String>) {
+    val id get() = source?.id ?: ""
+    var name by mutableStateOf(source?.name ?: "")
+    val folders = mutableStateListOf<String>().apply { addAll(source?.paths ?: emptyList()) }
+    // the groups that can see it; a new library starts seen by every group
+    val groups = mutableStateListOf<String>().apply { addAll(source?.groups ?: allGroups) }
+    var type by mutableStateOf(source?.type ?: "")
     // Where its videos in progress and its newest videos show (the web's defaults when unset)
-    var continueWatching by mutableStateOf(source.get("continueWatchingMode")?.asString ?: "on")
-    var newAdditions by mutableStateOf(source.get("showNewAdditions")?.asString ?: "off")
-    // The phone shows it as it is, with Edit, so a stray tap can't change it; one just added opens for editing.
-    var editing by mutableStateOf(source.size() == 0)
+    var continueWatching by mutableStateOf(source?.continueWatchingMode?.ifEmpty { null } ?: "on")
+    var newAdditions by mutableStateOf(source?.showNewAdditions?.ifEmpty { null } ?: "off")
+    var showInGuide by mutableStateOf(source?.showInGuide?.ifEmpty { null } ?: "off")
+    var guideFiller by mutableStateOf(source?.guideFiller ?: false)
+    /** Only movie and TV libraries have channels of their own; one a typed channel uses is in no other. */
+    val airs get() = (type == "movie" || type == "tv") && source?.typed != true
+
+    /** Why [folder] can't be used, when the server said so. */
+    fun problem(folder: String) = source?.missing?.firstOrNull { it.folder == folder }?.reason
 
     /** Turns [group] on or off for this library, keeping the groups' order ([all]). */
     fun toggleGroup(group: String, all: List<String>) {
         if (group in groups) groups.remove(group) else groups.add(group)
         val order = all.filter { it in groups }
         groups.clear(); groups.addAll(order)
+    }
+
+    /** Moves the folder at [i] up (-1) or down (1): the first folder's copy of a file is the one shown. */
+    fun moveFolder(i: Int, by: Int) {
+        val to = i + by
+        if (i !in folders.indices || to !in folders.indices) return
+        val f = folders[i]; folders[i] = folders[to]; folders[to] = f
+    }
+
+    fun body() = LibrarySave(id, name.trim(), folders.toList(), type, groups.toList(), continueWatching, newAdditions,
+        if (showInGuide == "off") "" else showInGuide, guideFiller)
+}
+
+/** What's wrong with a library, as lines for its row and dialog: folders that can't be read, files hidden. */
+internal fun libraryProblems(lib: AdminLibrary): List<String> = buildList {
+    lib.missing.forEach { add("The folder ${it.folder} can’t be used. ${it.reason}. The library shows what its other folders have.") }
+    if (lib.hidden > 0) add("${lib.hidden} file${if (lib.hidden == 1) " is" else "s are"} in more than one of its folders: the first folder’s is shown.")
+}
+
+/** The Guide note under a library's Show in Guide, or null when it has the choice. */
+internal fun libraryGuideNote(e: LibraryEdit): String? = when {
+    e.source?.typed == true -> "A typed channel uses this library, so it’s in no other channel (the Guide tab)."
+    e.type != "movie" && e.type != "tv" -> "Only movie and TV libraries have channels of their own; typed channels can take any library (the Guide tab)."
+    else -> null
+}
+
+/**
+ * The libraries (`/api/admin/libraries`): the list on the Server tab, and the one being edited ([editing]).
+ * Every change is saved on the server at once, which answers with every library.
+ */
+class LibrariesModel(val server: ServerRepository, private val scope: CoroutineScope) {
+    var list by mutableStateOf<List<AdminLibrary>>(emptyList()); private set
+    var loaded by mutableStateOf(false); private set
+    var message by mutableStateOf<Notice?>(null)
+    var editing by mutableStateOf<LibraryEdit?>(null); private set
+    var dialogMessage by mutableStateOf<Notice?>(null)
+    var saving by mutableStateOf(false); private set
+
+    private fun adopt(l: AdminLibraries) {
+        list = l.libraries
+        loaded = true
+    }
+
+    suspend fun load() {
+        val (l, err) = attempt { server.api.getLibraries() }
+        if (l != null && err == null) adopt(l) else message = (err ?: "Couldn't list the libraries") to true
+    }
+
+    fun reload() { scope.launch { load() } }
+
+    /** Opens [lib] (null: a new library, seen by every one of [groups]) for editing. */
+    fun open(lib: AdminLibrary?, groups: List<String>): LibraryEdit {
+        dialogMessage = null
+        return LibraryEdit(lib, groups).also { editing = it }
+    }
+
+    fun close() { editing = null; dialogMessage = null }
+
+    /** Adds [path] to the library being edited (not saved yet); false, with [dialogMessage] saying why, when it can't. */
+    fun addFolder(e: LibraryEdit, path: String): Boolean {
+        val p = path.trim()
+        return when {
+            p.isEmpty() -> { dialogMessage = "Enter a folder" to true; false }
+            p in e.folders -> { dialogMessage = "That folder is already listed" to true; false }
+            else -> {
+                e.folders.add(p)
+                if (e.name.isBlank()) e.name = p.trimEnd('/', '\\').substringAfterLast('/').substringAfterLast('\\').ifEmpty { p }
+                dialogMessage = null
+                true
+            }
+        }
+    }
+
+    /** The library being edited, as the server has it now (its problems, after a save). */
+    fun current(e: LibraryEdit) = list.firstOrNull { it.id == e.id && e.id.isNotEmpty() }
+
+    /**
+     * Saves [e] (adds it when new); [onSaved] gets the library as saved. Errors (a folder in another library,
+     * no name) go in [dialogMessage]. Only the latest save's answer is taken.
+     */
+    private var saveCount = 0
+    private var pendingSave: kotlinx.coroutines.Job? = null
+
+    fun save(e: LibraryEdit, onSaved: (AdminLibrary?) -> Unit = {}) {
+        pendingSave?.cancel()
+        if (e.name.isBlank()) { dialogMessage = "A library needs a name" to true; return }
+        if (e.folders.isEmpty()) { dialogMessage = "A library needs a folder" to true; return }
+        val body = e.body()
+        val adding = e.id.isEmpty()
+        val count = ++saveCount
+        saving = true
+        scope.launch {
+            val (l, err) = attempt { if (adding) server.api.addLibrary(body) else server.api.updateLibrary(body) }
+            if (count != saveCount) return@launch
+            saving = false
+            if (l == null || err != null) { dialogMessage = (err ?: "Couldn't save") to true; return@launch }
+            adopt(l)
+            val saved = if (adding) l.libraries.lastOrNull() else l.libraries.firstOrNull { it.id == e.id }
+            message = "Saved ${body.name}." to false
+            dialogMessage = null
+            onSaved(saved)
+        }
+    }
+
+    /** Saves after a moment without another change (the TV saves each change; Left and Right step through values). */
+    fun saveSoon(e: LibraryEdit) {
+        pendingSave?.cancel()
+        pendingSave = scope.launch { delay(600); pendingSave = null; save(e) }
+    }
+
+    /** Removes [lib] from the server's libraries (its files aren't touched). */
+    fun delete(lib: AdminLibrary, onDone: () -> Unit = {}) {
+        scope.launch {
+            val (l, err) = attempt { server.api.deleteLibrary(lib.id) }
+            if (l != null && err == null) { adopt(l); message = "Removed ${lib.name}." to false; onDone() }
+            else { val m = (err ?: "Couldn't remove ${lib.name}") to true; message = m; dialogMessage = m }
+        }
+    }
+
+    /** Moves [lib] up (-1) or down (1) the list: config.yml's order, the home screen's. Saved at once. */
+    fun move(lib: AdminLibrary, by: Int) {
+        val i = list.indexOfFirst { it.id == lib.id }
+        val to = i + by
+        if (i < 0 || to !in list.indices) return
+        val ordered = list.toMutableList().apply { this[i] = this[to]; this[to] = lib }
+        list = ordered // shown at once; the server's answer replaces it
+        scope.launch {
+            val (l, err) = attempt { server.api.orderLibraries(LibraryOrder(ordered.map { it.id })) }
+            if (l != null && err == null) adopt(l) else { message = (err ?: "Couldn't move ${lib.name}") to true; load() }
+        }
     }
 }
 
@@ -101,7 +241,7 @@ internal fun optionLabel(options: List<Pair<String, String>>, key: String) = opt
 class ServerSettingsModel(val server: ServerRepository, private val scope: CoroutineScope) {
     var config by mutableStateOf<JsonObject?>(null); private set
     var loadError by mutableStateOf<String?>(null); private set
-    val paths = mutableStateListOf<PathEdit>()
+    val libraries = LibrariesModel(server, scope)
     var serverName by mutableStateOf("")
     var port by mutableStateOf("")
     var host by mutableStateOf("")
@@ -137,14 +277,6 @@ class ServerSettingsModel(val server: ServerRepository, private val scope: Corou
     /** Takes [c] as the settings shown (loaded, saved, or changed by the TV's Hardware encoding). */
     fun adopt(c: JsonObject) {
         config = c
-        val media = c.getAsJsonObject("media")
-        paths.clear()
-        media?.getAsJsonArray("paths")?.forEach { e ->
-            val o = e.asJsonObject
-            paths.add(PathEdit(o, o.get("name")?.asString ?: "", o.get("path")?.asString ?: "",
-                o.getAsJsonArray("groups")?.map { it.asString } ?: emptyList(),
-                o.get("type")?.asString ?: ""))
-        }
         groupNames.clear()
         c.getAsJsonArray("groups")?.forEach { groupNames.add(it.asString) }
         c.getAsJsonObject("server")?.let {
@@ -173,6 +305,7 @@ class ServerSettingsModel(val server: ServerRepository, private val scope: Corou
     suspend fun load() {
         val (c, err) = attempt { server.api.getConfig() }
         if (c != null && err == null) adopt(c) else loadError = err
+        if (err == null) libraries.load()
     }
 
     suspend fun loadBackups() {
@@ -191,19 +324,6 @@ class ServerSettingsModel(val server: ServerRepository, private val scope: Corou
 
     fun buildConfig(): JsonObject? {
         val c = config?.deepCopy() ?: return null
-        val array = JsonArray()
-        paths.forEach { p ->
-            val o = p.source.deepCopy()
-            o.addProperty("name", p.name.trim())
-            o.addProperty("path", p.path.trim())
-            o.add("groups", jsonNames(p.groups))
-            if (p.type.isEmpty()) o.remove("type") else o.addProperty("type", p.type)
-            // Only where set before or changed from the default, so config.yml changes only where it was changed.
-            if (o.has("continueWatchingMode") || p.continueWatching != "on") o.addProperty("continueWatchingMode", p.continueWatching)
-            if (o.has("showNewAdditions") || p.newAdditions != "off") o.addProperty("showNewAdditions", p.newAdditions)
-            array.add(o)
-        }
-        c.getAsJsonObject("media").add("paths", array)
         c.add("groups", jsonNames(groupNames))
         c.getAsJsonObject("server").apply {
             addProperty("name", serverName.trim())
@@ -268,38 +388,6 @@ class ServerSettingsModel(val server: ServerRepository, private val scope: Corou
         }
     }
 
-    /** Adds a library for [path] (not saved yet); false, with [message] saying why, when it can't. */
-    fun addPath(path: String, type: String): Boolean {
-        val p = path.trim()
-        return when {
-            p.isEmpty() -> { message = "Enter a path" to true; false }
-            paths.any { it.path == p } -> { message = "That path is already listed" to true; false }
-            else -> {
-                val name = p.trimEnd('/').substringAfterLast('/').ifEmpty { p }
-                paths.add(PathEdit(JsonObject(), name, p, emptyList(), type))
-                message = "Added. Save to apply." to false
-                true
-            }
-        }
-    }
-
-    /** Moves [p] up (-1) or down (1) the list: config.yml's order, the home screen's.
-     *  Its new place, or null when it can't go further. Not saved. */
-    fun movePath(p: PathEdit, by: Int): Int? {
-        val i = paths.indexOf(p)
-        val to = i + by
-        if (i < 0 || to !in paths.indices) return null
-        paths[i] = paths[to]
-        paths[to] = p
-        message = "Moved. Save to apply." to false
-        return to
-    }
-
-    fun removePath(p: PathEdit) {
-        paths.remove(p)
-        message = "Removed. Save to apply." to false
-    }
-
     fun makeDefaultGroup(g: String) {
         scope.launch {
             val (list, err) = attempt { server.api.makeDefaultGroup(g) }
@@ -334,8 +422,7 @@ class ServerSettingsModel(val server: ServerRepository, private val scope: Corou
             val (list, err) = attempt { server.api.renameGroup(old, JsonObject().apply { addProperty("name", new) }) }
             if (list != null && err == null) {
                 applyGroups(list)
-                // Its libraries here follow, as on the server
-                paths.forEach { p -> val i = p.groups.indexOf(old); if (i >= 0) p.groups[i] = new }
+                libraries.reload() // its libraries follow, as on the server
                 groupMessage = "Renamed $old to $new, for its users and libraries." to false
             } else groupMessage = (err ?: "Couldn't rename $old") to true
         }
@@ -365,18 +452,10 @@ class TypedEdit(val id: String, type: String, libraries: List<String>, max: Int,
     var max by mutableStateOf(max)
 }
 
-/** A library's Guide switches being edited. */
-class GuideLibraryEdit(val library: GuideAdminLibrary) {
-    var showInGuide by mutableStateOf(library.showInGuide.ifEmpty { "off" })
-    var guideFiller by mutableStateOf(library.guideFiller)
-    val airs get() = library.type == "movie" || library.type == "tv" // only those take Show in Guide
-}
-
 class GuideSettingsModel(val server: ServerRepository, private val scope: CoroutineScope) {
     var data by mutableStateOf<GuideAdmin?>(null); private set
     var loadError by mutableStateOf<String?>(null); private set
     val typed = mutableStateListOf<TypedEdit>()
-    val libraries = mutableStateListOf<GuideLibraryEdit>()
     var primeTime by mutableStateOf("20")
     var weatherZip by mutableStateOf("")
     var message by mutableStateOf<Notice?>(null)
@@ -388,8 +467,6 @@ class GuideSettingsModel(val server: ServerRepository, private val scope: Corout
         weatherZip = g.weatherZip
         typed.clear()
         g.typedChannels.forEach { typed.add(TypedEdit(it.id, it.type, it.libraries, it.max, it.number, it.channels)) }
-        libraries.clear()
-        g.libraries.forEach { libraries.add(GuideLibraryEdit(it)) }
     }
 
     suspend fun load() {
@@ -404,18 +481,6 @@ class GuideSettingsModel(val server: ServerRepository, private val scope: Corout
 
     /** Whether a typed channel other than [t] has the library (a library is one's at most). */
     fun usedElsewhere(t: TypedEdit, id: String) = typed.any { it !== t && id in it.libraries }
-    /** Whether any typed channel has the library: then it's in no regular channel. */
-    fun inTyped(id: String) = typed.any { id in it.libraries }
-
-    /** What a library's row says of the typed channels it's in: a folder library can be in nothing else. */
-    fun typedWhere(id: String, airs: Boolean): String {
-        val defs = typed.filter { id in it.libraries }
-        val n = defs.size
-        val names = defs.map { typeName(it.type) }.distinct().joinToString(", ")
-        val now = "Currently in $n ${if (airs) "typed " else ""}channel${if (n == 1) "" else "s"}${if (n > 0) " ($names)" else ""}."
-        return if (airs) now else "Can only be added to typed channels. $now"
-    }
-
     /** The groups that see [t]'s channels: those that can open every one of its libraries (null: none chosen). */
     fun groupsFor(t: TypedEdit): List<String>? {
         var out: List<String>? = null
@@ -447,7 +512,6 @@ class GuideSettingsModel(val server: ServerRepository, private val scope: Corout
         val zip = weatherZip.trim()
         if (zip.isNotEmpty() && !Regex("\\d{5}").matches(zip)) { message = "The weather ZIP code is five digits." to true; return }
         val body = GuideAdminSave(primeTime.toIntOrNull() ?: 20, zip,
-            libraries.map { GuideLibrarySave(it.library.id, if (it.showInGuide == "off") "" else it.showInGuide, it.guideFiller) },
             typed.map { GuideTypedSave(it.id, it.type, it.libraries.toList(), it.max) })
         val count = ++saveCount
         saving = true

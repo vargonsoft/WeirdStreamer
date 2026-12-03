@@ -26,13 +26,13 @@ type segmentJSON struct {
 const sceneAfterCredits = 60.0
 
 type segmentsResponse struct {
-	Intro    *segmentJSON `json:"intro,omitempty"`
-	Credits  *segmentJSON `json:"credits,omitempty"`
+	Intro   *segmentJSON `json:"intro,omitempty"`
+	Credits *segmentJSON `json:"credits,omitempty"`
 	// The credits' later stretches, in order: a film's credits on after a mid-credits scene. Skip Credits works
 	// in each as in the credits.
 	MoreCredits []*segmentJSON `json:"more_credits,omitempty"`
-	AutoSkip bool         `json:"auto_skip"`         // the user skips this show's intros and credits by themselves
-	ShowID   int          `json:"show_id,omitempty"` // the show an episode belongs to
+	AutoSkip    bool           `json:"auto_skip"`         // the user skips this show's intros and credits by themselves
+	ShowID      int            `json:"show_id,omitempty"` // the show an episode belongs to
 	// The episode after this one (on into the next season), for Skip Credits
 	Next *models.MediaItem `json:"next,omitempty"`
 	// What this video is, for the players' title

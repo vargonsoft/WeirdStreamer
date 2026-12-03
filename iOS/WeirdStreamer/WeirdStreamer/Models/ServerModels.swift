@@ -1016,8 +1016,6 @@ struct GuideAdminLibrary: Decodable, Hashable {
     let name: String
     let type: String // movie, tv or "" (a folder library)
     let groups: [String]
-    let showInGuide: String
-    let guideFiller: Bool
     let typed: Bool // a typed channel uses it
 }
 
@@ -1055,10 +1053,63 @@ struct GuideAdmin: Decodable {
 
 /// The Guide tab as saved (sent with snake_case keys): a typed channel without an id is new.
 struct GuideAdminSave: Encodable {
-    struct Library: Encodable { let id: String; let showInGuide: String; let guideFiller: Bool }
     struct Typed: Encodable { let id: String; let type: String; let libraries: [String]; let max: Int }
     let primeTime: Int
     let weatherZip: String
-    let libraries: [Library]
     let typedChannels: [Typed]
+}
+
+// MARK: Libraries (admins; Settings' Server tab): GET/POST/PUT/DELETE /api/admin/libraries, POST …/order.
+// Folders are disk paths, which only admins see.
+
+struct MissingFolder: Decodable, Hashable {
+    let folder: String
+    let reason: String
+}
+
+/// A file an earlier folder of its library has too: `by` is the one shown.
+struct HiddenFile: Decodable, Hashable {
+    let path: String
+    let by: String
+}
+
+struct AdminLibrary: Decodable, Hashable, Identifiable {
+    let id: String
+    let name: String
+    let paths: [String] // its folders, in order
+    let type: String? // movie, tv or none (a folder library)
+    let groups: [String]
+    let continueWatchingMode: String?
+    let showNewAdditions: String?
+    let showInGuide: String?
+    let guideFiller: Bool?
+    let typed: Bool // a typed channel of the Guide uses it
+    let missing: [MissingFolder]
+    let hidden: Int
+    let hiddenFiles: [HiddenFile] // the first 20
+
+    /// What's wrong with it, as lines for its card and dialog: folders that can't be read, files hidden.
+    var problems: [String] {
+        var out = missing.map { "The folder \($0.folder) can\u{2019}t be used. \($0.reason). The library shows what its other folders have." }
+        if hidden > 0 { out.append("\(hidden) file\(hidden == 1 ? " is" : "s are") in more than one of its folders: the first folder\u{2019}s is shown.") }
+        return out
+    }
+}
+
+struct AdminLibraries: Decodable {
+    let libraries: [AdminLibrary]
+    let groups: [String]
+}
+
+/// A library as Settings sends it (every field; `id` "" for a new one), with the server's key names.
+struct LibrarySave: Encodable, Equatable {
+    var id: String
+    var name: String
+    var paths: [String]
+    var type: String
+    var groups: [String]
+    var continueWatchingMode: String
+    var showNewAdditions: String
+    var showInGuide: String
+    var guideFiller: Bool
 }

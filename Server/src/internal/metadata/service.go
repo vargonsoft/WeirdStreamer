@@ -823,16 +823,33 @@ func (s *Service) SyncAll(ctx context.Context) {
 }
 
 func (s *Service) syncLibrary(ctx context.Context, lib config.MediaPath) error {
-	root, err := filepath.Abs(lib.Path)
-	if err != nil {
-		return err
-	}
-	if _, err := media.StatWaking(root); err != nil {
-		return err
-	}
-
+	// Files by folder, a folder on several of the library's disks counted as one (config.MergedPath).
 	filesByFolder := map[string][]string{}
-	err = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+	read := 0
+	var readErr error
+	several := len(lib.Folders) > 1
+	for _, root := range lib.Roots() {
+		if _, err := media.StatWaking(root); err != nil {
+			readErr = err
+			continue // one of several folders missing: the library has the others'
+		}
+		read++
+		if err := s.walkLibraryFolder(ctx, lib, root, several, filesByFolder); err != nil {
+			return err
+		}
+	}
+	if read == 0 {
+		if readErr == nil {
+			readErr = fmt.Errorf("%s has no folder", lib.Name)
+		}
+		return readErr
+	}
+	return s.syncFolders(lib, filesByFolder)
+}
+
+// walkLibraryFolder adds the videos in one of lib's folders to filesByFolder.
+func (s *Service) walkLibraryFolder(ctx context.Context, lib config.MediaPath, root string, several bool, filesByFolder map[string][]string) error {
+	return filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return nil // unreadable entries are skipped, not fatal
 		}
@@ -851,14 +868,21 @@ func (s *Service) syncLibrary(ctx context.Context, lib config.MediaPath) error {
 			}
 		}
 		if !d.IsDir() && config.IsVideo(path) {
-			filesByFolder[filepath.Dir(path)] = append(filesByFolder[filepath.Dir(path)], path)
+			if several && config.ShadowedBy(path) != "" {
+				return nil // an earlier folder has this file: that one's the library's
+			}
+			folder := filepath.Dir(path)
+			if several {
+				folder = config.MergedPath(folder)
+			}
+			filesByFolder[folder] = append(filesByFolder[folder], path)
 		}
 		return nil
 	})
-	if err != nil {
-		return err
-	}
+}
 
+// syncFolders records lib's titles from its videos by folder and queues their lookups.
+func (s *Service) syncFolders(lib config.MediaPath, filesByFolder map[string][]string) error {
 	keepKeys, keepFolders := map[string]bool{}, map[string]bool{}
 	keepFiles := map[string]bool{}
 	mappings := s.loadEpisodeMappings(lib.ID)
@@ -871,7 +895,7 @@ func (s *Service) syncLibrary(ctx context.Context, lib config.MediaPath) error {
 	index := newLibraryIndex()
 	otherByShowFolder := map[string][]string{} // tv: non-episode files, by show folder
 	for folder, files := range filesByFolder {
-		if lib.Type == config.LibraryTypeMovie && folder != root {
+		if lib.Type == config.LibraryTypeMovie && !config.IsLibraryRoot(folder) {
 			if folderKey := movieFolderKey(lib, files); folderKey != "" {
 				keepFolders[clientPath(folder)] = true
 				if err := s.setFolderKey(lib, folder, lib.Type, folderKey); err != nil {
@@ -1078,15 +1102,26 @@ func (s *Service) discoverMovies(lib config.MediaPath, folder string) ([]job, er
 // discoverShow looks up the shows named by the episode files in a TV show folder and its
 // immediate subfolders (season folders), and records the folder as the most common one.
 func (s *Service) discoverShow(lib config.MediaPath, folder string) ([]job, error) {
-	folders := []string{folder}
-	entries, err := os.ReadDir(folder)
-	if err != nil {
-		return nil, err
-	}
-	for _, e := range entries {
-		if e.IsDir() && !skipEntry(e) {
-			folders = append(folders, filepath.Join(folder, e.Name()))
+	// The show's folder on each of the library's disks that has it.
+	var folders []string
+	read := false
+	var readErr error
+	for _, dir := range sameFolders(folder) {
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			readErr = err
+			continue
 		}
+		read = true
+		folders = append(folders, dir)
+		for _, e := range entries {
+			if e.IsDir() && !skipEntry(e) {
+				folders = append(folders, filepath.Join(dir, e.Name()))
+			}
+		}
+	}
+	if !read {
+		return nil, readErr
 	}
 	shows := newShowCollector()
 	for _, f := range folders {
@@ -1152,6 +1187,19 @@ func lookupJob(ref Ref, notifyPath string, seasons []int) job {
 	return job{lookup: l, seasons: seasons, notifyPath: notifyPath}
 }
 
+// sameFolders is a folder as it is on each of its library's disks (the same place below each folder of
+// the library), the first first; just folder for a library of one folder.
+func sameFolders(folder string) []string {
+	client, ok := config.ClientPath(folder)
+	if !ok {
+		return []string{folder}
+	}
+	if paths, _, ok := config.DiskPaths(client); ok && len(paths) > 1 {
+		return paths
+	}
+	return []string{folder}
+}
+
 // videosIn lists the video files directly inside folder.
 func videosIn(folder string) ([]string, error) {
 	entries, err := os.ReadDir(folder)
@@ -1160,7 +1208,7 @@ func videosIn(folder string) ([]string, error) {
 	}
 	var videos []string
 	for _, e := range entries {
-		if !e.IsDir() && !skipEntry(e) && config.IsVideo(filepath.Join(folder, e.Name())) {
+		if !e.IsDir() && !skipEntry(e) && config.IsVideo(filepath.Join(folder, e.Name())) && config.ShadowedBy(filepath.Join(folder, e.Name())) == "" {
 			videos = append(videos, filepath.Join(folder, e.Name()))
 		}
 	}
@@ -1172,7 +1220,7 @@ func videosIn(folder string) ([]string, error) {
 //   - tv: whichever of the episode file's show name and its folder's show name the lookup
 //     didn't use
 func fallbackFor(lib config.MediaPath, file string, ref Ref) (Ref, bool) {
-	root, _ := filepath.Abs(lib.Path)
+	root := libraryRoot(lib, file)
 	var alt Ref
 	switch lib.Type {
 	case config.LibraryTypeMovie:

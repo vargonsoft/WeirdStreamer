@@ -14,6 +14,8 @@ struct WeirdStreamerApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     private let container: ModelContainer
     @State private var model: AppModel
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var wasInBackground = false
 
     init() {
         HLSRelay.sweep() // transcode relays a closed (or killed) player left behind
@@ -26,6 +28,14 @@ struct WeirdStreamerApp: App {
         WindowGroup {
             RootView()
                 .environment(model)
+        }
+        // Back from the background (not only Control Center or a call's banner): refresh what's shown.
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .background { wasInBackground = true }
+            else if phase == .active, wasInBackground {
+                wasInBackground = false
+                model.returnedFromBackground()
+            }
         }
         .modelContainer(container)
     }

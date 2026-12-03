@@ -116,12 +116,15 @@ internal fun TvNoticeToast(notice: Notice?) {
 
 /** A TV dialog's box: its title and rows. */
 @Composable
-internal fun TvDialogFrame(title: String, onDismiss: () -> Unit, width: Int = 720, content: @Composable ColumnScope.() -> Unit) {
+internal fun TvDialogFrame(title: String, onDismiss: () -> Unit, width: Int = 720, scrolls: Boolean = false,
+                           content: @Composable ColumnScope.() -> Unit) {
     val spec = WeirdStreamerTheme.spec
     val panel = spec.panelColor.takeOrElse { MaterialTheme.colorScheme.surface }
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Column(
-            Modifier.width(width.dp).background(panel, RoundedCornerShape(16.dp)).padding(24.dp),
+            // a long one (no lazy lists in it) scrolls to the row focused
+            Modifier.width(width.dp).background(panel, RoundedCornerShape(16.dp))
+                .then(if (scrolls) Modifier.verticalScroll(rememberScrollState()) else Modifier).padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Text(title, style = MaterialTheme.typography.headlineSmall, color = spec.headingColor.takeOrElse { MaterialTheme.colorScheme.onSurface })
@@ -311,7 +314,8 @@ fun TvServerTab(server: ServerRepository, first: FocusRequester, up: FocusReques
     TvNoticeToast(m.backupMessage)
     var entry by remember { mutableStateOf<TextEntry?>(null) }
     var choice by remember { mutableStateOf<ChoiceEntry?>(null) }
-    var library by remember { mutableStateOf<Int?>(null) } // its index among the paths
+    val libs = m.libraries
+    TvNoticeToast(libs.message)
     val picker = rememberFolderPicker(server)
     var browsing by remember { mutableStateOf(false) }
     var group by remember { mutableStateOf<String?>(null) }
@@ -324,25 +328,34 @@ fun TvServerTab(server: ServerRepository, first: FocusRequester, up: FocusReques
     }
 
     TvSectionTitle("Libraries")
-    m.paths.forEachIndexed { i, p ->
-        val groups = if (p.groups.isEmpty()) "No groups (no one sees it)" else "Groups: ${p.groups.joinToString(", ")}"
-        TvSettingsRow(p.name.ifBlank { "(no name)" }, "${p.path} · ${optionLabel(libraryTypes, p.type)} · $groups",
-            focus = if (i == 0) first else null, up = if (i == 0) up else null, onClick = { library = i }) { TvChevron() }
+    TvNote("The home screen shows them in this order, TV Shows and Movies first. A library can have several folders: " +
+        "what they hold is shown as one.")
+    libs.list.forEachIndexed { i, l ->
+        val groups = if (l.groups.isEmpty()) "No groups (no one sees it)" else "Groups: ${l.groups.joinToString(", ")}"
+        val problems = libraryProblems(l)
+        TvSettingsRow(l.name.ifBlank { "(no name)" },
+            (l.paths.joinToString("\n") + "\n${optionLabel(libraryTypes, l.type)} · $groups" +
+                problems.joinToString("") { "\n\u26A0 $it" }),
+            focus = if (i == 0) first else null, up = if (i == 0) up else null,
+            onClick = { libs.open(l, m.groupNames) }) { TvChevron() }
     }
-    TvSettingsRow("Add a library", "A folder on the server", focus = if (m.paths.isEmpty()) first else null,
-        up = if (m.paths.isEmpty()) up else null, onClick = {
-            entry = TextEntry("Add a library", "", TvEntryKind.Address, "The folder's path on the server, such as /srv/media/Movies.") { path ->
-                if (m.addPath(path, "")) { m.save(); library = m.paths.lastIndex }
-            }
+    // A new library starts from its first folder (typed, or picked from the server's), seen by every group
+    fun addLibrary(path: String) {
+        val e = LibraryEdit(null, m.groupNames.toList())
+        if (libs.addFolder(e, path)) libs.save(e) { saved -> if (saved != null) libs.open(saved, m.groupNames) }
+    }
+    TvSettingsRow("Add a library", "Its first folder on the server; more can be added after", focus = if (libs.list.isEmpty()) first else null,
+        up = if (libs.list.isEmpty()) up else null, onClick = {
+            entry = TextEntry("Add a library", "", TvEntryKind.Address, "The folder's path on the server, such as /srv/media/Movies.") { addLibrary(it) }
         }) { Icon(Icons.Default.Add, contentDescription = null) }
     // the server's folders, to pick a library's from (as the web's Browse…): chosen, it's added as typing it is
     TvSettingsRow("Browse for a library's folder", "Walk the server's folders and pick one", onClick = {
-        picker.open("", m.paths.lastOrNull()?.path)
+        picker.open("", libs.list.lastOrNull()?.paths?.lastOrNull())
         browsing = true
     }) { Icon(Icons.Default.Folder, contentDescription = null) }
-    if (browsing) TvFolderPicker(picker, onDismiss = { browsing = false }) { path ->
+    if (browsing && libs.editing == null) TvFolderPicker(picker, onDismiss = { browsing = false }) { path ->
         browsing = false
-        if (m.addPath(path, "")) { m.save(); library = m.paths.lastIndex }
+        addLibrary(path)
     }
 
     TvSectionTitle("Groups")
@@ -472,11 +485,8 @@ fun TvServerTab(server: ServerRepository, first: FocusRequester, up: FocusReques
     }
     entry?.let { e -> TvTextEntryDialog(e.title, e.initial, e.kind, e.note, onDismiss = { entry = null }, onDone = e.onDone) }
     choice?.let { c -> TvChoiceDialog(c.title, c.options, c.selected, onPick = c.onPick, onDismiss = { choice = null }) }
-    library?.let { i ->
-        val p = m.paths.getOrNull(i)
-        if (p == null) library = null
-        else TvLibraryDialog(m, p, i, onDismiss = { library = null }, onEdit = { entry = it }, onChoose = { choice = it },
-            onMove = { by -> m.movePath(p, by)?.let { library = it; m.saveSoon() } })
+    libs.editing?.let { e ->
+        TvLibraryDialog(libs, e, m.groupNames, onDismiss = { libs.close() }, onEdit = { entry = it }, onChoose = { choice = it })
     }
     group?.let { g ->
         TvGroupDialog(m, g, onDismiss = { group = null }, onRename = {
@@ -512,54 +522,100 @@ private fun TvDamagedDialog(v: com.vargon.weirdstreamer.api.models.DamagedVideo,
     }
 }
 
-/** A library's settings: each saved as it changes. */
+/** A library's settings, each saved as it changes: its folders (Left and Right move one, OK removes it), the rows'
+ *  and the Guide's switches, its groups, its place in the list. */
 @Composable
-private fun TvLibraryDialog(m: ServerSettingsModel, p: PathEdit, index: Int, onDismiss: () -> Unit,
-                            onEdit: (TextEntry) -> Unit, onChoose: (ChoiceEntry) -> Unit, onMove: (Int) -> Unit) {
+private fun TvLibraryDialog(libs: LibrariesModel, e: LibraryEdit, groupNames: List<String>, onDismiss: () -> Unit,
+                            onEdit: (TextEntry) -> Unit, onChoose: (ChoiceEntry) -> Unit) {
     var removing by remember { mutableStateOf(false) }
+    var removingFolder by remember { mutableStateOf<String?>(null) }
+    val picker = rememberFolderPicker(libs.server)
+    var browsing by remember { mutableStateOf(false) }
     val first = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
-    TvDialogFrame(p.name.ifBlank { "Library" }, onDismiss) {
-        TvNote(p.path)
-        TvValueRow("Name", p.name, focus = first) {
-            onEdit(TextEntry("Library name", p.name, TvEntryKind.Plain) { p.name = it; m.save() })
+    TvNoticeToast(libs.dialogMessage)
+    val now = libs.current(e) // as the server has it: its problems, its place
+    val index = libs.list.indexOfFirst { it.id == e.id }
+    TvDialogFrame(e.name.ifBlank { "Library" }, onDismiss, width = 860, scrolls = true) {
+        TvValueRow("Name", e.name, focus = first) {
+            onEdit(TextEntry("Library name", e.name, TvEntryKind.Plain) { e.name = it; libs.save(e) })
         }
-        TvValueRow("Type", optionLabel(libraryTypes, p.type), onStep = { p.type = stepOption(libraryTypes, p.type, it); m.saveSoon() }) {
-            onChoose(ChoiceEntry("Library type", libraryTypes, p.type) { p.type = it; m.save() })
+        TvValueRow("Type", optionLabel(libraryTypes, e.type), onStep = { e.type = stepOption(libraryTypes, e.type, it); libs.saveSoon(e) }) {
+            onChoose(ChoiceEntry("Library type", libraryTypes, e.type) { e.type = it; libs.save(e) })
         }
-        TvValueRow("Continue Watching", optionLabel(libraryRowModes, p.continueWatching),
-            onStep = { p.continueWatching = stepOption(libraryRowModes, p.continueWatching, it); m.saveSoon() }) {
-            onChoose(ChoiceEntry("Continue Watching", libraryRowModes, p.continueWatching) { p.continueWatching = it; m.save() })
+        Text("Folders", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 8.dp))
+        if (e.folders.size > 1) TvNote("What the folders hold is shown as one; a file in two of them is the first folder's. " +
+            "Left and Right move a folder, OK removes it.")
+        e.folders.forEachIndexed { i, f ->
+            val problem = now?.missing?.firstOrNull { it.folder == f }?.reason
+            TvValueRow(f, problem?.let { "\u26A0 $it" } ?: "", destructive = problem != null,
+                onStep = { by -> e.moveFolder(i, by); libs.saveSoon(e) }) {
+                if (e.folders.size > 1) removingFolder = f
+            }
         }
-        TvValueRow("Recently Added", optionLabel(libraryRowModes, p.newAdditions),
-            onStep = { p.newAdditions = stepOption(libraryRowModes, p.newAdditions, it); m.saveSoon() }) {
-            onChoose(ChoiceEntry("Recently Added", libraryRowModes, p.newAdditions) { p.newAdditions = it; m.save() })
+        TvValueRow("Add a folder") {
+            onEdit(TextEntry("Add a folder", "", TvEntryKind.Address, "Another folder on the server whose videos this library shows.") {
+                if (libs.addFolder(e, it)) libs.save(e)
+            })
         }
+        TvValueRow("Browse for a folder") {
+            picker.open("", e.folders.lastOrNull())
+            browsing = true
+        }
+        now?.let { l ->
+            if (l.hidden > 0) TvNote(libraryProblems(l).last() + l.hiddenFiles.take(5).joinToString("") { "\n${it.path} (shown: ${it.by})" } +
+                if (l.hidden > 5) "\n…" else "")
+        }
+        TvValueRow("Continue Watching", optionLabel(libraryRowModes, e.continueWatching),
+            onStep = { e.continueWatching = stepOption(libraryRowModes, e.continueWatching, it); libs.saveSoon(e) }) {
+            onChoose(ChoiceEntry("Continue Watching", libraryRowModes, e.continueWatching) { e.continueWatching = it; libs.save(e) })
+        }
+        TvValueRow("Recently Added", optionLabel(libraryRowModes, e.newAdditions),
+            onStep = { e.newAdditions = stepOption(libraryRowModes, e.newAdditions, it); libs.saveSoon(e) }) {
+            onChoose(ChoiceEntry("Recently Added", libraryRowModes, e.newAdditions) { e.newAdditions = it; libs.save(e) })
+        }
+        libraryGuideNote(e)?.let { TvNote(it) } ?: TvValueRow("Show in Guide", optionLabel(libraryRowModes, e.showInGuide),
+            onStep = { e.showInGuide = stepOption(libraryRowModes, e.showInGuide, it); libs.saveSoon(e) }) {
+            onChoose(ChoiceEntry("Show in Guide", libraryRowModes, e.showInGuide) { e.showInGuide = it; libs.save(e) })
+        }
+        TvValueRow("Use for Guide Filler", if (e.guideFiller) "On" else "Off", onStep = { e.guideFiller = !e.guideFiller; libs.saveSoon(e) }) {
+            e.guideFiller = !e.guideFiller; libs.saveSoon(e)
+        }
+        TvNote("Guide Filler lends its videos of 15 minutes or less to the gaps between the Guide's programs.")
         Text("Groups that can see it", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 8.dp))
-        if (m.groupNames.isEmpty()) TvNote("None defined: add one under Groups.")
-        m.groupNames.forEach { g ->
-            val on = g in p.groups
-            TvValueRow(g, if (on) "On" else "Off", onStep = { p.toggleGroup(g, m.groupNames); m.saveSoon() }) {
-                p.toggleGroup(g, m.groupNames); m.saveSoon()
+        if (groupNames.isEmpty()) TvNote("None defined: add one under Groups.")
+        groupNames.forEach { g ->
+            val on = g in e.groups
+            TvValueRow(g, if (on) "On" else "Off", onStep = { e.toggleGroup(g, groupNames); libs.saveSoon(e) }) {
+                e.toggleGroup(g, groupNames); libs.saveSoon(e)
             }
         }
         // config.yml's order, the home screen's: Left and Right move it, OK one down
-        TvValueRow("Place in the list", "${index + 1} of ${m.paths.size}", onStep = onMove) {
-            onMove(if (index < m.paths.lastIndex) 1 else -1)
+        if (now != null && index >= 0) TvValueRow("Place in the list", "${index + 1} of ${libs.list.size}", onStep = { libs.move(now, it) }) {
+            libs.move(now, if (index < libs.list.lastIndex) 1 else -1)
         }
         Spacer(Modifier.height(4.dp))
         TvValueRow("Remove this library", destructive = true) { removing = true }
     }
+    if (browsing) TvFolderPicker(picker, onDismiss = { browsing = false }) { path ->
+        browsing = false
+        if (libs.addFolder(e, path)) libs.save(e)
+    }
+    removingFolder?.let { f ->
+        TvConfirmDialog("Remove this folder?", "$f leaves ${e.name.ifEmpty { "the library" }}. Its files aren't touched.", "Remove",
+            onDismiss = { removingFolder = null }) { e.folders.remove(f); libs.save(e) }
+    }
     if (removing) {
-        TvConfirmDialog("Remove ${p.name.ifEmpty { "this library" }}?",
+        TvConfirmDialog("Remove ${e.name.ifEmpty { "this library" }}?",
             "It's removed from the server's libraries. The files aren't touched.", "Remove",
-            onDismiss = { removing = false }) { m.removePath(p); m.save(); onDismiss() }
+            onDismiss = { removing = false }) { libs.current(e)?.let { libs.delete(it) { onDismiss() } } ?: onDismiss() }
     }
 }
 
 // ---------------------------------------------------------------------------------------------
-// Guide tab: typed channels, each library's Guide switches and the schedule (GuideSettingsModel),
+// Guide tab: typed channels and the schedule (GuideSettingsModel; a library's Guide switches are in its dialog),
 // each change saved at once.
 
 @Composable
@@ -570,7 +626,6 @@ fun TvGuideTab(server: ServerRepository, first: FocusRequester, up: FocusRequest
     var choice by remember { mutableStateOf<ChoiceEntry?>(null) }
     // dialogs by index: a save brings the lists back from the server as new objects, in the same order
     var typedOpen by remember { mutableStateOf<Int?>(null) }
-    var libraryOpen by remember { mutableStateOf<Int?>(null) }
     var replanAsk by remember { mutableStateOf(false) }
     val data = m.data
     if (data == null) {
@@ -592,15 +647,7 @@ fun TvGuideTab(server: ServerRepository, first: FocusRequester, up: FocusRequest
         focus = if (m.typed.isEmpty()) first else null, up = if (m.typed.isEmpty()) up else null,
         onClick = { if (m.addTyped() != null) typedOpen = m.typed.lastIndex }) { Icon(Icons.Default.Add, contentDescription = null) }
 
-    TvSectionTitle("Libraries")
-    TvNote("Show in Guide puts a movie or TV library's titles on the channels, by network and genre. Use for Guide Filler lends " +
-        "its videos of 15 minutes or less to the gaps between programs.")
-    m.libraries.forEachIndexed { i, l ->
-        val where = if (l.airs && !m.inTyped(l.library.id)) "Show in Guide: " + optionLabel(libraryRowModes, l.showInGuide)
-            else m.typedWhere(l.library.id, l.airs)
-        TvSettingsRow(l.library.name, "${libraryKind(l.library.type)} · $where · Filler: ${if (l.guideFiller) "On" else "Off"}",
-            onClick = { libraryOpen = i }) { TvChevron() }
-    }
+    TvNote("A library's Show in Guide and Use for Guide Filler are in its dialog (Server, Libraries).")
 
     TvSectionTitle("Schedule")
     TvSettingsRow("Prime time", "Then the news hour", stepValue = optionLabel(primeTimes, m.primeTime),
@@ -625,11 +672,6 @@ fun TvGuideTab(server: ServerRepository, first: FocusRequester, up: FocusRequest
         val t = m.typed.getOrNull(i)
         if (t == null) typedOpen = null
         else TvTypedDialog(m, t, onDismiss = { typedOpen = null }, onChoose = { choice = it })
-    }
-    libraryOpen?.let { i ->
-        val l = m.libraries.getOrNull(i)
-        if (l == null) libraryOpen = null
-        else TvGuideLibraryDialog(m, l, onDismiss = { libraryOpen = null }, onChoose = { choice = it })
     }
     entry?.let { e -> TvTextEntryDialog(e.title, e.initial, e.kind, e.note, onDismiss = { entry = null }, onDone = e.onDone) }
     choice?.let { c -> TvChoiceDialog(c.title, c.options, c.selected, onPick = c.onPick, onDismiss = { choice = null }) }
@@ -671,27 +713,6 @@ private fun TvTypedDialog(m: GuideSettingsModel, t: TypedEdit, onDismiss: () -> 
     if (removing) {
         TvConfirmDialog("Remove the ${m.typeName(t.type)} channels?", "Their channels leave the Guide, and their libraries go back to the regular channels' settings.",
             "Remove", onDismiss = { removing = false }) { m.removeTyped(t); m.save(); onDismiss() }
-    }
-}
-
-/** A library's Guide switches. */
-@Composable
-private fun TvGuideLibraryDialog(m: GuideSettingsModel, l: GuideLibraryEdit, onDismiss: () -> Unit, onChoose: (ChoiceEntry) -> Unit) {
-    val first = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
-    TvDialogFrame(l.library.name, onDismiss) {
-        when {
-            m.inTyped(l.library.id) -> TvNote("On its typed channels, and in no other channel.")
-            l.airs -> TvValueRow("Show in Guide", optionLabel(libraryRowModes, l.showInGuide), focus = first,
-                onStep = { l.showInGuide = stepOption(libraryRowModes, l.showInGuide, it); m.saveSoon() }) {
-                onChoose(ChoiceEntry("Show in Guide", libraryRowModes, l.showInGuide) { l.showInGuide = it; m.save() })
-            }
-            else -> TvNote("A folder library: only typed channels (Late Night) take it.")
-        }
-        TvValueRow("Use for Guide Filler", if (l.guideFiller) "On" else "Off", focus = if (l.airs && !m.inTyped(l.library.id)) null else first,
-            onStep = { l.guideFiller = !l.guideFiller; m.saveSoon() }) {
-            l.guideFiller = !l.guideFiller; m.saveSoon()
-        }
     }
 }
 

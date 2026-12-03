@@ -11,20 +11,19 @@ import (
 	"github.com/weirdstreamer/server/internal/guide"
 )
 
-// The Guide tab of Settings (admins; docs/GUIDE.md, "The Guide tab"): the typed channels, each
-// library's Guide switches and the schedule's settings, saved apart from the rest of Settings.
+// The Guide tab of Settings (admins; docs/GUIDE.md, "The Guide tab"): the typed channels and the
+// schedule's settings, saved apart from the rest of Settings. Each library's Guide switches (Show in
+// Guide, Use for Guide Filler) are in its library dialog (/api/admin/libraries).
 
 // SetConfigSaver gives the Guide tab the way Settings saves config.yml (validated, saved, reloaded).
 func (h *GuideHandler) SetConfigSaver(save func(*config.Config) (int, error)) { h.saveConfig = save }
 
 type guideAdminLibrary struct {
-	ID          string   `json:"id"`
-	Name        string   `json:"name"`
-	Type        string   `json:"type"`          // movie, tv or "" (a folder library: only typed channels and filler take it)
-	Groups      []string `json:"groups"`        // who sees it
-	ShowInGuide string   `json:"show_in_guide"` // on, libraryOnly, off ("" is off)
-	GuideFiller bool     `json:"guide_filler"`
-	Typed       bool     `json:"typed"` // a typed channel uses it: it's in no regular channel
+	ID     string   `json:"id"`
+	Name   string   `json:"name"`
+	Type   string   `json:"type"`   // movie, tv or "" (a folder library: only typed channels and filler take it)
+	Groups []string `json:"groups"` // who sees it
+	Typed  bool     `json:"typed"`  // a typed channel uses it: it's in no regular channel
 }
 
 type guideAdminChannel struct {
@@ -70,8 +69,7 @@ func (h *GuideHandler) guideAdmin() guideAdmin {
 	}
 	for _, p := range cfg.Media.Paths {
 		out.Libraries = append(out.Libraries, guideAdminLibrary{ID: p.ID, Name: p.Name, Type: p.Type,
-			Groups: append([]string{}, p.Groups...), ShowInGuide: p.ShowInGuide, GuideFiller: p.GuideFiller,
-			Typed: cfg.InTypedChannel(p.ID)})
+			Groups: append([]string{}, p.Groups...), Typed: cfg.InTypedChannel(p.ID)})
 	}
 	chans, _ := h.db.GuideChannels()
 	for _, t := range cfg.Guide.TypedChannels {
@@ -100,22 +98,16 @@ func (h *GuideHandler) GuideSettings(w http.ResponseWriter, r *http.Request) {
 }
 
 // SaveGuideSettings saves the Guide tab: PUT /api/admin/guide {"prime_time", "weather_zip",
-// "libraries": [{"id", "show_in_guide", "guide_filler"}], "typed_channels": [{"id", "type",
-// "libraries", "max"}]}. A typed channel without an id is new (it gets one, and a block of
-// numbers); one left out is removed. Libraries left out keep their switches. It answers with the
-// tab as saved, and the Guide plans again.
+// "typed_channels": [{"id", "type", "libraries", "max"}]}. A typed channel without an id is new (it
+// gets one, and a block of numbers); one left out is removed. It answers with the tab as saved, and
+// the Guide plans again.
 func (h *GuideHandler) SaveGuideSettings(w http.ResponseWriter, r *http.Request) {
 	if !isAdmin(w, r) {
 		return
 	}
 	var body struct {
-		PrimeTime  int    `json:"prime_time"`
-		WeatherZip string `json:"weather_zip"`
-		Libraries  []struct {
-			ID          string `json:"id"`
-			ShowInGuide string `json:"show_in_guide"`
-			GuideFiller bool   `json:"guide_filler"`
-		} `json:"libraries"`
+		PrimeTime     int    `json:"prime_time"`
+		WeatherZip    string `json:"weather_zip"`
 		TypedChannels []struct {
 			ID        string   `json:"id"`
 			Type      string   `json:"type"`
@@ -134,13 +126,6 @@ func (h *GuideHandler) SaveGuideSettings(w http.ResponseWriter, r *http.Request)
 	c := currentConfig()
 	c.Guide.PrimeTime = body.PrimeTime
 	c.Guide.WeatherZip = strings.TrimSpace(body.WeatherZip)
-	for _, l := range body.Libraries {
-		for i := range c.Media.Paths {
-			if c.Media.Paths[i].ID == l.ID {
-				c.Media.Paths[i].ShowInGuide, c.Media.Paths[i].GuideFiller = l.ShowInGuide, l.GuideFiller
-			}
-		}
-	}
 	old := c.Guide.TypedChannels
 	c.Guide.TypedChannels = []config.TypedChannel{}
 	for _, t := range body.TypedChannels {

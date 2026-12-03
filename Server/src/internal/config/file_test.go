@@ -110,8 +110,8 @@ func TestSaveKeepsComments(t *testing.T) {
 	if err := Save(path, &c); err != nil {
 		t.Fatal(err)
 	}
-	if data, _ := os.ReadFile(path); !strings.Contains(string(data), "  paths:\n    # The films\n    # The shows\n    - name: TV\n      path: /s\n") ||
-		!strings.Contains(string(data), "      groups: [parents]\n    - name: Movies\n      path: /m\n") {
+	if data, _ := os.ReadFile(path); !strings.Contains(string(data), "  paths:\n    # The films\n    # The shows\n    - name: TV\n      paths:\n        - /s\n") ||
+		!strings.Contains(string(data), "      groups: [parents]\n    - name: Movies\n      paths:\n        - /m\n") {
 		t.Errorf("reordered:\n%s", data)
 	}
 }
@@ -124,7 +124,7 @@ func TestSaveFromTemplate(t *testing.T) {
 	}
 	path := filepath.Join(dir, "config.yml")
 	c := &Config{Groups: []string{"admins"}, Server: ServerConfig{Name: "New", Port: 8080},
-		Media: MediaConfig{Paths: []MediaPath{{Name: "Films", Path: "/f", Groups: []string{"admins"}}}}}
+		Media: MediaConfig{Paths: []MediaPath{{Name: "Films", Folders: []string{"/f"}, Groups: []string{"admins"}}}}}
 	if err := SaveFrom(example, path, c); err != nil {
 		t.Fatal(err)
 	}

@@ -25,7 +25,7 @@ func TestPruneForgetsWhatIsGone(t *testing.T) {
 		os.MkdirAll(d, 0o755)
 	}
 	config.GlobalConfig = &config.Config{Media: config.MediaConfig{Paths: []config.MediaPath{
-		{Name: "Movies", Path: movies, ID: "aaaaaaaa"}, {Name: "Shows", Path: shows, ID: "bbbbbbbb"}, {Name: "Share", Path: unmounted, ID: "cccccccc"},
+		{Name: "Movies", Folders: []string{movies}, ID: "aaaaaaaa"}, {Name: "Shows", Folders: []string{shows}, ID: "bbbbbbbb"}, {Name: "Share", Folders: []string{unmounted}, ID: "cccccccc"},
 	}}}
 	add := func(path string, onDisk bool) {
 		if onDisk {
@@ -93,7 +93,7 @@ func TestPruneKeepsFilesOfAMovedLibrary(t *testing.T) {
 	saved := config.GlobalConfig
 	defer func() { config.GlobalConfig = saved }()
 	config.GlobalConfig = &config.Config{Media: config.MediaConfig{
-		Paths:         []config.MediaPath{{Name: "Movies", Path: oldRoot, ID: "aaaaaaaa"}},
+		Paths:         []config.MediaPath{{Name: "Movies", Folders: []string{oldRoot}, ID: "aaaaaaaa"}},
 		ThumbnailPath: filepath.Join(dir, "thumbs"),
 		TrickplayPath: filepath.Join(dir, "trickplay"),
 	}}
@@ -116,7 +116,7 @@ func TestPruneKeepsFilesOfAMovedLibrary(t *testing.T) {
 	newPath := filepath.Join(newRoot, "Movie", "Movie.mkv")
 	os.MkdirAll(filepath.Dir(newPath), 0o755)
 	os.WriteFile(newPath, []byte("x"), 0o644)
-	config.GlobalConfig.Media.Paths[0].Path = newRoot
+	config.GlobalConfig.Media.Paths[0].Folders = []string{newRoot}
 	if GenerateThumbnailHash(newPath) != hash {
 		t.Fatal("the moved file's thumbnail name changed")
 	}
@@ -154,7 +154,7 @@ func TestPruneForgetsMacFiles(t *testing.T) {
 	movies := filepath.Join(dir, "movies")
 	old := config.GlobalConfig
 	defer func() { config.GlobalConfig = old }()
-	config.GlobalConfig = &config.Config{Media: config.MediaConfig{Paths: []config.MediaPath{{Name: "Movies", Path: movies}}}}
+	config.GlobalConfig = &config.Config{Media: config.MediaConfig{Paths: []config.MediaPath{{Name: "Movies", Folders: []string{movies}}}}}
 	for _, p := range []string{"Movie.mkv", "._Movie.mkv", ".AppleDouble/Movie.mkv"} {
 		path := filepath.Join(movies, p)
 		os.MkdirAll(filepath.Dir(path), 0o755)

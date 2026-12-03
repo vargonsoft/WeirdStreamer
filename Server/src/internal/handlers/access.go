@@ -3,6 +3,8 @@ package handlers
 import (
 	"encoding/base64"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/weirdstreamer/server/internal/auth"
@@ -145,4 +147,39 @@ func shownFormat(format string) string {
 		return ""
 	}
 	return format
+}
+
+// libraryRoot is the folder of lib that path is in (its first when none: a file in the trash, whose
+// place is gone).
+func libraryRoot(lib config.MediaPath, path string) string {
+	abs, _ := filepath.Abs(path)
+	for _, root := range lib.Roots() {
+		if config.InDir(abs, root) {
+			return root
+		}
+	}
+	return lib.Root()
+}
+
+// mergedDirs is every disk folder a folder is in its library: the same place below each of the
+// library's folders that has it (the first first), or just dir outside a library.
+func mergedDirs(dir string) []string {
+	client, ok := config.ClientPath(dir)
+	if !ok {
+		return []string{dir}
+	}
+	paths, _, ok := config.DiskPaths(client)
+	if !ok {
+		return []string{dir}
+	}
+	var out []string
+	for _, p := range paths {
+		if info, err := os.Stat(p); err == nil && info.IsDir() {
+			out = append(out, p)
+		}
+	}
+	if len(out) == 0 {
+		return []string{dir}
+	}
+	return out
 }

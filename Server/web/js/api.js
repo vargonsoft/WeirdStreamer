@@ -466,12 +466,35 @@ class MediaAPI {
         return this.request(`/api/config/folders?path=${encodeURIComponent(path || '')}${parent ? '&parent=1' : ''}`);
     }
 
+    // Settings' libraries (admins): {libraries: [{id, name, paths, type, groups, continueWatchingMode,
+    // showNewAdditions, showInGuide, guideFiller, typed, missing: [{folder, reason}], hidden,
+    // hidden_files: [{path, by}]}], groups}. Each change answers with the same.
+    async getLibraries() {
+        return this.request('/api/admin/libraries');
+    }
+
+    async addLibrary(library) {
+        return this.request('/api/admin/libraries', { method: 'POST', body: JSON.stringify(library) });
+    }
+
+    async updateLibrary(library) {
+        return this.request('/api/admin/libraries', { method: 'PUT', body: JSON.stringify(library) });
+    }
+
+    async deleteLibrary(id) {
+        return this.request(`/api/admin/libraries?id=${encodeURIComponent(id)}`, { method: 'DELETE' });
+    }
+
+    async orderLibraries(ids) {
+        return this.request('/api/admin/libraries/order', { method: 'POST', body: JSON.stringify({ ids }) });
+    }
+
     // The Guide tab (admins): {prime_time, weather_zip, libraries, typed_channels, types, max_channels, max_typed, music_tracks, voice_overs}
     async getGuideSettings() {
         return this.request('/api/admin/guide');
     }
 
-    // Saves it, answering with the tab as saved: {prime_time, weather_zip, libraries: [{id, show_in_guide, guide_filler}], typed_channels: [{id, type, libraries, max}]}
+    // Saves it, answering with the tab as saved: {prime_time, weather_zip, typed_channels: [{id, type, libraries, max}]}
     async saveGuideSettings(settings) {
         return this.request('/api/admin/guide', { method: 'PUT', body: JSON.stringify(settings) });
     }

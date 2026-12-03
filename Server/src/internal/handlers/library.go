@@ -125,12 +125,12 @@ func (h *MediaHandler) titleTheme(ctx context.Context, lib config.MediaPath, det
 	var dirs []string
 	if detail.Kind == "show" {
 		if dir := metadata.ShowFolderOf(lib, files[0].Path); dir != "" {
-			dirs = append(dirs, dir)
+			dirs = append(dirs, mergedDirs(dir)...)
 		}
 	} else {
 		for _, f := range files {
-			if dir := filepath.Dir(f.Path); filepath.Clean(dir) != filepath.Clean(lib.Path) {
-				dirs = append(dirs, dir) // a movie's own folder, not the library's
+			if dir := filepath.Dir(f.Path); !config.IsLibraryRoot(dir) {
+				dirs = append(dirs, mergedDirs(dir)...) // a movie's own folder, not the library's
 			}
 		}
 	}
@@ -517,9 +517,13 @@ func (h *MediaHandler) newAdditions(r *http.Request, libs []config.MediaPath) ([
 	var arrivals []arrival
 	for _, lib := range libs {
 		// Some may be gone from the disk, or be Live Photos' videos: read extra.
-		added, err := h.db.NewestMedia(lib.Path, newAdditionsLimit*10)
-		if err != nil {
-			return nil, err
+		var added []database.AddedMedia
+		for _, root := range lib.Roots() {
+			more, err := h.db.NewestMedia(root, newAdditionsLimit*10)
+			if err != nil {
+				return nil, err
+			}
+			added = append(added, more...)
 		}
 		for _, a := range added {
 			if config.InLibrary(a.Path, lib) { // not a library's inside its folder: that one lists its own

@@ -829,6 +829,26 @@ class MediaViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /**
+     * The app came back from the background (`MainActivity.onStart` after `onStop`): what it shows may be
+     * stale (watched elsewhere, the server restarted, the network changed). Its pooled connections are
+     * dropped, and the screen is loaded again: quietly ([refreshProgress]), or in full when it showed an
+     * error. Not while a video, photo or the Guide is open: those keep themselves current.
+     */
+    fun returnedFromBackground() {
+        com.vargon.weirdstreamer.api.ApiClient.dropConnections(*listOfNotNull(runCatching { WeirdStreamerApplication.getOkHttpClient() }.getOrNull()).toTypedArray())
+        if (selectedVideoPath != null || selectedImagePath != null || selectedPdfPath != null || guideOpen != null) return
+        val source = currentSource ?: return
+        Log.i("MediaViewModel", "Back from the background: ${if (errorMessage != null || authRequiredSource != null) "loading again" else "refreshing"}")
+        // The thumbnail events' stream gives up after a few failed retries (a server down a while).
+        (currentRepository as? ServerRepository)?.getToken()?.let { startThumbnailUpdates(source.serverAddress, it) }
+        when {
+            isLoading -> return
+            errorMessage != null || authRequiredSource != null -> loadPath(source, currentPath)
+            else -> refreshProgress()
+        }
+    }
+
+    /**
      * Reloads what's on screen for its new progress, quietly (no spinner, scroll kept): the title
      * page, the library, or the folder, and Continue Watching.
      */

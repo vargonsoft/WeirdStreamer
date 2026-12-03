@@ -55,6 +55,20 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    // Back from the background (another app, home, the TV's screensaver or standby): refresh what's shown.
+    private var stopped = false
+
+    override fun onStop() {
+        super.onStop()
+        stopped = true
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if (stopped) viewModel.returnedFromBackground()
+        stopped = false
+    }
+
     // Picture-in-picture (PhonePip): from Android 12 it opens on its own when going home.
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()

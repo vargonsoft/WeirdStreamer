@@ -7,8 +7,8 @@ func TestInGuideFiller(t *testing.T) {
 	defer func() { GlobalConfig = old }()
 	GlobalConfig = &Config{}
 	GlobalConfig.Media.Paths = []MediaPath{
-		{Name: "Movies", Path: "/media/movies"},
-		{Name: "Commercials", Path: "/media/commercials", GuideFiller: true},
+		{Name: "Movies", Folders: []string{"/media/movies"}},
+		{Name: "Commercials", Folders: []string{"/media/commercials"}, GuideFiller: true},
 	}
 	if !InGuideFiller("/media/commercials/1986/Pringles.mp4") {
 		t.Fatal("a commercial isn't filler")

@@ -5,6 +5,7 @@ import (
 	"crypto/sha1"
 	"encoding/hex"
 	"fmt"
+	"log"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -27,6 +28,17 @@ func Load(path string) error {
 	if err != nil {
 		return err
 	}
+	if converted, ok, err := convertLibraryPaths(data); err != nil {
+		return fmt.Errorf("%s: %w", path, err)
+	} else if ok {
+		// A library's one folder (path:) is now a list (paths:): the file is rewritten once,
+		// keeping its comments.
+		if err := writeFileKeepingMode(path, converted); err != nil {
+			return fmt.Errorf("%s: converting libraries' path to paths: %w", path, err)
+		}
+		log.Printf("[CONFIG] %s: each library's path is now a list, paths", path)
+		data = converted
+	}
 	config := &Config{}
 	if err := yaml.Unmarshal(data, config); err != nil {
 		return fmt.Errorf("%s: %w", path, err)
@@ -34,8 +46,8 @@ func Load(path string) error {
 	// Ensure each configured media path has a stable ID (for clients)
 	for i := range config.Media.Paths {
 		if config.Media.Paths[i].ID == "" {
-			if abs, err := filepath.Abs(config.Media.Paths[i].Path); err == nil {
-				sum := sha1.Sum([]byte(abs))
+			if root := config.Media.Paths[i].Root(); root != "" {
+				sum := sha1.Sum([]byte(root))
 				config.Media.Paths[i].ID = hex.EncodeToString(sum[:])[:8]
 			}
 		}
@@ -49,6 +61,68 @@ func Load(path string) error {
 	SetTrickplaySettings(config.Jobs.TrickplayRunners, config.Jobs.TierFrames()...)
 	SetTrickplayCPUOnly(config.Jobs.TrickplayCPUOnly)
 	SetWaitLimits(config.Jobs.Set())
+	return nil
+}
+
+// convertLibraryPaths turns each library's path: into paths: (a list of that one folder) in a
+// config file's text, keeping the rest as it is. ok is false when there's nothing to convert.
+func convertLibraryPaths(data []byte) ([]byte, bool, error) {
+	var doc yaml.Node
+	if err := parseKeepingLayout(data, &doc); err != nil {
+		return nil, false, err
+	}
+	if doc.Kind != yaml.DocumentNode || len(doc.Content) == 0 {
+		return nil, false, nil
+	}
+	media := mappingNode(doc.Content[0], "media")
+	libs := mappingNode(media, "paths")
+	if libs == nil || libs.Kind != yaml.SequenceNode {
+		return nil, false, nil
+	}
+	changed := false
+	for _, lib := range libs.Content {
+		if lib.Kind != yaml.MappingNode || mappingNode(lib, "paths") != nil {
+			continue
+		}
+		for i := 0; i+1 < len(lib.Content); i += 2 {
+			key, value := lib.Content[i], lib.Content[i+1]
+			if key.Value != "path" || value.Kind != yaml.ScalarNode {
+				continue
+			}
+			key.Value = "paths"
+			folder := *value
+			folder.HeadComment, folder.LineComment, folder.FootComment = "", "", ""
+			key.LineComment = joinComments(key.LineComment, value.LineComment)
+			lib.Content[i+1] = &yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq", Content: []*yaml.Node{&folder},
+				FootComment: value.FootComment}
+			changed = true
+		}
+	}
+	if !changed {
+		return nil, false, nil
+	}
+	var buf bytes.Buffer
+	enc := yaml.NewEncoder(&buf)
+	enc.SetIndent(2)
+	if err := enc.Encode(&doc); err != nil {
+		return nil, false, err
+	}
+	if err := enc.Close(); err != nil {
+		return nil, false, err
+	}
+	return blankIndent.ReplaceAll(buf.Bytes(), []byte("\n")), true, nil
+}
+
+// mappingNode is the value of key in the mapping n (nil when n isn't one or has no key).
+func mappingNode(n *yaml.Node, key string) *yaml.Node {
+	if n == nil || n.Kind != yaml.MappingNode {
+		return nil
+	}
+	for i := 0; i+1 < len(n.Content); i += 2 {
+		if n.Content[i].Value == key {
+			return n.Content[i+1]
+		}
+	}
 	return nil
 }
 

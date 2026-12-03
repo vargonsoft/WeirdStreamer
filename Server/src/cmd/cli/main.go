@@ -330,20 +330,22 @@ func handleTrickplayCommand(db *database.DB, args []string) {
 		}
 	} else if libraryName != "" {
 		fmt.Printf("Generating trickplay frames for library: %s\n", libraryName)
-		var libraryPath string
+		var libraryPaths []string
 		for _, p := range config.GlobalConfig.Media.Paths {
 			if p.Name == libraryName {
-				libraryPath = p.Path
+				libraryPaths = p.Roots()
 				break
 			}
 		}
 
-		if libraryPath == "" {
+		if len(libraryPaths) == 0 {
 			log.Fatalf("Library '%s' not found in config", libraryName)
 		}
 
-		if err := trickplayGenerator.GenerateForDirectory(libraryPath); err != nil {
-			log.Fatalf("Failed to generate trickplay frames for library %s: %v", libraryName, err)
+		for _, libraryPath := range libraryPaths {
+			if err := trickplayGenerator.GenerateForDirectory(libraryPath); err != nil {
+				log.Fatalf("Failed to generate trickplay frames for library %s (%s): %v", libraryName, libraryPath, err)
+			}
 		}
 	} else if len(args) == 0 {
 		fmt.Println("Generating trickplay frames for all videos in the database...")
@@ -415,8 +417,8 @@ func handleConfigCommand(args []string) {
 		// Add path to config
 		name := filepath.Base(path)
 		config.GlobalConfig.Media.Paths = append(config.GlobalConfig.Media.Paths, config.MediaPath{
-			Name: name,
-			Path: path,
+			Name:    name,
+			Folders: []string{path},
 		})
 
 		// Save config
@@ -433,7 +435,7 @@ func handleConfigCommand(args []string) {
 			if mediaPath.Type != "" {
 				typeLabel = " [Type: " + mediaPath.Type + "]"
 			}
-			fmt.Printf("  %d. %s (%s) [Groups: %v]%s\n", i+1, mediaPath.Name, mediaPath.Path, mediaPath.Groups, typeLabel)
+			fmt.Printf("  %d. %s (%s) [Groups: %v]%s\n", i+1, mediaPath.Name, strings.Join(mediaPath.Folders, ", "), mediaPath.Groups, typeLabel)
 		}
 
 	case "set-cjk-font", "set-subset-command":
@@ -544,7 +546,7 @@ func initConfig(args []string, path string) {
 		if len(parts) != 3 || parts[0] == "" || parts[1] == "" {
 			log.Fatalf(`-library %q: want "name|folder|type"`, l)
 		}
-		p := config.MediaPath{Name: parts[0], Path: parts[1], Groups: append([]string(nil), c.Groups...)}
+		p := config.MediaPath{Name: parts[0], Folders: []string{parts[1]}, Groups: append([]string(nil), c.Groups...)}
 		if t := parts[2]; t != "" && t != "none" {
 			p.Type = t
 		}

@@ -44,7 +44,7 @@ func TestKeepDataPrivateWindows(t *testing.T) {
 	c.Server.KeyFile = key
 	c.Media.ThumbnailPath = thumbs
 	c.Media.TrickplayPath = trickInLibrary
-	c.Media.Paths = []config.MediaPath{{Path: movies}}
+	c.Media.Paths = []config.MediaPath{{Folders: []string{movies}}}
 
 	keepDataPrivate(c, cfg)
 	wal := file("data/users.db-wal") // made after startup, in the closed folder

@@ -51,7 +51,7 @@ func (p *Pruner) Run(ctx context.Context) {
 	case <-time.After(5 * time.Minute):
 	}
 	for {
-		p.job.Begin(len(config.GlobalConfig.Media.Paths))
+		p.job.Begin(libraryFolderCount())
 		if n, err := p.Prune(ctx, false); err != nil {
 			log.Printf("cleanup: %v", err)
 			p.job.End("Failed: " + err.Error())
@@ -83,8 +83,22 @@ func (p *Pruner) Prune(ctx context.Context, force bool) (int, error) {
 	if len(libraries) == 0 {
 		return 0, nil // nothing to judge by
 	}
-	byLibrary := make([][]database.MediaRecord, len(libraries))
+	// Judged per folder of each library: a folder that can't be read (a disk not mounted) keeps its files.
+	type folder struct {
+		lib  config.MediaPath
+		root string
+	}
+	var folders []folder
+	at := map[string]int{}
+	for _, lib := range libraries {
+		for _, root := range lib.Roots() {
+			at[root] = len(folders)
+			folders = append(folders, folder{lib, root})
+		}
+	}
+	byFolder := make([][]database.MediaRecord, len(folders))
 	var gone []database.MediaRecord
+	shadowed := map[string]bool{}
 	for _, r := range records {
 		if IgnoredMacFile(r.Path) {
 			gone = append(gone, r) // a Mac's leftover, which scans now skip
@@ -94,37 +108,48 @@ func (p *Pruner) Prune(ctx context.Context, force bool) (int, error) {
 			gone = append(gone, r) // an installer or data disc image, which scans now skip
 			continue
 		}
-		if i := libraryIndex(libraries, r.Path); i >= 0 {
-			byLibrary[i] = append(byLibrary[i], r)
+		if config.ShadowedBy(r.Path) != "" {
+			// An earlier folder of its library has a file at the same place, which is the one
+			// shown: this one's record goes, but not what's stored by its client path (the shown one's).
+			gone = append(gone, r)
+			shadowed[r.Path] = true
+			continue
+		}
+		if i, ok := at[config.LibraryRootOf(r.Path)]; ok {
+			byFolder[i] = append(byFolder[i], r)
 		} else {
 			gone = append(gone, r) // in no library
 		}
 	}
-	for i, lib := range libraries {
+	for i, f := range folders {
 		if !p.job.Wait(ctx, nil) { // held while paused
 			return 0, ctx.Err()
 		}
 		p.job.Step(1)
-		if entries, err := os.ReadDir(lib.Path); err != nil || len(entries) == 0 {
-			if len(byLibrary[i]) > 0 {
-				log.Printf("cleanup: %s can't be read (not mounted?); leaving its %d files", lib.Name, len(byLibrary[i]))
+		name := f.lib.Name
+		if len(f.lib.Folders) > 1 {
+			name += " (" + f.root + ")"
+		}
+		if entries, err := os.ReadDir(f.root); err != nil || len(entries) == 0 {
+			if len(byFolder[i]) > 0 {
+				log.Printf("cleanup: %s can't be read (not mounted?); leaving its %d files", name, len(byFolder[i]))
 			}
 			continue
 		}
 		var missing []database.MediaRecord
-		for _, r := range byLibrary[i] {
+		for _, r := range byFolder[i] {
 			if _, err := os.Stat(r.Path); errors.Is(err, fs.ErrNotExist) {
 				missing = append(missing, r)
 			}
 		}
-		if len(missing) > 20 && len(missing)*2 > len(byLibrary[i]) {
+		if len(missing) > 20 && len(missing)*2 > len(byFolder[i]) {
 			if force {
-				log.Printf("cleanup: %s loses %d of %d files (forced)", lib.Name, len(missing), len(byLibrary[i]))
+				log.Printf("cleanup: %s loses %d of %d files (forced)", name, len(missing), len(byFolder[i]))
 				gone = append(gone, missing...)
 				continue
 			}
 			log.Printf("cleanup: %s would lose %d of %d files; leaving them (part of it not mounted?)",
-				lib.Name, len(missing), len(byLibrary[i]))
+				name, len(missing), len(byFolder[i]))
 			continue
 		}
 		gone = append(gone, missing...)
@@ -135,6 +160,9 @@ func (p *Pruner) Prune(ctx context.Context, force bool) (int, error) {
 	files := make([]database.GoneFile, len(gone))
 	for i, r := range gone {
 		key, _ := config.ClientPath(r.Path) // none in no library: its client-path rows are left
+		if shadowed[r.Path] {
+			key = ""
+		}
 		files[i] = database.GoneFile{Path: r.Path, Key: key}
 	}
 	if err := p.db.ForgetMedia(files); err != nil {
@@ -159,19 +187,6 @@ func (p *Pruner) Prune(ctx context.Context, force bool) (int, error) {
 	return len(gone), nil
 }
 
-func libraryIndex(libraries []config.MediaPath, path string) int {
-	lib, ok := config.LibraryOf(libraries, path) // the innermost holding it
-	if !ok {
-		return -1
-	}
-	for i := range libraries {
-		if libraries[i].ID == lib.ID && libraries[i].Path == lib.Path {
-			return i
-		}
-	}
-	return -1
-}
-
 // removeGenerated deletes a forgotten file's thumbnail and trickplay frames, unless inUse names
 // them (another file's record still uses them).
 func removeGenerated(r database.MediaRecord, inUse map[string]bool) {
@@ -189,4 +204,13 @@ func removeGenerated(r database.MediaRecord, inUse map[string]bool) {
 			trickplayBytes.Add(-size) // the Jobs page's count of frames
 		}
 	}
+}
+
+// libraryFolderCount is how many folders the libraries have together.
+func libraryFolderCount() int {
+	n := 0
+	for _, lib := range config.GlobalConfig.Media.Paths {
+		n += len(lib.Roots())
+	}
+	return n
 }

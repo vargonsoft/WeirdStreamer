@@ -4,6 +4,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import com.vargon.weirdstreamer.api.models.TrickplaySettingsRequest
 import com.vargon.weirdstreamer.api.models.TrickplaySettings
 import kotlin.math.roundToInt
@@ -141,7 +144,7 @@ fun AdminOnly(message: String = "Only administrators can change these settings."
 /** The groups that can see a library: chips for each defined group. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun LibraryGroups(all: List<String>, p: PathEdit) {
+private fun LibraryGroups(all: List<String>, p: LibraryEdit) {
     val selected = p.groups
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(0.dp)) {
         Text("Groups:", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -179,15 +182,10 @@ fun ServerSettingsTab(server: ServerRepository, onPlay: (path: String, name: Str
     var restoring by remember { mutableStateOf<com.vargon.weirdstreamer.api.models.TrashItem?>(null) }
     var showSubtitlesKey by remember { mutableStateOf(false) }
     var showToken by remember { mutableStateOf(false) }
-    var newPath by remember { mutableStateOf("") }
-    var newType by remember { mutableStateOf("") }
-    var removing by remember { mutableStateOf<PathEdit?>(null) }
-    val picker = rememberFolderPicker(server)
-    var browsing by remember { mutableStateOf(false) }
-    if (browsing) PhoneFolderPicker(picker, onDismiss = { browsing = false }) { newPath = it; browsing = false }
+    val libs = m.libraries
+    libs.editing?.let { e -> PhoneLibraryDialog(libs, e, m.groupNames) }
     var newGroupName by remember { mutableStateOf("") }
     var renaming by remember { mutableStateOf<String?>(null) }
-    val paths = m.paths
     val groupNames = m.groupNames
 
     val loaded = m.config
@@ -195,85 +193,63 @@ fun ServerSettingsTab(server: ServerRepository, onPlay: (path: String, name: Str
         loaded == null && m.loadError != null -> AdminOnly(m.loadError!!)
         loaded == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
         else -> LazyColumn(contentPadding = PaddingValues(16.dp)) {
-            item { SectionTitle("Media paths") }
+            item { SectionTitle("Libraries") }
             item {
-                Text("The home screen shows the libraries in this order, TV Shows and Movies first; the arrows move one.",
+                Text("The home screen shows the libraries in this order, TV Shows and Movies first; the arrows move one. " +
+                    "A library can have several folders: what they hold is shown as one.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(bottom = 8.dp))
+                Message(libs.message?.first, libs.message?.second ?: false)
             }
-            itemsIndexed(paths, key = { i, p -> "$i:${p.source.get("id")?.asString}" }) { i, p ->
-                Card(modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
-                    if (!p.editing) Column(Modifier.padding(12.dp)) {
+            itemsIndexed(libs.list, key = { _, l -> "library:${l.id}" }) { i, l ->
+                Card(modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp).clickable { libs.open(l, groupNames) }) {
+                    Column(Modifier.padding(12.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(p.name.ifBlank { "(no name)" }, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                            IconButton(onClick = { m.movePath(p, -1) }, enabled = i > 0, modifier = Modifier.size(36.dp)) {
+                            Text(l.name.ifBlank { "(no name)" }, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                            IconButton(onClick = { libs.move(l, -1) }, enabled = i > 0, modifier = Modifier.size(36.dp)) {
                                 Icon(Icons.Default.KeyboardArrowUp, contentDescription = "Move up")
                             }
-                            IconButton(onClick = { m.movePath(p, 1) }, enabled = i < paths.lastIndex, modifier = Modifier.size(36.dp)) {
+                            IconButton(onClick = { libs.move(l, 1) }, enabled = i < libs.list.lastIndex, modifier = Modifier.size(36.dp)) {
                                 Icon(Icons.Default.KeyboardArrowDown, contentDescription = "Move down")
                             }
-                            IconButton(onClick = { p.editing = true }, modifier = Modifier.size(36.dp)) {
+                            IconButton(onClick = { libs.open(l, groupNames) }, modifier = Modifier.size(36.dp)) {
                                 Icon(Icons.Default.Edit, contentDescription = "Edit", modifier = Modifier.size(20.dp))
                             }
                         }
-                        Text(p.path, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        l.paths.forEach { f ->
+                            Text(f, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        libraryProblems(l).forEach { problem ->
+                            Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Icon(Icons.Default.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp))
+                                Text(problem, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                            }
+                        }
                         HorizontalDivider(Modifier.padding(vertical = 10.dp), color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
-                        LibrarySummaryRow("Type") { Text(libraryTypes.firstOrNull { it.first == p.type }?.second ?: "No type", style = MaterialTheme.typography.bodyMedium) }
+                        LibrarySummaryRow("Type") { Text(optionLabel(libraryTypes, l.type), style = MaterialTheme.typography.bodyMedium) }
                         LibrarySummaryRow("Groups") {
-                            if (p.groups.isEmpty()) Text("None (no one sees it)", style = MaterialTheme.typography.bodyMedium)
+                            if (l.groups.isEmpty()) Text("None (no one sees it)", style = MaterialTheme.typography.bodyMedium)
                             else FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                p.groups.forEach { g ->
+                                l.groups.forEach { g ->
                                     Text(g, style = MaterialTheme.typography.labelMedium, color = WeirdStreamerTheme.spec.buttonLabel.takeOrElse { MaterialTheme.colorScheme.onSecondaryContainer },
                                         modifier = Modifier.clip(RoundedCornerShape(50)).background(WeirdStreamerTheme.spec.buttonColor.takeOrElse { MaterialTheme.colorScheme.secondaryContainer })
                                             .padding(horizontal = 10.dp, vertical = 2.dp))
                                 }
                             }
                         }
-                        LibrarySummaryRow("Continue Watching") { Text(libraryRowModes.firstOrNull { it.first == p.continueWatching }?.second ?: p.continueWatching, style = MaterialTheme.typography.bodyMedium) }
-                        LibrarySummaryRow("Recently Added") { Text(libraryRowModes.firstOrNull { it.first == p.newAdditions }?.second ?: p.newAdditions, style = MaterialTheme.typography.bodyMedium) }
-                    } else Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(p.name, { p.name = it }, label = { Text("Name") }, singleLine = true,
-                            modifier = Modifier.fillMaxWidth())
-                        LibraryGroups(groupNames, p)
-                        LibraryOptionMenu("Library type", libraryTypes, p.type) { p.type = it }
-                        LibraryOptionMenu("Continue Watching", libraryRowModes, p.continueWatching) { p.continueWatching = it }
-                        LibraryOptionMenu("Recently Added", libraryRowModes, p.newAdditions) { p.newAdditions = it }
-                        Text(p.path, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Spacer(Modifier.weight(1f))
-                            IconButton(onClick = { removing = p }) {
-                                Icon(Icons.Default.Delete, contentDescription = "Remove", tint = MaterialTheme.colorScheme.error)
-                            }
-                            // Back to the summary: Save applies the change, as before.
-                            PhoneSecondaryButton(onClick = { p.editing = false }) {
-                                Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(6.dp)); Text("Done")
-                            }
+                        LibrarySummaryRow("Continue Watching") { Text(optionLabel(libraryRowModes, l.continueWatchingMode.ifEmpty { "on" }), style = MaterialTheme.typography.bodyMedium) }
+                        LibrarySummaryRow("Recently Added") { Text(optionLabel(libraryRowModes, l.showNewAdditions.ifEmpty { "off" }), style = MaterialTheme.typography.bodyMedium) }
+                        if (l.type == "movie" || l.type == "tv") LibrarySummaryRow("Guide") {
+                            Text(if (l.typed) "Its typed channels" else optionLabel(libraryRowModes, l.showInGuide.ifEmpty { "off" }), style = MaterialTheme.typography.bodyMedium)
                         }
+                        if (l.guideFiller) LibrarySummaryRow("Guide Filler") { Text("On", style = MaterialTheme.typography.bodyMedium) }
                     }
                 }
             }
             item {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(newPath, { newPath = it }, label = { Text("New path on the server") },
-                        placeholder = { Text("/path/to/media") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    LibraryOptionMenu("Library type", libraryTypes, newType) { newType = it }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        // the server's folders, to pick the path from (as the web's Browse…)
-                        OutlinedButton(shape = AppButtonShape, onClick = {
-                            picker.open(newPath, m.paths.lastOrNull()?.path)
-                            browsing = true
-                        }) {
-                            Icon(Icons.Default.Folder, contentDescription = null)
-                            Spacer(Modifier.width(6.dp)); Text("Browse…")
-                        }
-                        OutlinedButton(shape = AppButtonShape, onClick = {
-                            if (m.addPath(newPath, newType)) { newPath = ""; newType = "" }
-                        }) {
-                            Icon(Icons.Default.Add, contentDescription = null)
-                            Spacer(Modifier.width(6.dp)); Text("Add path")
-                        }
-                    }
+                OutlinedButton(shape = AppButtonShape, onClick = { libs.open(null, groupNames) }) {
+                    Icon(Icons.Default.Add, contentDescription = null)
+                    Spacer(Modifier.width(6.dp)); Text("Add a library")
                 }
             }
             item { SectionTitle("Groups") }
@@ -546,15 +522,6 @@ fun ServerSettingsTab(server: ServerRepository, onPlay: (path: String, name: Str
         )
     }
 
-    removing?.let { p ->
-        AlertDialog(
-            onDismissRequest = { removing = null },
-            title = { Text("Remove ${p.name.ifEmpty { "this path" }}?") },
-            text = { Text("It's removed from the server's libraries when you save. The files aren't touched.") },
-            confirmButton = { PhoneButton(destructive = true, onClick = { m.removePath(p); removing = null }) { Text("Remove") } },
-            dismissButton = { PhoneSecondaryButton(onClick = { removing = null }) { Text("Cancel") } }
-        )
-    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -1077,6 +1044,111 @@ private fun JobCard(j: BackgroundJob, now: Long, control: (String, String) -> Un
     }
 }
 
+
+/**
+ * A library's settings (a new one's when it has no ID): its name and type, its folders (added typed or picked, moved,
+ * removed; those the server can't read in red), its groups, its rows and the Guide's switches. Save sends them all.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PhoneLibraryDialog(libs: LibrariesModel, e: LibraryEdit, groupNames: List<String>) {
+    var newFolder by remember(e) { mutableStateOf("") }
+    var removing by remember(e) { mutableStateOf(false) }
+    val picker = rememberFolderPicker(libs.server)
+    var browsing by remember(e) { mutableStateOf(false) }
+    if (browsing) PhoneFolderPicker(picker, onDismiss = { browsing = false }) {
+        browsing = false
+        if (libs.addFolder(e, it)) newFolder = ""
+    }
+    val now = libs.current(e)
+    AlertDialog(
+        onDismissRequest = { libs.close() },
+        title = { Text(if (e.id.isEmpty()) "Add a library" else e.name.ifBlank { "Library" }) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(e.name, { e.name = it }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                LibraryOptionMenu("Library type", libraryTypes, e.type) { e.type = it }
+                Text("Folders", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 4.dp))
+                if (e.folders.size > 1) Text("What the folders hold is shown as one; a file in two of them is the first folder\u2019s.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (e.folders.isEmpty()) Text("No folders yet: add one below.", style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                e.folders.forEachIndexed { i, f ->
+                    val problem = e.problem(f)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(f, style = MaterialTheme.typography.bodyMedium,
+                                color = if (problem != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
+                            problem?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+                        }
+                        IconButton(onClick = { e.moveFolder(i, -1) }, enabled = i > 0, modifier = Modifier.size(32.dp)) {
+                            Icon(Icons.Default.KeyboardArrowUp, contentDescription = "Move up")
+                        }
+                        IconButton(onClick = { e.moveFolder(i, 1) }, enabled = i < e.folders.lastIndex, modifier = Modifier.size(32.dp)) {
+                            Icon(Icons.Default.KeyboardArrowDown, contentDescription = "Move down")
+                        }
+                        IconButton(onClick = { e.folders.removeAt(i) }, modifier = Modifier.size(32.dp)) {
+                            Icon(Icons.Default.Delete, contentDescription = "Remove the folder", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(20.dp))
+                        }
+                    }
+                }
+                OutlinedTextField(newFolder, { newFolder = it }, label = { Text("A folder on the server") },
+                    placeholder = { Text("/path/to/media") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    // the server's folders, to pick one from (as the web's Browse…)
+                    OutlinedButton(shape = AppButtonShape, onClick = { picker.open(newFolder, e.folders.lastOrNull()); browsing = true }) {
+                        Icon(Icons.Default.Folder, contentDescription = null)
+                        Spacer(Modifier.width(6.dp)); Text("Browse…")
+                    }
+                    OutlinedButton(shape = AppButtonShape, onClick = { if (libs.addFolder(e, newFolder)) newFolder = "" }) {
+                        Icon(Icons.Default.Add, contentDescription = null)
+                        Spacer(Modifier.width(6.dp)); Text("Add folder")
+                    }
+                }
+                now?.takeIf { it.hidden > 0 }?.let { l ->
+                    Text(libraryProblems(l).last(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                    l.hiddenFiles.forEach { h ->
+                        Text("${h.path} (shown: ${h.by})", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    if (l.hidden > l.hiddenFiles.size) Text("and ${l.hidden - l.hiddenFiles.size} more", style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                LibraryGroups(groupNames, e)
+                LibraryOptionMenu("Continue Watching", libraryRowModes, e.continueWatching) { e.continueWatching = it }
+                LibraryOptionMenu("Recently Added", libraryRowModes, e.newAdditions) { e.newAdditions = it }
+                val note = libraryGuideNote(e)
+                if (note == null) LibraryOptionMenu("Show in Guide", libraryRowModes, e.showInGuide) { e.showInGuide = it }
+                else Text(note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Use for Guide Filler")
+                        Text("Lends its videos of 15 minutes or less to the gaps between the Guide's programs",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Switch(checked = e.guideFiller, onCheckedChange = { e.guideFiller = it })
+                }
+                Message(libs.dialogMessage?.first, libs.dialogMessage?.second ?: false)
+                if (now != null) TextButton(onClick = { removing = true }) {
+                    Icon(Icons.Default.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error)
+                    Spacer(Modifier.width(6.dp)); Text("Remove this library", color = MaterialTheme.colorScheme.error)
+                }
+            }
+        },
+        confirmButton = {
+            PhoneButton(onClick = { libs.save(e) { libs.close() } }) { Text(if (libs.saving) "Saving…" else "Save") }
+        },
+        dismissButton = { PhoneSecondaryButton(onClick = { libs.close() }) { Text("Cancel") } }
+    )
+    if (removing && now != null) {
+        AlertDialog(
+            onDismissRequest = { removing = false },
+            title = { Text("Remove ${now.name.ifEmpty { "this library" }}?") },
+            text = { Text("It's removed from the server's libraries now. The files aren't touched.") },
+            confirmButton = { PhoneButton(destructive = true, onClick = { removing = false; libs.delete(now) { libs.close() } }) { Text("Remove") } },
+            dismissButton = { PhoneSecondaryButton(onClick = { removing = false }) { Text("Cancel") } }
+        )
+    }
+}
 
 /** The server's folders, to pick a library's: Up, then the folder's folders; Use this folder puts its path in the field. */
 @Composable

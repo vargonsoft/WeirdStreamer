@@ -102,9 +102,10 @@ func listFolder(path string) (*folderListing, error) {
 	})
 	if config.GlobalConfig != nil {
 		for _, lib := range config.GlobalConfig.Media.Paths {
-			if root, err := filepath.Abs(lib.Path); err == nil && config.SamePath(root, path) {
-				listing.Library = lib.Name
-				break
+			for _, root := range lib.Roots() {
+				if config.SamePath(root, path) {
+					listing.Library = lib.Name
+				}
 			}
 		}
 	}

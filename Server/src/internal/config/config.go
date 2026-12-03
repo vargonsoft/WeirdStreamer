@@ -59,7 +59,7 @@ const (
 
 // JobsConfig tunes the trickplay job, which the Jobs page changes live.
 type JobsConfig struct {
-	TrickplayRunners         int `json:"trickplayRunners" yaml:"trickplayRunners"`                 // videos made at once: 1 to 8 (0: one per disk the libraries are on)
+	TrickplayRunners int `json:"trickplayRunners" yaml:"trickplayRunners"` // videos made at once: 1 to 8 (0: one per disk the libraries are on)
 	// Frames per ffmpeg process, by the video's size (TrickplayTiers; 0: what fills half the memory with
 	// that size): 4K (and 1440p, 8K) 1 to 50, 1080p 1 to 100, 720p 1 to 150, SD 1 to 200.
 	TrickplayFramesPerRunner int `json:"trickplayFramesPerRunner" yaml:"trickplayFramesPerRunner"` // 4K
@@ -307,11 +307,14 @@ func (d DatabaseConfig) BackupDir() string {
 }
 
 type MediaPath struct {
-	Name   string   `json:"name" yaml:"name"`
-	Path   string   `json:"path" yaml:"path"`
-	ID     string   `json:"id,omitempty" yaml:"id,omitempty"`
-	Groups []string `json:"groups" yaml:"groups"`                 // Groups that have access to this library
-	Type   string   `json:"type,omitempty" yaml:"type,omitempty"` // Optional: LibraryTypeMovie or LibraryTypeTV
+	Name string `json:"name" yaml:"name"`
+	// The library's folders on disk, in order. A path below the library is every folder's path
+	// there merged: a subfolder in two of them is one folder, and a file in two is the first
+	// folder's (the others' is hidden, ShadowedBy).
+	Folders []string `json:"paths" yaml:"paths"`
+	ID      string   `json:"id,omitempty" yaml:"id,omitempty"`
+	Groups  []string `json:"groups" yaml:"groups"`                 // Groups that have access to this library
+	Type    string   `json:"type,omitempty" yaml:"type,omitempty"` // Optional: LibraryTypeMovie or LibraryTypeTV
 	// Where this library's videos in progress show on Continue Watching: ContinueOn (the default,
 	// also when empty), ContinueLibraryOnly or ContinueOff. Their progress is kept and shown
 	// either way.
@@ -494,6 +497,9 @@ func (c *Config) Validate() error {
 	if c.Groups == nil {
 		c.Groups = []string{}
 	}
+	if err := c.validateFolders(); err != nil {
+		return err
+	}
 	for i := range c.Media.Paths {
 		p := &c.Media.Paths[i]
 		for _, g := range p.Groups {
@@ -518,6 +524,43 @@ func (c *Config) Validate() error {
 		}
 	}
 	return c.validateTypedChannels()
+}
+
+// validateFolders trims the libraries' folders and checks them: none twice, none inside another of the
+// same library (its files would be the library's twice), and none another library's too (a library inside
+// another's folder is fine: it holds its own files).
+func (c *Config) validateFolders() error {
+	owner := map[string]string{} // a folder's clean absolute path: its library's name
+	for i := range c.Media.Paths {
+		p := &c.Media.Paths[i]
+		folders := []string{}
+		for _, f := range p.Folders {
+			if f = strings.TrimSpace(f); f != "" {
+				folders = append(folders, f)
+			}
+		}
+		p.Folders = folders
+		roots := p.Roots()
+		for j, a := range roots {
+			for k, b := range roots {
+				if j != k && InDir(a, b) {
+					if SamePath(a, b) {
+						return fmt.Errorf("library %q has the folder %s twice", p.Name, a)
+					}
+					return fmt.Errorf("library %q: the folder %s is inside its folder %s", p.Name, a, b)
+				}
+			}
+			for other, name := range owner {
+				if SamePath(a, other) {
+					return fmt.Errorf("the folder %s is in both %q and %q", a, name, p.Name)
+				}
+			}
+		}
+		for _, a := range roots {
+			owner[a] = p.Name
+		}
+	}
+	return nil
 }
 
 // canonicalMode reads an on/libraryOnly/off option in any capitalization, written back in the

@@ -48,21 +48,7 @@ private func pathEscape(_ s: String) -> String {
 
 // MARK: Server
 
-private let libraryTypes = [("", "No type"), ("movie", "Movies"), ("tv", "TV Shows")]
 let libraryRowModes = [("on", "Home screen and library"), ("libraryOnly", "Library only"), ("off", "Off")]
-
-/// A library being edited: the server's own entry (kept whole), and what the tab changes.
-private struct PathEdit: Identifiable {
-    let id = UUID()
-    var source: [String: Any]
-    var name: String
-    var path: String
-    var groups: [String]
-    var type: String
-    var continueWatching: String
-    var newAdditions: String
-    var editing = false
-}
 
 struct ServerSettingsTab: View {
     @Environment(AppModel.self) private var model
@@ -70,7 +56,6 @@ struct ServerSettingsTab: View {
     @State private var config: [String: Any]?
     @State private var loadError: String?
     @State private var groups: [String] = []
-    @State private var paths: [PathEdit] = []
     @State private var serverName = ""
     @State private var port = ""
     @State private var host = ""
@@ -93,12 +78,8 @@ struct ServerSettingsTab: View {
     @State private var openSubtitlesKey = ""
     @State private var language = ""
     @State private var newGroup = ""
-    @State private var newPath = ""
-    @State private var browsing = false
-    @State private var newType = ""
     @State private var renaming: String?
     @State private var renameTo = ""
-    @State private var removing: UUID?
     @State private var groupMessage: (String, Bool)?
     @State private var message: (String, Bool)?
     @State private var saving = false
@@ -117,27 +98,12 @@ struct ServerSettingsTab: View {
         .task { await loadHardware() }
         .task { await loadBackups() }
         .overlay { renameDialog }
-        .overlay { removeDialog }
     }
 
     private var form: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 8) {
-                SectionTitle(text: "Media paths")
-                Text("The home screen shows the libraries in this order, TV Shows and Movies first; the arrows move one.")
-                    .font(.caption).foregroundStyle(Palette.muted)
-                ForEach($paths) { $p in libraryCard($p) }
-                PhoneTextField(label: "New path on the server", text: $newPath, placeholder: "/path/to/media")
-                OptionMenu(label: "Library type", options: libraryTypes, value: $newType)
-                HStack(spacing: 8) {
-                    // the server's folders, to pick the path from (as the web's Browse…)
-                    Button { browsing = true } label: { Label("Browse…", systemImage: "folder") }.buttonStyle(PhoneSecondaryButtonStyle())
-                    Button { addPath() } label: { Label("Add path", systemImage: "plus") }.buttonStyle(PhoneSecondaryButtonStyle())
-                }
-                .sheet(isPresented: $browsing) {
-                    FolderPickerSheet(typed: newPath, last: paths.last?.path) { newPath = $0; browsing = false }
-                }
-
+                LibrariesSection(groups: groups)
                 SectionTitle(text: "Groups")
                 Text("Each user is in one group, and each library lists the groups that can see it. New users start in the default group (the star makes another one the default). Changes here apply right away.")
                     .font(.caption).foregroundStyle(Palette.muted)
@@ -206,67 +172,6 @@ struct ServerSettingsTab: View {
         }
     }
 
-    /// Moves a library up (-1) or down (1): config.yml's order, the home screen's
-    /// (Android's ServerSettingsModel.movePath). Saved with Save.
-    private func movePath(_ i: Int, by: Int) {
-        let to = i + by
-        guard paths.indices.contains(i), paths.indices.contains(to) else { return }
-        paths.swapAt(i, to)
-        message = ("Moved. Save to apply.", false)
-    }
-
-    private func libraryCard(_ p: Binding<PathEdit>) -> some View {
-        CardBox {
-            if !p.wrappedValue.editing {
-                HStack {
-                    Text(p.wrappedValue.name.isEmpty ? "(no name)" : p.wrappedValue.name).font(.headline)
-                    Spacer()
-                    let i = paths.firstIndex { $0.id == p.wrappedValue.id } ?? 0
-                    IconButton(system: "chevron.up", label: "Move up") { movePath(i, by: -1) }
-                        .disabled(i == 0).opacity(i == 0 ? 0.35 : 1)
-                    IconButton(system: "chevron.down", label: "Move down") { movePath(i, by: 1) }
-                        .disabled(i == paths.count - 1).opacity(i == paths.count - 1 ? 0.35 : 1)
-                    IconButton(system: "pencil", label: "Edit") { p.wrappedValue.editing = true }
-                }
-                Text(p.wrappedValue.path).font(.caption).foregroundStyle(Palette.muted)
-                Divider().overlay(Palette.muted.opacity(0.35)).padding(.vertical, 6)
-                summaryRow("Type", libraryTypes.first { $0.0 == p.wrappedValue.type }?.1 ?? "No type")
-                summaryRow("Groups", p.wrappedValue.groups.isEmpty ? "None (no one sees it)" : p.wrappedValue.groups.joined(separator: ", "))
-                summaryRow("Continue Watching", libraryRowModes.first { $0.0 == p.wrappedValue.continueWatching }?.1 ?? p.wrappedValue.continueWatching)
-                summaryRow("Recently Added", libraryRowModes.first { $0.0 == p.wrappedValue.newAdditions }?.1 ?? p.wrappedValue.newAdditions)
-            } else {
-                VStack(alignment: .leading, spacing: 8) {
-                    PhoneTextField(label: "Name", text: p.name)
-                    Text("Groups:").font(.subheadline).foregroundStyle(Palette.muted)
-                    ForEach(groups, id: \.self) { g in
-                        Toggle(g, isOn: Binding(
-                            get: { p.wrappedValue.groups.contains(g) },
-                            set: { on in
-                                if on { p.wrappedValue.groups.append(g) } else { p.wrappedValue.groups.removeAll { $0 == g } }
-                            }))
-                    }
-                    OptionMenu(label: "Library type", options: libraryTypes, value: p.type)
-                    OptionMenu(label: "Continue Watching", options: libraryRowModes, value: p.continueWatching)
-                    OptionMenu(label: "Recently Added", options: libraryRowModes, value: p.newAdditions)
-                    Text(p.wrappedValue.path).font(.caption).foregroundStyle(Palette.muted)
-                    HStack {
-                        Spacer()
-                        IconButton(system: "trash", label: "Remove", tint: Palette.error) { removing = p.wrappedValue.id }
-                        Button { p.wrappedValue.editing = false } label: { Label("Done", systemImage: "checkmark") }
-                            .buttonStyle(PhoneSecondaryButtonStyle())
-                    }
-                }
-            }
-        }
-    }
-
-    private func summaryRow(_ label: String, _ value: String) -> some View {
-        HStack(alignment: .top) {
-            Text(label).font(.subheadline).foregroundStyle(Palette.muted).frame(width: 140, alignment: .leading)
-            Text(value).font(.subheadline)
-        }
-    }
-
     @ViewBuilder private var renameDialog: some View {
         if let old = renaming {
             PhoneDialog(title: "Rename \(old)", onDismiss: { renaming = nil }) {
@@ -280,22 +185,6 @@ struct ServerSettingsTab: View {
                     groupCall("PUT", "/api/groups/\(pathEscape(old))", ["name": name], "Renamed \(old) to \(name).")
                 }
                 .buttonStyle(PhoneButtonStyle())
-            }
-        }
-    }
-
-    @ViewBuilder private var removeDialog: some View {
-        if let id = removing, let p = paths.first(where: { $0.id == id }) {
-            PhoneDialog(title: "Remove \(p.name.isEmpty ? "this path" : p.name)?", onDismiss: { removing = nil }) {
-                Text("It's removed from the server's libraries when you save. The files aren't touched.").font(.subheadline)
-            } buttons: {
-                Button("Cancel") { removing = nil }.buttonStyle(PhoneSecondaryButtonStyle())
-                Button("Remove") {
-                    paths.removeAll { $0.id == id }
-                    removing = nil
-                    message = ("Removed. Save to apply.", false)
-                }
-                .buttonStyle(PhoneButtonStyle(destructive: true))
             }
         }
     }
@@ -398,13 +287,6 @@ struct ServerSettingsTab: View {
     private func adopt(_ c: [String: Any]) {
         config = c
         groups = c["groups"] as? [String] ?? []
-        let media = c["media"] as? [String: Any]
-        paths = (media?["paths"] as? [[String: Any]] ?? []).map { o in
-            PathEdit(source: o, name: o["name"] as? String ?? "", path: o["path"] as? String ?? "",
-                     groups: o["groups"] as? [String] ?? [], type: o["type"] as? String ?? "",
-                     continueWatching: o["continueWatchingMode"] as? String ?? "on",
-                     newAdditions: o["showNewAdditions"] as? String ?? "off")
-        }
         let server = c["server"] as? [String: Any]
         serverName = server?["name"] as? String ?? ""
         port = (server?["port"]).map { "\($0)" } ?? ""
@@ -429,19 +311,6 @@ struct ServerSettingsTab: View {
     /// The config to send: the server's own, with what the tab changed.
     private func buildConfig() -> [String: Any]? {
         guard var c = config else { return nil }
-        var media = c["media"] as? [String: Any] ?? [:]
-        media["paths"] = paths.map { p -> [String: Any] in
-            var o = p.source
-            o["name"] = p.name.trimmingCharacters(in: .whitespaces)
-            o["path"] = p.path.trimmingCharacters(in: .whitespaces)
-            o["groups"] = p.groups
-            if p.type.isEmpty { o.removeValue(forKey: "type") } else { o["type"] = p.type }
-            // Only where set before or changed from the default, so config.yml changes only where it was changed.
-            if o["continueWatchingMode"] != nil || p.continueWatching != "on" { o["continueWatchingMode"] = p.continueWatching }
-            if o["showNewAdditions"] != nil || p.newAdditions != "off" { o["showNewAdditions"] = p.newAdditions }
-            return o
-        }
-        c["media"] = media
         c["groups"] = groups
         var server = c["server"] as? [String: Any] ?? [:]
         server["name"] = serverName.trimmingCharacters(in: .whitespaces)
@@ -519,17 +388,6 @@ struct ServerSettingsTab: View {
         }
     }
 
-    private func addPath() {
-        let path = newPath.trimmingCharacters(in: .whitespaces)
-        if path.isEmpty { message = ("Enter a path", true); return }
-        if paths.contains(where: { $0.path == path }) { message = ("That path is already listed", true); return }
-        let name = (path.hasSuffix("/") ? String(path.dropLast()) : path).components(separatedBy: "/").last ?? path
-        paths.append(PathEdit(source: [:], name: name.isEmpty ? path : name, path: path, groups: [], type: newType,
-                              continueWatching: "on", newAdditions: "off"))
-        newPath = ""
-        newType = ""
-        message = ("Added. Save to apply.", false)
-    }
 }
 
 /// A labeled choice among options (Android's dropdown).
@@ -1135,7 +993,7 @@ struct FolderEntry: Decodable, Equatable {
 /// The server's folders, to pick a library's (as the web's openFolderPicker and Android's FolderPickerModel): it opens
 /// where `typed` points, else beside `last` (the last library's folder), else at the top; Use this folder hands the
 /// path back.
-private struct FolderPickerSheet: View {
+struct FolderPickerSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     let typed: String

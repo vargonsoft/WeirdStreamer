@@ -86,7 +86,7 @@ func trashState() trashReport {
 		if t.Path != "" {
 			if lib, ok := libraryForPath(t.Path); ok {
 				item.Library, item.Restorable = lib.Name, true
-				if rel, err := filepath.Rel(lib.Path, filepath.Dir(t.Path)); err == nil && rel != "." {
+				if rel, err := filepath.Rel(libraryRoot(lib, t.Path), filepath.Dir(t.Path)); err == nil && rel != "." {
 					item.Folder = filepath.ToSlash(rel)
 				}
 			}
@@ -193,7 +193,7 @@ func (h *MediaHandler) DamagedVideos(w http.ResponseWriter, r *http.Request) {
 	list := []damagedVideo{}
 	for _, v := range media.DamagedVideos(func(p string) bool { _, ok := libraryForPath(p); return ok }) {
 		lib, _ := libraryForPath(v.Path)
-		rel, _ := filepath.Rel(lib.Path, filepath.Dir(v.Path))
+		rel, _ := filepath.Rel(libraryRoot(lib, v.Path), filepath.Dir(v.Path))
 		if rel == "." {
 			rel = ""
 		}
