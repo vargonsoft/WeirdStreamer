@@ -170,6 +170,9 @@ func serve(parent context.Context) {
 		log.Fatalf("Failed to initialize database: %v", err)
 	}
 	media.SetDiscStore(db)
+	// Library folders written through symlinks, and libraries inside others' folders: what's stored
+	// follows the files to their paths now, before any scan or cleanup looks.
+	media.FollowLibraries(db)
 	// Users can only be given defined groups; ones from before (or a group removed from
 	// the config by hand) see nothing until moved to one.
 	if users, err := db.ListUsers(); err == nil {

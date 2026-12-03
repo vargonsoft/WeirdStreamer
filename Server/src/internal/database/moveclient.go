@@ -2,6 +2,7 @@ package database
 
 import (
 	"strings"
+	"unicode/utf8"
 )
 
 // MoveClientPaths gives what's stored by client path in the library libID (progress, intros and
@@ -9,6 +10,16 @@ import (
 // client path move returns (false: it stays), when a library's folder is shown differently (merged
 // into the library, or as a folder of its own). It returns how many paths moved.
 func (db *DB) MoveClientPaths(libID string, move func(old string) (string, bool)) (int, error) {
+	return db.moveClientPaths(libID, move, false)
+}
+
+// MoveClientPathsAcross is MoveClientPaths for files now in another library (one inside the library's
+// folder): what belongs to the library itself (its title folders, its Guide channel's slots) stays.
+func (db *DB) MoveClientPathsAcross(libID string, move func(old string) (string, bool)) (int, error) {
+	return db.moveClientPaths(libID, move, true)
+}
+
+func (db *DB) moveClientPaths(libID string, move func(old string) (string, bool), across bool) (int, error) {
 	if libID == "" || strings.Contains(libID, "/") {
 		return 0, ErrNotClientPath
 	}
@@ -27,6 +38,9 @@ func (db *DB) MoveClientPaths(libID string, move func(old string) (string, bool)
 	}
 	moved := map[string]bool{}
 	for _, t := range tables {
+		if across && (t.table == "metadata_folders" || t.table == "guide_slots") {
+			continue
+		}
 		conn := db.mediaConn
 		if t.users {
 			conn = db.userConn
@@ -60,6 +74,14 @@ func (db *DB) MoveClientPaths(libID string, move func(old string) (string, bool)
 			to, ok := move(old)
 			if !ok || to == old || checkKey(to) != nil {
 				continue
+			}
+			if t.table == "playback" {
+				// Where the user has progress at the new path too, the newer of the two stays.
+				if _, err := tx.Exec(`DELETE FROM playback WHERE path = ? AND EXISTS (SELECT 1 FROM playback t
+					WHERE t.user_id = playback.user_id AND t.path = ? AND t.updated_at >= playback.updated_at)`, old, to); err != nil {
+					tx.Rollback()
+					return 0, err
+				}
 			}
 			if _, err := tx.Exec(verb+` `+t.table+` SET `+t.field+` = ? WHERE `+t.field+` = ?`, to, old); err != nil {
 				tx.Rollback()
@@ -116,6 +138,79 @@ func (db *DB) MoveItemKeys(dir string, key func(path string) (old, new string)) 
 			continue
 		}
 		// The thumbnail's address is named by the key: "/thumbnails/a/b/<key>.jpg?v=…".
+		thumb := strings.Replace(it.thumb, "/"+old[:1]+"/"+old[1:2]+"/"+old, "/"+new[:1]+"/"+new[1:2]+"/"+new, 1)
+		if _, err := tx.Exec(`UPDATE media_items SET path_hash = ?, thumbnail_url = ? WHERE id = ?`, new, thumb, it.id); err != nil {
+			tx.Rollback()
+			return nil, err
+		}
+		out = append(out, ItemKey{it.path, old, new})
+	}
+	return out, tx.Commit()
+}
+
+// MoveDiskPaths gives the scanner's records of the files under from (a disk path) the same paths under
+// to: a library's folder written through a symlink is read where the link leads. A file recorded at
+// both (another library had the target already) keeps the record at to. It returns how many moved.
+func (db *DB) MoveDiskPaths(from, to string) (int, error) {
+	lo, hi := under(from)
+	tx, err := db.mediaConn.Begin()
+	if err != nil {
+		return 0, err
+	}
+	n := 0
+	for _, table := range []string{"media_items", "media_added"} {
+		res, err := tx.Exec(`UPDATE OR IGNORE `+table+` SET path = ? || substr(path, ?) WHERE path = ? OR (path > ? AND path < ?)`,
+			to, utf8.RuneCountInString(from)+1, from, lo, hi) // substr counts characters
+		if err != nil {
+			tx.Rollback()
+			return 0, err
+		}
+		if table == "media_items" {
+			moved, _ := res.RowsAffected()
+			n = int(moved)
+		}
+		if _, err := tx.Exec(`DELETE FROM `+table+` WHERE path = ? OR (path > ? AND path < ?)`, from, lo, hi); err != nil {
+			tx.Rollback()
+			return 0, err
+		}
+	}
+	return n, tx.Commit()
+}
+
+// RekeyItems gives every media item whose cache key (key: its path's now, "" to leave it) isn't the one stored the
+// new one, in path_hash and its thumbnail's address: files whose library changed (one now inside
+// another's folder). It returns the keys that changed, for moving the cache files named by them.
+func (db *DB) RekeyItems(key func(path string) string) ([]ItemKey, error) {
+	rows, err := db.mediaConn.Query(`SELECT id, path, COALESCE(path_hash, ''), COALESCE(thumbnail_url, '') FROM media_items`)
+	if err != nil {
+		return nil, err
+	}
+	type item struct {
+		id                int64
+		path, hash, thumb string
+	}
+	var items []item
+	for rows.Next() {
+		var it item
+		if err := rows.Scan(&it.id, &it.path, &it.hash, &it.thumb); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		if k := key(it.path); k != "" && k != it.hash && it.hash != "" {
+			items = append(items, it)
+		}
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil || len(items) == 0 {
+		return nil, err
+	}
+	tx, err := db.mediaConn.Begin()
+	if err != nil {
+		return nil, err
+	}
+	var out []ItemKey
+	for _, it := range items {
+		old, new := it.hash, key(it.path)
 		thumb := strings.Replace(it.thumb, "/"+old[:1]+"/"+old[1:2]+"/"+old, "/"+new[:1]+"/"+new[1:2]+"/"+new, 1)
 		if _, err := tx.Exec(`UPDATE media_items SET path_hash = ?, thumbnail_url = ? WHERE id = ?`, new, thumb, it.id); err != nil {
 			tx.Rollback()

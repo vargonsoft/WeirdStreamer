@@ -527,7 +527,8 @@ func (c *Config) Validate() error {
 	return c.validateTypedChannels()
 }
 
-// validateFolders trims the libraries' folders and checks them: none twice, none inside another of the
+// validateFolders trims the libraries' folders, follows their symlinks (LibraryFolder.resolve) and
+// checks them where they really are: none twice, none inside another of the
 // same library (its files would be the library's twice), and none another library's too (a library inside
 // another's folder is fine: it holds its own files).
 func (c *Config) validateFolders() error {
@@ -537,7 +538,7 @@ func (c *Config) validateFolders() error {
 		folders := []LibraryFolder{}
 		shown := map[string]string{} // a folder name at the top level, lowercased: the folder shown by it
 		for _, f := range p.Folders {
-			if f.Path = strings.TrimSpace(f.Path); f.Path == "" {
+			if f.resolve(); f.Path == "" {
 				continue
 			}
 			f.Name = strings.TrimSpace(f.Name)
@@ -550,9 +551,9 @@ func (c *Config) validateFolders() error {
 					return fmt.Errorf("library %q: %q can't be a folder's name", p.Name, name)
 				}
 				if other, ok := shown[strings.ToLower(name)]; ok {
-					return fmt.Errorf("library %q: the folders %s and %s are both shown as %q", p.Name, other, f.Path, name)
+					return fmt.Errorf("library %q: the folders %s and %s are both shown as %q", p.Name, other, f.AsWritten(), name)
 				}
-				shown[strings.ToLower(name)] = f.Path
+				shown[strings.ToLower(name)] = f.AsWritten()
 			}
 			folders = append(folders, f)
 		}

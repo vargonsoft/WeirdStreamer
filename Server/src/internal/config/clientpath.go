@@ -210,6 +210,29 @@ func DiskPaths(client string) ([]string, MediaPath, bool) {
 }
 
 func diskPathsIn(libs []MediaPath, client string) ([]string, MediaPath, bool) {
+	return diskPathsThrough(libs, client, false)
+}
+
+// FormerDiskPath is where a client path stored before leads now, even into another library inside
+// its library's folder (which DiskPath refuses): a file whose library changed (FollowLibraries).
+func FormerDiskPath(client string) (string, bool) {
+	if GlobalConfig == nil {
+		return "", false
+	}
+	paths, _, ok := diskPathsThrough(GlobalConfig.Media.Paths, client, true)
+	if !ok || len(paths) == 0 {
+		return "", false
+	}
+	for _, p := range paths {
+		if _, err := os.Lstat(p); err == nil {
+			return p, true
+		}
+	}
+	return paths[0], true
+}
+
+// diskPathsThrough is diskPathsIn, and with intoOthers also the paths now in another library.
+func diskPathsThrough(libs []MediaPath, client string, intoOthers bool) ([]string, MediaPath, bool) {
 	if strings.HasPrefix(client, "/") {
 		return nil, MediaPath{}, false
 	}
@@ -257,7 +280,7 @@ func diskPathsIn(libs []MediaPath, client string) ([]string, MediaPath, bool) {
 			path = filepath.Join(root.path, filepath.FromSlash(rest))
 		}
 		// It must stay inside the library it was addressed through, and in this folder of it.
-		if in, at, ok := libraryRootOf(libs, path); !ok || in.ID != lib.ID || !SamePath(at, root.path) {
+		if in, at, ok := libraryRootOf(libs, path); !intoOthers && (!ok || in.ID != lib.ID || !SamePath(at, root.path)) {
 			continue
 		}
 		paths = append(paths, path)

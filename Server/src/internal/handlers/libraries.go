@@ -52,9 +52,11 @@ func librariesReply() adminLibraries {
 		if a.Folders == nil {
 			a.Folders = []config.LibraryFolder{}
 		}
-		for _, root := range p.Roots() {
-			if reason := folderProblem(root); reason != "" {
-				a.Missing = append(a.Missing, missingFolder{Folder: root, Reason: reason})
+		for _, f := range p.Folders {
+			if root, err := filepath.Abs(f.Path); err == nil && strings.TrimSpace(f.Path) != "" {
+				if reason := folderProblem(root); reason != "" {
+					a.Missing = append(a.Missing, missingFolder{Folder: f.AsWritten(), Reason: reason})
+				}
 			}
 		}
 		hidden := media.HiddenFiles(p.ID)
@@ -178,6 +180,7 @@ func (h *ConfigHandler) UpdateLibrary(w http.ResponseWriter, r *http.Request) {
 	if changed := shownChanged(before, c.Media.Paths[i].Folders); len(changed) > 0 {
 		h.moveShownFolders(old, config.GlobalConfig.Media.Paths, body.ID, changed)
 	}
+	media.FollowLibraries(h.db)
 	if !slices.Equal(before, c.Media.Paths[i].Folders) && h.scan != nil {
 		h.scan()
 	}
@@ -287,6 +290,9 @@ func (h *ConfigHandler) saveLibraries(w http.ResponseWriter, c *config.Config, f
 	if status, err := h.saveConfig(c); err != nil {
 		respondError(w, status, err.Error())
 		return
+	}
+	if foldersChanged {
+		media.FollowLibraries(h.db) // a new library inside another's folder takes its files
 	}
 	if foldersChanged && h.scan != nil {
 		h.scan()

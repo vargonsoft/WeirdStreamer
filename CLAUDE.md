@@ -320,6 +320,14 @@ destination that isn't connected, or a failed install, makes it exit non-zero.
   title folders, episode matches, the Guide's slots) and their thumbnails and trickplay frames to the new cache
   keys (`MoveItemKeys`, `media.MoveCacheFiles`); styled subtitles, theme cuts and damage checks are remade.
   Downloads on devices keep the old client path.
+  **Symlinks:** a library's folder is used where its symlinks lead (`LibraryFolder.resolve`, in Validate; not on
+  Windows), so a library written through a link and one written as its target are seen as one tree (a library inside
+  another's folder holds its files); config.yml and Settings keep the path as written (`AsWritten`, the YAML and JSON).
+  At startup and after a library change in Settings, `media.FollowLibraries` brings what's stored up to that: the
+  scanner's records under a linked folder's written path move to the real one (`MoveDiskPaths`, else the cleanup
+  would take them for gone), a file whose library changed gets its new cache key with its thumbnail and trickplay
+  frames (`RekeyItems`), and what's stored by its old client path moves to the new one (`FormerDiskPath`,
+  `MoveClientPathsAcross`: not the old library's title folders or Guide slots; progress at both keeps the newer).
   Stored user data is keyed by client path too, never a disk path (`config/clientpath.go`:
   `ClientPath` / `DiskPath`; `database/keys.go` refuses a disk path): `playback.path`,
   `segments.path`, `dvd_discs.path`, `subtitle_offsets.path`, `metadata_folders.folder_path`,

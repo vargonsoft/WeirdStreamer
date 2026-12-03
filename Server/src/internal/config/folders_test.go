@@ -1,6 +1,7 @@
 package config
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -211,5 +212,71 @@ func TestShownFolderYAML(t *testing.T) {
 	want := "        - /m # main\n        - path: /n/Newer\n          asFolder: true\n          name: Recent\n        - /o\n"
 	if !strings.Contains(string(data), want) {
 		t.Errorf("saved:\n%s\nwant it to have:\n%s", data, want)
+	}
+}
+
+// A folder written through a symlink is read where the link leads, so a library written as the link's
+// target inside it holds its files, as any library inside another's folder does. config.yml and
+// Settings keep the path as written.
+func TestLinkedFolders(t *testing.T) {
+	saved := GlobalConfig
+	t.Cleanup(func() { GlobalConfig = saved })
+	root, _ := filepath.EvalSymlinks(t.TempDir())
+	real := filepath.Join(root, "nfs", "files")
+	for _, f := range []string{"Show/E1.mkv", "Movies/M.mkv"} {
+		p := filepath.Join(real, filepath.FromSlash(f))
+		os.MkdirAll(filepath.Dir(p), 0o755)
+		os.WriteFile(p, nil, 0o644)
+	}
+	if err := os.Symlink(filepath.Join(root, "nfs"), filepath.Join(root, "home")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(real, "Show"), filepath.Join(root, "Alias")); err != nil {
+		t.Fatal(err)
+	}
+	linked := filepath.Join(root, "home", "files")
+	path := filepath.Join(root, "config.yml")
+	yml := "media:\n  paths:\n    - name: P\n      id: p\n      paths:\n        - " + linked + "\n" +
+		"    - name: PM\n      id: pm\n      paths:\n        - " + filepath.Join(real, "Movies") + "\n" +
+		"    - name: A\n      id: a\n      paths:\n        - path: " + filepath.Join(root, "Alias") + "\n          asFolder: true\n" +
+		"groups: [a]\nauth:\n  jwtSecret: x\n"
+	if err := os.WriteFile(path, []byte(yml), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := Load(path); err != nil {
+		t.Fatal(err)
+	}
+	f := GlobalConfig.Media.Paths[0].Folders[0]
+	if f.Path != real || f.AsWritten() != linked || !f.Linked() {
+		t.Errorf("folder %+v, written %q", f, f.AsWritten())
+	}
+	for disk, client := range map[string]string{
+		filepath.Join(real, "Movies", "M.mkv"): "pm/M.mkv", // PM's, inside P's folder
+		filepath.Join(real, "Show", "E1.mkv"):  "a/Alias/E1.mkv",
+		filepath.Join(real, "Show"):            "a/Alias",
+	} {
+		if got, ok := ClientPath(disk); !ok || got != client {
+			t.Errorf("ClientPath(%s) = %q %v, want %q", disk, got, ok, client)
+		}
+	}
+	if got := GlobalConfig.Media.Paths[2].ShownFolders(); len(got) != 1 || got[0] != "Alias" {
+		t.Errorf("shown as %v, want the link's name", got)
+	}
+	if js, _ := json.Marshal(GlobalConfig.Media.Paths[0]); !strings.Contains(string(js), `"path":"`+linked+`"`) {
+		t.Errorf("JSON %s", js)
+	}
+	// Saving keeps the paths as written, and so does validating again (Settings' save).
+	c := *GlobalConfig
+	if err := c.Validate(); err != nil || c.Media.Paths[0].Folders[0] != f {
+		t.Errorf("validated again: %v, %+v", err, c.Media.Paths[0].Folders[0])
+	}
+	c.Server.Name = "renamed"
+	if err := Save(path, &c); err != nil {
+		t.Fatal(err)
+	}
+	data, _ := os.ReadFile(path)
+	if !strings.Contains(string(data), "- "+linked+"\n") || strings.Contains(string(data), "nfs/files\n") ||
+		!strings.Contains(string(data), "path: "+filepath.Join(root, "Alias")+"\n") {
+		t.Errorf("saved:\n%s", data)
 	}
 }
