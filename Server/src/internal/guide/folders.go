@@ -93,9 +93,16 @@ func FolderTitles(libraryID, libraryName string, files []FolderFile) (series, lo
 			continue
 		}
 		for i := range items {
-			items[i].Name = episodeSummary(items[i].Name, name(dir))
+			if dir == "." { // the library's name isn't the series': its files' names are kept whole
+				if onlySeasonEp.MatchString(items[i].Name) {
+					items[i].Name = ""
+				}
+			} else {
+				items[i].Name = episodeSummary(items[i].Name, name(dir))
+			}
 		}
-		series = append(series, &Title{Key: "folder:" + hashKey(libraryID+"/"+dir), Kind: KindShow, Name: name(dir), Folder: true, Items: items})
+		series = append(series, &Title{Key: "folder:" + hashKey(libraryID+"/"+dir), Kind: KindShow, Name: name(dir), Folder: true,
+			AtRoot: dir == ".", Items: items})
 	}
 	// Small collections join their parent folder's, deepest first.
 	cdirs := make([]string, 0, len(collections))
@@ -140,7 +147,7 @@ func FolderTitles(libraryID, libraryName string, files []FolderFile) (series, lo
 		key := hashKey(libraryID + "/" + dir)
 		for _, it := range longItems { // each its own program, mixed with every other folder's
 			long = append(long, &Title{Key: "folder:" + hashKey(it.Path) + ":video", Kind: KindShow, Name: name(dir), Folder: true,
-				Items: []Item{it}})
+				AtRoot: dir == ".", Items: []Item{it}})
 		}
 		if len(short) > 0 {
 			clips = append(clips, short...)
@@ -150,7 +157,7 @@ func FolderTitles(libraryID, libraryName string, files []FolderFile) (series, lo
 			}
 			shuffle(items, "clips|"+dir) // the order clips never aired go in
 			blocks = append(blocks, &Title{Key: "folder:" + key + ":clips", Kind: KindShow, Name: name(dir), Folder: true,
-				Block: true, BlockLength: blockLength(short), Items: items})
+				AtRoot: dir == ".", Block: true, BlockLength: blockLength(short), Items: items})
 		}
 	}
 	return series, long, blocks, clips

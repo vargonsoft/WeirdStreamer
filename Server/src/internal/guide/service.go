@@ -417,8 +417,11 @@ func programInfo(lib string, t *Title, item, parts int) string {
 		if t.Block && parts > 1 { // a block: its first clip, and how many follow
 			name += " and " + strconv.Itoa(parts-1) + " more"
 		}
-		if t.Folder && name != "" {
-			info.Title, info.EpisodeTitle = t.Name+" - "+name, "" // a folder's program: the folder and the file
+		if t.Folder && name != "" { // a folder's program: the folder and the file (the file alone in the library's own folder)
+			info.Title, info.EpisodeTitle = t.Name+" - "+name, ""
+			if t.AtRoot {
+				info.Title = name
+			}
 		}
 		if info.Poster == "" {
 			info.Poster = it.Poster

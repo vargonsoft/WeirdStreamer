@@ -1094,7 +1094,8 @@ What's built (server):
   at every planning (`TypedLineup`, in `renumber`: each definition's active channels from its block's first, by kind
   then part; names through the type's, definition after definition, `TypedNameAt`, round again with a number,
   "Nightcap 2" having Nightcap's logo, `TypedBaseName`; inactive ones step aside below 0; `Renumber` leaves typed
-  channels to it). A folder library's program is titled "<folder> - <the file's>" (`Title.Folder`):
+  channels to it). A folder library's program is titled "<folder> - <the file's>" (`Title.Folder`; in the library's own
+  folder the file's alone, `Title.AtRoot`, since the folder is the library):
   an episode's own title, else its file name cleaned (`fileTitle`, `episodeSummary`; nothing but SnnEnn: the folder's alone); a block's first clip "and
   N more". Late Night channels aren't previewed on the Guide channel. Nothing checked in names what a Late Night library holds.
 - **Settings' Guide tab** (admins; web, phone, TV, iPhone): `GET/PUT /api/admin/guide` (`handlers/guideadmin.go`):

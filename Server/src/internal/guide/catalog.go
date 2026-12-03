@@ -34,6 +34,7 @@ type Title struct {
 	Block       bool          // its items are short clips, aired in blocks the planner fills (a folder collection's: no voice-overs)
 	BlockLength time.Duration // a block's length: a half hour, or an hour for long clips
 	Folder      bool          // read from a folder library's files: each program is titled "<Name> - <its item's Name>"
+	AtRoot      bool          // a folder library's videos in its own folder: Name is the library's, so a program is its item's Name alone
 }
 
 // TitleKey is a title's key, from its kind and TMDB ID.

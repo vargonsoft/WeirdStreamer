@@ -135,6 +135,17 @@ func TestFolderCollections(t *testing.T) {
 	if len(clips) != 22 {
 		t.Errorf("%d clips", len(clips))
 	}
+	// in the library's own folder the library's name says nothing: its programs are the file's title alone
+	for _, b := range blocks {
+		if (b.Name == "Library") != b.AtRoot {
+			t.Errorf("%s: at the root %v", b.Name, b.AtRoot)
+		}
+		if b.AtRoot {
+			if info := programInfo("lib", b, 0, 1); !strings.Contains(info, `"title":"`+b.Items[0].Name+`"`) {
+				t.Errorf("a root program's info %s", info)
+			}
+		}
+	}
 }
 
 func hoursTitle(key string, hours float64) *Title {
