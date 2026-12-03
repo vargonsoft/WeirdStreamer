@@ -518,12 +518,10 @@ async function handleScan() {
 }
 
 async function handleRegenerateThumbnails() {
-    if (!state.currentPath) {
-        alert('Please navigate to a folder first');
-        return;
-    }
-
-    if (!confirm(`Regenerate all thumbnails for this folder?\n\nPath: ${state.currentPath}\n\nThis will delete and regenerate all thumbnails. Continue?`)) {
+    const question = state.currentPath
+        ? `Regenerate all thumbnails for this folder?\n\nPath: ${state.currentPath}\n\nThis will delete and regenerate all thumbnails. Continue?`
+        : 'Regenerate the libraries’ pictures?\n\nEach library’s own picture (thumbnail.png or .jpg in its folder) is made again.';
+    if (!confirm(question)) {
         return;
     }
 
@@ -542,8 +540,8 @@ async function handleRegenerateThumbnails() {
 function updateRegenerateThumbnailsButton() {
     const user = JSON.parse(localStorage.getItem('user') || '{}');
     if (regenerateThumbnailsBtn) {
-        // Show button only for admins when in a folder (not root)
-        if (user.is_admin && state.currentPath) {
+        // Admins only: in a folder its thumbnails, on the home screen the libraries' pictures
+        if (user.is_admin) {
             regenerateThumbnailsBtn.style.display = '';
         } else {
             regenerateThumbnailsBtn.style.display = 'none';

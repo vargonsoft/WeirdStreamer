@@ -1759,7 +1759,8 @@ class MediaViewModel(application: Application) : AndroidViewModel(application) {
     
     fun regenerateThumbnails() {
         val repo = currentRepository ?: return
-        if (!repo.supportsThumbnailRegeneration() || currentPath.isEmpty()) return
+        // On the server's home screen (currentPath ""), the libraries' own pictures
+        if (!repo.supportsThumbnailRegeneration()) return
         
         viewModelScope.launch {
             isLoading = true

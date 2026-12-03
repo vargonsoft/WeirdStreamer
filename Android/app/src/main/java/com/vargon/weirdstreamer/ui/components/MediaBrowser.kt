@@ -412,7 +412,8 @@ fun MediaBrowser(viewModel: MediaViewModel, onOpenSettings: () -> Unit) {
                 Column(modifier = Modifier.padding(24.dp)) {
                     Text("Regenerate Thumbnails", style = MaterialTheme.typography.headlineSmall)
                     Spacer(modifier = Modifier.height(16.dp))
-                    Text("Are you sure you want to regenerate all thumbnails in this folder? This may take some time.")
+                    Text(if (viewModel.isServerRoot) "Make each library's own picture again?"
+                    else "Are you sure you want to regenerate all thumbnails in this folder? This may take some time.")
                     Spacer(modifier = Modifier.height(24.dp))
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                         TvSecondaryButton(onClick = { showRegenerateThumbnailsDialog = false }) {

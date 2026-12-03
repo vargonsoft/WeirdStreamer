@@ -835,10 +835,8 @@ func (h *MediaHandler) regenerateThumbnail(path string) string {
 func (h *MediaHandler) folderPictureFile(dir string) string {
 	dirs := mergedDirs(dir) // the folder on each of its library's disks
 	for _, d := range dirs {
-		for _, name := range folderPictureNames {
-			if _, err := h.db.GetMediaItem(filepath.Join(d, name)); err == nil {
-				return filepath.Join(d, name)
-			}
+		if own := ownFolderPicture(d); own != "" {
+			return own
 		}
 	}
 	for _, d := range dirs {
@@ -858,6 +856,9 @@ var folderPictureNames = []string{"thumbnail.png", "thumbnail.jpg", "thumbnail.j
 func (h *MediaHandler) folderImage(dir string, look bool) string {
 	for _, name := range folderPictureNames {
 		if item, err := h.db.GetMediaItem(filepath.Join(dir, name)); err == nil {
+			if !isRegularFile(item.Path) {
+				continue // renamed or removed: its record stays until the cleanup
+			}
 			if item.ThumbnailURL == "" {
 				h.thumbnails.add(*item, false)
 			}
@@ -876,6 +877,21 @@ func (h *MediaHandler) folderImage(dir string, look bool) string {
 		}
 	}
 	return ""
+}
+
+// ownFolderPicture is the folder's own picture on disk (the first of folderPictureNames there), or "".
+func ownFolderPicture(dir string) string {
+	for _, name := range folderPictureNames {
+		if path := filepath.Join(dir, name); isRegularFile(path) {
+			return path
+		}
+	}
+	return ""
+}
+
+func isRegularFile(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && info.Mode().IsRegular()
 }
 
 // ScanMedia godoc
@@ -986,6 +1002,12 @@ func (h *MediaHandler) RegenerateThumbnails(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
+	if r.URL.Query().Get("path") == "" { // the home screen: the libraries' own pictures
+		go h.regenerateLibraryPictures()
+		respondJSON(w, http.StatusOK, map[string]interface{}{"status": "regeneration started", "path": ""})
+		return
+	}
+
 	// A folder as every path is given: its client path in base64, checked like any other.
 	targetPath, ok := h.decodeMediaPath(w, r, r.URL.Query().Get("path"))
 	if !ok {
@@ -1030,6 +1052,41 @@ func (h *MediaHandler) RegenerateThumbnails(w http.ResponseWriter, r *http.Reque
 		"status": "regeneration started",
 		"path":   clientPath(targetPath),
 	})
+}
+
+// regenerateLibraryPictures makes each library's own picture again (its first merged folder's that has
+// one, as the home screen shows: folderImage), telling open listings.
+func (h *MediaHandler) regenerateLibraryPictures() {
+	count := 0
+	for _, lib := range config.GlobalConfig.Media.Paths {
+		for _, f := range lib.Folders {
+			if f.AsFolder {
+				continue
+			}
+			root, err := filepath.Abs(f.Path)
+			if err != nil {
+				continue
+			}
+			picture := ownFolderPicture(root)
+			if picture == "" {
+				continue
+			}
+			if _, err := h.db.GetMediaItem(picture); err != nil { // not scanned yet: recorded now, as listings would
+				info, err := os.Stat(picture)
+				if err != nil {
+					continue
+				}
+				h.db.SaveMediaItem(&models.MediaItem{Path: picture, Name: filepath.Base(picture), Type: "image",
+					Size: info.Size(), MimeType: media.MimeType(filepath.Ext(picture))})
+			}
+			if url := h.regenerateThumbnail(picture); url != "" {
+				h.notifyThumbnailReady(root, url) // the library's tile
+				count++
+			}
+			break
+		}
+	}
+	log.Printf("Regenerated %d libraries' pictures", count)
 }
 
 // ServeThumbnail serves a thumbnail, generating it on the fly if missing. Thumbnails are named

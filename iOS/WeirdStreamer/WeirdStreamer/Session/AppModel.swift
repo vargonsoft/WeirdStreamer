@@ -333,11 +333,11 @@ final class AppModel {
     /// The ⋮ menu's Regenerate thumbnails was picked: its confirm dialog shows.
     var confirmRegenerate = false
 
-    /// Whether ⋮ offers Regenerate thumbnails: in a folder of a server's library (not the
-    /// libraries themselves, Library view or a title page), for an administrator, as the server
-    /// allows it only for them.
+    /// Whether ⋮ offers Regenerate thumbnails: in a folder of a server's library, or on the server's
+    /// home screen (the libraries' own pictures), not in Library view or on a title page, for an
+    /// administrator, as the server allows it only for them.
     var canRegenerateThumbnails: Bool {
-        !isSourceList && !isServerRoot && !isLibraryView && openTitle == nil && isAdmin
+        !isSourceList && !isLibraryView && openTitle == nil && isAdmin
     }
 
     /// Makes the open folder's thumbnails again. The ones cached on the phone are dropped now;

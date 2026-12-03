@@ -61,6 +61,7 @@ func TestBrowseMergesFolders(t *testing.T) {
 		return d
 	}
 	// A folder's own picture may be a .jpg too (Only B's, in b only).
+	os.WriteFile(filepath.Join(b, "Only B", "thumbnail.jpg"), []byte("jpg"), 0o644)
 	db.SaveMediaItem(&models.MediaItem{Path: filepath.Join(b, "Only B", "thumbnail.jpg"), Name: "thumbnail.jpg", Type: "image", ThumbnailURL: "/thumbnails/o/b/ob.jpg?v=1"})
 	top := browse("tv")
 	for _, d := range top.Dirs {
@@ -81,6 +82,13 @@ func TestBrowseMergesFolders(t *testing.T) {
 	show := browse("tv/Show")
 	if len(show.Items) != 2 {
 		t.Errorf("tv/Show has %d videos, want both folders' 2", len(show.Items))
+	}
+
+	// A library's picture renamed away: its record stays until the cleanup, but it's no longer shown.
+	db.SaveMediaItem(&models.MediaItem{Path: filepath.Join(a, "thumbnail.jpg"), Name: "thumbnail.jpg", Type: "image", ThumbnailURL: "/thumbnails/g/o/gone.jpg?v=1"})
+	home := browse("").Dirs
+	if len(home) != 1 || home[0].Path != "tv" || home[0].ThumbnailURL != "" {
+		t.Errorf("home lists %+v; want tv without its gone picture", home)
 	}
 }
 

@@ -815,7 +815,9 @@ destination that isn't connected, or a failed install, makes it exit non-zero.
   under it in path order (its own files before its subfolders'), else the TMDB poster of a matched
   folder with nothing thumbnailed yet. Thumbnail URLs carry the thumbnail file's time (`?v=`,
   `versionedThumbnailURL`; `ThumbnailFile` strips it for file names), so a remade one is fetched
-  anew everywhere it's used. Regenerate Thumbnails also remakes the picture each subfolder's icon
+  anew everywhere it's used. A folder's own picture counts only while its file is there (one renamed away keeps
+  its record until the cleanup). Regenerate Thumbnails (admins) on a server's home screen remakes each library's
+  own picture (`regenerateLibraryPictures`); in a folder it also remakes the picture each subfolder's icon
   shows (`folderPictureFile`) and sends a thumbnail event with the folder's path, which the web,
   Android and iPhone apply to the folder's icon. A library (the root listing) shows
   only the picture (`thumbnail.png`, `.jpg`…) directly in its folder. In folder views (only there) videos have filmstrip
