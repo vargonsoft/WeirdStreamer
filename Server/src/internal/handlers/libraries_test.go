@@ -60,7 +60,14 @@ func TestBrowseMergesFolders(t *testing.T) {
 		json.Unmarshal(w.Body.Bytes(), &d)
 		return d
 	}
+	// A folder's own picture may be a .jpg too (Only B's, in b only).
+	db.SaveMediaItem(&models.MediaItem{Path: filepath.Join(b, "Only B", "thumbnail.jpg"), Name: "thumbnail.jpg", Type: "image", ThumbnailURL: "/thumbnails/o/b/ob.jpg?v=1"})
 	top := browse("tv")
+	for _, d := range top.Dirs {
+		if d.Path == "tv/Only B" && d.ThumbnailURL != "/thumbnails/o/b/ob.jpg?v=1" {
+			t.Errorf("Only B's picture %q, want its thumbnail.jpg's", d.ThumbnailURL)
+		}
+	}
 	var dirs, files []string
 	for _, d := range top.Dirs {
 		dirs = append(dirs, d.Path)

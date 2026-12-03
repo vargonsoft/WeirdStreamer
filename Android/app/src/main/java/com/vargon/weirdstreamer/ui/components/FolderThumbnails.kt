@@ -35,7 +35,7 @@ import coil.request.ImageRequest
 
 /**
  * A folder's icon, square and as large as [modifier]'s box allows, with [url] (the server's pick:
- * the folder's thumbnail.png, else a photo or video from inside it) in its front; null draws the
+ * the folder's thumbnail.png or .jpg, else a photo or video from inside it) in its front; null draws the
  * plain folder at the same size. The icon's body is x 2-22 and y 6-20 of its 24 units, so the
  * picture sits in its lower part, as on the web.
  */

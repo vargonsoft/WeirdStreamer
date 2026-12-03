@@ -148,7 +148,7 @@ data class Directory(
     @SerializedName("dirs") val dirs: List<Directory>? = null,
     // "movie" or "tv" for libraries with a type (on root entries and on browse responses)
     @SerializedName("library_type") val libraryType: String? = null,
-    // A picture to show inside the folder's icon (folders without a poster): its thumbnail.png, else
+    // A picture to show inside the folder's icon (folders without a poster): its thumbnail.png or .jpg, else
     // a photo's or video's from inside it
     @SerializedName("thumbnail_url") val thumbnailUrl: String? = null,
     // The folder stands for one title (a movie's or a show's folder), so its match can be fixed

@@ -23,7 +23,7 @@ struct FolderShape: Shape {
 }
 
 /// A folder's icon, square and as large as its frame allows, with `url` (the server's pick: the
-/// folder's thumbnail.png, else a photo or video from inside it) in its front; nil draws the plain
+/// folder's thumbnail.png or .jpg, else a photo or video from inside it) in its front; nil draws the plain
 /// folder at the same size. As Android's FolderPreview and the web's folder cards.
 struct FolderPreview: View {
     let url: String?

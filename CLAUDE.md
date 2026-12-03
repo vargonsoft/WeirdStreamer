@@ -301,7 +301,7 @@ destination that isn't connected, or a failed install, makes it exit non-zero.
   **A library of several folders** (config.yml's `paths:`, a list; a `path:` of before is turned into one
   at load, comments kept, `convertLibraryPaths` in `config/file.go`): a path below the library is every
   folder's path there merged. A subfolder in two folders is one folder (listings merge and sort them,
-  `mergedEntries`; pictures, `thumbnail.png` and `theme.*` are the first folder's that has one), and a file in
+  `mergedEntries`; pictures, `thumbnail.png` (or `.jpg`, `.jpeg`, `.webp`, `folderPictureNames`) and `theme.*` are the first folder's that has one), and a file in
   two is the first folder's: the others' are hidden (`config.ShadowedBy`; the scan skips and lists them,
   `media/hidden.go`). `config.DiskPath` gives the first folder that has the path, `DiskPaths` every candidate,
   `MergedPath` the one disk path that stands for a merged folder (grouping a show's folders), `LibraryRootOf`
@@ -811,14 +811,14 @@ destination that isn't connected, or a failed install, makes it exit non-zero.
 - **Folder pictures:** in folder view every folder shows a picture inside its folder icon (posters are only the Library view's) (web
   `folderPreview`, Android `FolderPreview` in `FolderThumbnails.kt`, iPhone `FolderPreview`): the
   browse response's `thumbnail_url` on each folder (`folderImage`, `database.FolderPreview`): its own
-  `thumbnail.png` if the media database has it, else the thumbnail nearest the folder among the first 200
+  `thumbnail.png` (else `.jpg`, `.jpeg`, `.webp`) if the media database has it, else the thumbnail nearest the folder among the first 200
   under it in path order (its own files before its subfolders'), else the TMDB poster of a matched
   folder with nothing thumbnailed yet. Thumbnail URLs carry the thumbnail file's time (`?v=`,
   `versionedThumbnailURL`; `ThumbnailFile` strips it for file names), so a remade one is fetched
   anew everywhere it's used. Regenerate Thumbnails also remakes the picture each subfolder's icon
   shows (`folderPictureFile`) and sends a thumbnail event with the folder's path, which the web,
   Android and iPhone apply to the folder's icon. A library (the root listing) shows
-  only the `thumbnail.png` directly in its folder. In folder views (only there) videos have filmstrip
+  only the picture (`thumbnail.png`, `.jpg`…) directly in its folder. In folder views (only there) videos have filmstrip
   edges, telling them from photos (`.filmstrip` on the web, `Modifier.filmstrip()`, `Filmstrip`).
 - **Backups** (`internal/backup`): one `weirdstreamer-backup-<time>.tar.gz` holds `users.db` and
   `media.db` (consistent copies made while the server runs: `database.CopyTo`, SQLite's `VACUUM

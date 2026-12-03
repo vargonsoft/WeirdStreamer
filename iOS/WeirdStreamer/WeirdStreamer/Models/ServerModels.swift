@@ -60,7 +60,7 @@ final class Directory: Decodable {
     let items: [MediaItem]?
     let dirs: [Directory]?
     let libraryType: String?
-    /// A picture for inside the folder's icon (folders without a poster): its thumbnail.png, else a
+    /// A picture for inside the folder's icon (folders without a poster): its thumbnail.png or .jpg, else a
     /// photo's or video's from inside it.
     let thumbnailUrl: String?
     /// The folder stands for one title (a movie's or a show's folder), so an admin can fix its match.

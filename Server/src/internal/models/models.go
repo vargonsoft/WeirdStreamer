@@ -106,8 +106,8 @@ type Directory struct {
 	Fixable bool `json:"fixable,omitempty"`
 	// The library's type ("movie", "tv") on browse responses, so clients know metadata applies
 	LibraryType string `json:"library_type,omitempty"`
-	// A picture to show inside the folder's icon: its thumbnail.png, else a photo's or video's
-	// thumbnail from inside it, else its poster. A library shows only its own thumbnail.png.
+	// A picture to show inside the folder's icon: its thumbnail.png (or .jpg, .jpeg, .webp), else a photo's or video's
+	// thumbnail from inside it, else its poster. A library shows only its own.
 	ThumbnailURL string `json:"thumbnail_url,omitempty"`
 }
 

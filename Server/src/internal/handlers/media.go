@@ -510,7 +510,7 @@ func (h *MediaHandler) BrowseDirectory(w http.ResponseWriter, r *http.Request) {
 					dirPath = filepath.Base(root)
 				}
 				picture := ""
-				for _, f := range mediaPath.Folders { // the first merged folder's thumbnail.png
+				for _, f := range mediaPath.Folders { // the first merged folder's own picture
 					if f.AsFolder {
 						continue
 					}
@@ -671,7 +671,7 @@ func (h *MediaHandler) BrowseDirectory(w http.ResponseWriter, r *http.Request) {
 	if !strings.Contains(relativePath, "/") { // the library's top level: its folders shown as folders
 		dirs = withShownFolders(dirs, targetLib)
 	}
-	// Every folder's picture for inside its icon: its thumbnail.png, else one from inside it, else
+	// Every folder's picture for inside its icon: its own (thumbnail.png, .jpg…), else one from inside it, else
 	// (a movie's, show's or season's with nothing thumbnailed yet) its poster.
 	for i := range dirs {
 		if dirs[i].ThumbnailURL = h.mergedFolderImage(dirs[i].Path); dirs[i].ThumbnailURL == "" {
@@ -831,13 +831,14 @@ func (h *MediaHandler) regenerateThumbnail(path string) string {
 }
 
 // folderPictureFile is the file whose thumbnail a folder (a disk path) shows in its icon: its
-// thumbnail.png, else the one FolderPreview picks; "" when it has none.
+// own picture (folderPictureNames), else the one FolderPreview picks; "" when it has none.
 func (h *MediaHandler) folderPictureFile(dir string) string {
 	dirs := mergedDirs(dir) // the folder on each of its library's disks
 	for _, d := range dirs {
-		png := filepath.Join(d, "thumbnail.png")
-		if _, err := h.db.GetMediaItem(png); err == nil {
-			return png
+		for _, name := range folderPictureNames {
+			if _, err := h.db.GetMediaItem(filepath.Join(d, name)); err == nil {
+				return filepath.Join(d, name)
+			}
 		}
 	}
 	for _, d := range dirs {
@@ -848,20 +849,31 @@ func (h *MediaHandler) folderPictureFile(dir string) string {
 	return ""
 }
 
-// folderImage gives the thumbnail of the thumbnail.png directly in dir (a disk path), the picture
-// chosen for the folder, or "" while there's none (it's queued if it's missing). look also checks
-// the disk for one the scan hasn't seen yet (a library's: subfolders aren't checked, one stat each).
+// folderPictureNames are the pictures a folder can have of its own for its icon, the first there wins.
+var folderPictureNames = []string{"thumbnail.png", "thumbnail.jpg", "thumbnail.jpeg", "thumbnail.webp"}
+
+// folderImage gives the thumbnail of the picture directly in dir (a disk path) chosen for the folder
+// (folderPictureNames), or "" while there's none (it's queued if it's missing). look also checks the
+// disk for one the scan hasn't seen yet (a library's: subfolders aren't checked, a stat a name).
 func (h *MediaHandler) folderImage(dir string, look bool) string {
-	path := filepath.Join(dir, "thumbnail.png")
-	if item, err := h.db.GetMediaItem(path); err == nil {
-		if item.ThumbnailURL == "" {
-			h.thumbnails.add(*item, false)
+	for _, name := range folderPictureNames {
+		if item, err := h.db.GetMediaItem(filepath.Join(dir, name)); err == nil {
+			if item.ThumbnailURL == "" {
+				h.thumbnails.add(*item, false)
+			}
+			return item.ThumbnailURL
 		}
-		return item.ThumbnailURL
 	}
-	if info, err := os.Stat(path); look && err == nil && info.Mode().IsRegular() {
-		h.thumbnails.add(models.MediaItem{Path: path, Name: "thumbnail.png", Type: "image",
-			Size: info.Size(), MimeType: media.MimeType(".png")}, true)
+	if !look {
+		return ""
+	}
+	for _, name := range folderPictureNames {
+		path := filepath.Join(dir, name)
+		if info, err := os.Stat(path); err == nil && info.Mode().IsRegular() {
+			h.thumbnails.add(models.MediaItem{Path: path, Name: name, Type: "image",
+				Size: info.Size(), MimeType: media.MimeType(filepath.Ext(name))}, true)
+			break
+		}
 	}
 	return ""
 }
