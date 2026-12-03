@@ -47,8 +47,8 @@ func TestDiskPathNestedLibrary(t *testing.T) {
 	}
 	// In either order: the innermost library holds its files.
 	for _, libs := range [][]MediaPath{
-		{{ID: "inner", Folders: []string{inner}}, {ID: "outer", Folders: []string{outer}}},
-		{{ID: "outer", Folders: []string{outer}}, {ID: "inner", Folders: []string{inner}}},
+		{{ID: "inner", Folders: Merged(inner)}, {ID: "outer", Folders: Merged(outer)}},
+		{{ID: "outer", Folders: Merged(outer)}, {ID: "inner", Folders: Merged(inner)}},
 	} {
 		if p, lib, ok := DiskPathIn(libs, "inner/x.mkv"); !ok || lib.ID != "inner" || p != filepath.Join(inner, "x.mkv") {
 			t.Fatalf("inner/x.mkv: %q %q %v", p, lib.ID, ok)

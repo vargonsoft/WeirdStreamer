@@ -5,8 +5,10 @@ import (
 	"errors"
 	"io"
 	"io/fs"
+	"log"
 	"net/http"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -48,7 +50,7 @@ func librariesReply() adminLibraries {
 			a.Groups = []string{}
 		}
 		if a.Folders == nil {
-			a.Folders = []string{}
+			a.Folders = []config.LibraryFolder{}
 		}
 		for _, root := range p.Roots() {
 			if reason := folderProblem(root); reason != "" {
@@ -103,15 +105,15 @@ func (h *ConfigHandler) Libraries(w http.ResponseWriter, r *http.Request) {
 
 // libraryBody is a library as Settings sends it.
 type libraryBody struct {
-	ID                   string   `json:"id"`
-	Name                 string   `json:"name"`
-	Paths                []string `json:"paths"`
-	Type                 string   `json:"type"`
-	Groups               []string `json:"groups"`
-	ContinueWatchingMode string   `json:"continueWatchingMode"`
-	ShowNewAdditions     string   `json:"showNewAdditions"`
-	ShowInGuide          string   `json:"showInGuide"`
-	GuideFiller          bool     `json:"guideFiller"`
+	ID                   string                 `json:"id"`
+	Name                 string                 `json:"name"`
+	Paths                []config.LibraryFolder `json:"paths"`
+	Type                 string                 `json:"type"`
+	Groups               []string               `json:"groups"`
+	ContinueWatchingMode string                 `json:"continueWatchingMode"`
+	ShowNewAdditions     string                 `json:"showNewAdditions"`
+	ShowInGuide          string                 `json:"showInGuide"`
+	GuideFiller          bool                   `json:"guideFiller"`
 }
 
 func (b libraryBody) into(p *config.MediaPath) error {
@@ -121,7 +123,7 @@ func (b libraryBody) into(p *config.MediaPath) error {
 	}
 	p.Folders = nil
 	for _, f := range b.Paths {
-		if f = strings.TrimSpace(f); f != "" {
+		if f.Path = strings.TrimSpace(f.Path); f.Path != "" {
 			p.Folders = append(p.Folders, f)
 		}
 	}
@@ -134,8 +136,8 @@ func (b libraryBody) into(p *config.MediaPath) error {
 	return nil
 }
 
-// AddLibrary adds a library: POST /api/admin/libraries {"name", "paths", "type", "groups", …}. It
-// answers with the libraries, and a scan starts.
+// AddLibrary adds a library: POST /api/admin/libraries {"name", "paths": [{"path", "asFolder", "name"}],
+// "type", "groups", …}. It answers with the libraries, and a scan starts.
 func (h *ConfigHandler) AddLibrary(w http.ResponseWriter, r *http.Request) {
 	var body libraryBody
 	if !h.requireAdmin(w, r) || !decodeBody(w, r, &body) {
@@ -168,7 +170,73 @@ func (h *ConfigHandler) UpdateLibrary(w http.ResponseWriter, r *http.Request) {
 		respondError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	h.saveLibraries(w, &c, !slices.Equal(before, c.Media.Paths[i].Folders))
+	old := currentConfig().Media.Paths
+	if status, err := h.saveConfig(&c); err != nil {
+		respondError(w, status, err.Error())
+		return
+	}
+	if changed := shownChanged(before, c.Media.Paths[i].Folders); len(changed) > 0 {
+		h.moveShownFolders(old, config.GlobalConfig.Media.Paths, body.ID, changed)
+	}
+	if !slices.Equal(before, c.Media.Paths[i].Folders) && h.scan != nil {
+		h.scan()
+	}
+	respondJSON(w, http.StatusOK, librariesReply())
+}
+
+// shownChanged are the folders (clean absolute paths) of a library that it had before and shows
+// differently now: merged before and a folder now, the other way round, or a folder by another name.
+func shownChanged(before, after []config.LibraryFolder) []string {
+	was := map[string]string{}
+	for _, f := range before {
+		if abs, err := filepath.Abs(f.Path); err == nil {
+			was[abs] = f.Shown()
+		}
+	}
+	var out []string
+	for _, f := range after {
+		abs, err := filepath.Abs(f.Path)
+		if shown, ok := was[abs]; err == nil && ok && shown != f.Shown() {
+			out = append(out, abs)
+		}
+	}
+	return out
+}
+
+// moveShownFolders moves what's stored for the files of a library's folders now shown differently
+// (their client paths changed: before and after are the libraries then and now) to their new client
+// paths: progress, intros and credits, matches and the rest (database.MoveClientPaths), and their
+// thumbnails and trickplay frames (named by the paths' cache keys).
+func (h *ConfigHandler) moveShownFolders(before, after []config.MediaPath, libID string, folders []string) {
+	if h.db == nil {
+		return
+	}
+	inChanged := func(disk string) bool {
+		return slices.ContainsFunc(folders, func(f string) bool { return config.InDir(disk, f) })
+	}
+	moved, err := h.db.MoveClientPaths(libID, func(old string) (string, bool) {
+		disk, _, ok := config.DiskPathIn(before, old)
+		if !ok || !inChanged(disk) {
+			return "", false
+		}
+		return config.ClientPathIn(after, disk)
+	})
+	if err != nil {
+		log.Printf("[LIBRARIES] Moving what's stored for the folders now shown differently: %v", err)
+	}
+	files := 0
+	for _, folder := range folders {
+		keys, err := h.db.MoveItemKeys(folder, func(p string) (string, string) {
+			return config.CacheKeyIn(before, p), config.CacheKeyIn(after, p)
+		})
+		if err != nil {
+			log.Printf("[LIBRARIES] Moving the cache keys under %s: %v", folder, err)
+		}
+		for _, k := range keys {
+			files += media.MoveCacheFiles(k.Old, k.New)
+		}
+	}
+	log.Printf("[LIBRARIES] %d folders shown differently: %d stored paths and %d thumbnails and trickplay sets moved", len(folders), moved, files)
 }
 
 // DeleteLibrary removes a library: DELETE /api/admin/libraries?id=. Its files stay on disk, and what's

@@ -12,7 +12,7 @@ struct LibraryDraft: Identifiable {
     let id = UUID()
     let source: AdminLibrary?
     var name: String
-    var folders: [String]
+    var folders: [LibraryFolder]
     var type: String
     var groups: [String]
     var continueWatching: String
@@ -34,7 +34,10 @@ struct LibraryDraft: Identifiable {
     }
 
     var body: LibrarySave {
-        LibrarySave(id: source?.id ?? "", name: name.trimmingCharacters(in: .whitespaces), paths: folders, type: type,
+        LibrarySave(id: source?.id ?? "", name: name.trimmingCharacters(in: .whitespaces),
+                    paths: folders.map { LibraryFolder(path: $0.path, asFolder: $0.asFolder,
+                                                       name: $0.asFolder ? $0.name.trimmingCharacters(in: .whitespaces) : "") },
+                    type: type,
                     groups: groups, continueWatchingMode: continueWatching, showNewAdditions: newAdditions,
                     showInGuide: showInGuide == "off" ? "" : showInGuide, guideFiller: guideFiller)
     }
@@ -52,8 +55,9 @@ struct LibraryDraft: Identifiable {
     mutating func addFolder(_ path: String) -> String? {
         let p = path.trimmingCharacters(in: .whitespaces)
         if p.isEmpty { return "Enter a folder" }
-        if folders.contains(p) { return "That folder is already listed" }
-        folders.append(p)
+        if folders.contains(where: { $0.path == p }) { return "That folder is already listed" }
+        // a library's first folder is its contents; one added after it is a folder of its own, by default
+        folders.append(LibraryFolder(path: p, asFolder: !folders.isEmpty))
         if name.trimmingCharacters(in: .whitespaces).isEmpty {
             let trimmed = p.hasSuffix("/") ? String(p.dropLast()) : p
             name = trimmed.components(separatedBy: "/").last.flatMap { $0.isEmpty ? nil : $0 } ?? p
@@ -73,7 +77,7 @@ struct LibrariesSection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             SectionTitle(text: "Libraries")
-            Text("The home screen shows the libraries in this order, TV Shows and Movies first; the arrows move one. A library can have several folders: what they hold is shown as one.")
+            Text("The home screen shows the libraries in this order, TV Shows and Movies first; the arrows move one. A library can have several folders: each shown as a folder of its own, or merged with the others.")
                 .font(.caption).foregroundStyle(Palette.muted)
             MessageLine(message: message)
             ForEach(Array(list.enumerated()), id: \.element.id) { i, l in card(l, index: i) }
@@ -100,7 +104,9 @@ struct LibrariesSection: View {
                     .disabled(i == list.count - 1).opacity(i == list.count - 1 ? 0.35 : 1)
                 IconButton(system: "pencil", label: "Edit") { editing = LibraryDraft(l, allGroups: groups) }
             }
-            ForEach(l.paths, id: \.self) { f in Text(f).font(.caption).foregroundStyle(Palette.muted) }
+            ForEach(l.paths, id: \.self) { f in
+                Text(f.asFolder ? "\(f.path) (the folder \u{201C}\(f.shownName)\u{201D})" : f.path).font(.caption).foregroundStyle(Palette.muted)
+            }
             ForEach(l.problems, id: \.self) { p in
                 Label(p, systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(Palette.error).padding(.top, 4)
             }
@@ -223,7 +229,7 @@ private struct LibraryEditorSheet: View {
                 }
             }
             .sheet(isPresented: $browsing) {
-                FolderPickerSheet(typed: newFolder, last: draft.folders.last) { path in
+                FolderPickerSheet(typed: newFolder, last: draft.folders.last?.path) { path in
                     browsing = false
                     add(path)
                 }
@@ -243,16 +249,16 @@ private struct LibraryEditorSheet: View {
     @ViewBuilder private var folders: some View {
         Text("Folders").font(.subheadline.weight(.semibold)).padding(.top, 6)
         if draft.folders.count > 1 {
-            Text("What the folders hold is shown as one; a file in two of them is the first folder\u{2019}s.")
+            Text("Each folder is a folder at the library\u{2019}s top level, or its contents are there, merged with the others\u{2019} (a file in two of them is the first folder\u{2019}s).")
                 .font(.caption).foregroundStyle(Palette.muted)
         }
         if draft.folders.isEmpty { Text("No folders yet: add one below.").font(.caption).foregroundStyle(Palette.muted) }
         let now = draft.source.flatMap { current($0.id) } ?? draft.source
-        ForEach(Array(draft.folders.enumerated()), id: \.element) { i, f in
-            let problem = now?.missing.first { $0.folder == f }?.reason
+        ForEach(Array(draft.folders.enumerated()), id: \.element.path) { i, f in
+            let problem = now?.missing.first { $0.folder == f.path }?.reason
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(f).font(.subheadline).foregroundStyle(problem == nil ? Palette.text : Palette.error)
+                    Text(f.path).font(.subheadline).foregroundStyle(problem == nil ? Palette.text : Palette.error)
                     if let problem { Text(problem).font(.caption).foregroundStyle(Palette.error) }
                 }
                 Spacer()
@@ -261,6 +267,15 @@ private struct LibraryEditorSheet: View {
                 IconButton(system: "chevron.down", label: "Move down") { draft.folders.swapAt(i, i + 1) }
                     .disabled(i == draft.folders.count - 1).opacity(i == draft.folders.count - 1 ? 0.35 : 1)
                 IconButton(system: "trash", label: "Remove the folder", tint: Palette.error) { draft.folders.remove(at: i) }
+            }
+            // how it's shown: a folder at the library's top level, or its contents merged into it
+            Picker("In the library", selection: $draft.folders[i].asFolder) {
+                Text("A folder at the library\u{2019}s top level").tag(true)
+                Text("Its contents at the library\u{2019}s top level").tag(false)
+            }
+            .pickerStyle(.menu).font(.subheadline)
+            if f.asFolder {
+                PhoneTextField(label: "Its name in the library", text: $draft.folders[i].name, placeholder: f.baseName)
             }
         }
         PhoneTextField(label: "A folder on the server", text: $newFolder, placeholder: "/path/to/media")

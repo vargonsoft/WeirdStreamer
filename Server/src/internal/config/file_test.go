@@ -124,7 +124,7 @@ func TestSaveFromTemplate(t *testing.T) {
 	}
 	path := filepath.Join(dir, "config.yml")
 	c := &Config{Groups: []string{"admins"}, Server: ServerConfig{Name: "New", Port: 8080},
-		Media: MediaConfig{Paths: []MediaPath{{Name: "Films", Folders: []string{"/f"}, Groups: []string{"admins"}}}}}
+		Media: MediaConfig{Paths: []MediaPath{{Name: "Films", Folders: Merged("/f"), Groups: []string{"admins"}}}}}
 	if err := SaveFrom(example, path, c); err != nil {
 		t.Fatal(err)
 	}

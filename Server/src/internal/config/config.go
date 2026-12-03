@@ -308,13 +308,14 @@ func (d DatabaseConfig) BackupDir() string {
 
 type MediaPath struct {
 	Name string `json:"name" yaml:"name"`
-	// The library's folders on disk, in order. A path below the library is every folder's path
-	// there merged: a subfolder in two of them is one folder, and a file in two is the first
-	// folder's (the others' is hidden, ShadowedBy).
-	Folders []string `json:"paths" yaml:"paths"`
-	ID      string   `json:"id,omitempty" yaml:"id,omitempty"`
-	Groups  []string `json:"groups" yaml:"groups"`                 // Groups that have access to this library
-	Type    string   `json:"type,omitempty" yaml:"type,omitempty"` // Optional: LibraryTypeMovie or LibraryTypeTV
+	// The library's folders on disk, in order. Each is merged (its contents are the library's,
+	// with every other merged folder's: a subfolder in two of them is one folder, and a file in two
+	// is the first folder's, the others' hidden, ShadowedBy) or shown as a folder of the library's
+	// top level, named by its Name or else its own name (LibraryFolder).
+	Folders []LibraryFolder `json:"paths" yaml:"paths"`
+	ID      string          `json:"id,omitempty" yaml:"id,omitempty"`
+	Groups  []string        `json:"groups" yaml:"groups"`                 // Groups that have access to this library
+	Type    string          `json:"type,omitempty" yaml:"type,omitempty"` // Optional: LibraryTypeMovie or LibraryTypeTV
 	// Where this library's videos in progress show on Continue Watching: ContinueOn (the default,
 	// also when empty), ContinueLibraryOnly or ContinueOff. Their progress is kept and shown
 	// either way.
@@ -533,11 +534,27 @@ func (c *Config) validateFolders() error {
 	owner := map[string]string{} // a folder's clean absolute path: its library's name
 	for i := range c.Media.Paths {
 		p := &c.Media.Paths[i]
-		folders := []string{}
+		folders := []LibraryFolder{}
+		shown := map[string]string{} // a folder name at the top level, lowercased: the folder shown by it
 		for _, f := range p.Folders {
-			if f = strings.TrimSpace(f); f != "" {
-				folders = append(folders, f)
+			if f.Path = strings.TrimSpace(f.Path); f.Path == "" {
+				continue
 			}
+			f.Name = strings.TrimSpace(f.Name)
+			if !f.AsFolder {
+				f.Name = "" // a merged folder has no name of its own
+			}
+			if f.AsFolder {
+				name := f.Shown()
+				if !validFolderName(name) {
+					return fmt.Errorf("library %q: %q can't be a folder's name", p.Name, name)
+				}
+				if other, ok := shown[strings.ToLower(name)]; ok {
+					return fmt.Errorf("library %q: the folders %s and %s are both shown as %q", p.Name, other, f.Path, name)
+				}
+				shown[strings.ToLower(name)] = f.Path
+			}
+			folders = append(folders, f)
 		}
 		p.Folders = folders
 		roots := p.Roots()

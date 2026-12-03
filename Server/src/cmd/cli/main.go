@@ -418,7 +418,7 @@ func handleConfigCommand(args []string) {
 		name := filepath.Base(path)
 		config.GlobalConfig.Media.Paths = append(config.GlobalConfig.Media.Paths, config.MediaPath{
 			Name:    name,
-			Folders: []string{path},
+			Folders: config.Merged(path),
 		})
 
 		// Save config
@@ -435,7 +435,7 @@ func handleConfigCommand(args []string) {
 			if mediaPath.Type != "" {
 				typeLabel = " [Type: " + mediaPath.Type + "]"
 			}
-			fmt.Printf("  %d. %s (%s) [Groups: %v]%s\n", i+1, mediaPath.Name, strings.Join(mediaPath.Folders, ", "), mediaPath.Groups, typeLabel)
+			fmt.Printf("  %d. %s (%s) [Groups: %v]%s\n", i+1, mediaPath.Name, strings.Join(mediaPath.Roots(), ", "), mediaPath.Groups, typeLabel)
 		}
 
 	case "set-cjk-font", "set-subset-command":
@@ -546,7 +546,7 @@ func initConfig(args []string, path string) {
 		if len(parts) != 3 || parts[0] == "" || parts[1] == "" {
 			log.Fatalf(`-library %q: want "name|folder|type"`, l)
 		}
-		p := config.MediaPath{Name: parts[0], Folders: []string{parts[1]}, Groups: append([]string(nil), c.Groups...)}
+		p := config.MediaPath{Name: parts[0], Folders: config.Merged(parts[1]), Groups: append([]string(nil), c.Groups...)}
 		if t := parts[2]; t != "" && t != "none" {
 			p.Type = t
 		}

@@ -304,6 +304,18 @@ destination that isn't connected, or a failed install, makes it exit non-zero.
   them) and the rest are shown. A folder may not be in two libraries nor inside another folder of its own
   library (`validateFolders`); inside another library's is fine (above). Code that walks a library walks
   `Roots()`; code that lists a folder lists `mergedDirs`.
+  Each folder (`config.LibraryFolder`: a plain line in config.yml, or `{path, asFolder, name}`) is merged as above
+  or **shown as a folder** (`asFolder`): a folder at the library's top level named `name`, else its own name
+  (`Shown()`; names unique in the library, one path part). Its files' client paths are `<lib>/<name>/<path below
+  it>` (`ClientPathIn`, `diskPathsIn`; a merged folder's subfolder of that name merges with it), the library's
+  top-level listing adds those folders (`withShownFolders`), and a library whose every folder is shown as one has
+  no disk path of its own (`DiskPaths(<lib>)` is empty). New folders default to shown as a folder in every client
+  (all but a library's first); the switch reads "A folder at the library's top level" / "Its contents at the
+  library's top level". Changing a folder's mode or name (`PUT /api/admin/libraries`, `shownChanged`) moves what's
+  stored by its files' client paths (`database.MoveClientPaths`: playback, segments, subtitle timing, discs,
+  title folders, episode matches, the Guide's slots) and their thumbnails and trickplay frames to the new cache
+  keys (`MoveItemKeys`, `media.MoveCacheFiles`); styled subtitles, theme cuts and damage checks are remade.
+  Downloads on devices keep the old client path.
   Stored user data is keyed by client path too, never a disk path (`config/clientpath.go`:
   `ClientPath` / `DiskPath`; `database/keys.go` refuses a disk path): `playback.path`,
   `segments.path`, `dvd_discs.path`, `subtitle_offsets.path`, `metadata_folders.folder_path`,

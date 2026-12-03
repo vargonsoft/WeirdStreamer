@@ -18,7 +18,7 @@ func TestLibraryOfSeveralFolders(t *testing.T) {
 		os.MkdirAll(filepath.Dir(p), 0o755)
 		os.WriteFile(p, nil, 0o644)
 	}
-	GlobalConfig = &Config{Media: MediaConfig{Paths: []MediaPath{{ID: "tv", Name: "TV", Folders: []string{a, b}}}}}
+	GlobalConfig = &Config{Media: MediaConfig{Paths: []MediaPath{{ID: "tv", Name: "TV", Folders: Merged(a, b)}}}}
 
 	for disk, client := range map[string]string{
 		a: "tv", b: "tv", filepath.Join(b, "Show", "S01E02.mkv"): "tv/Show/S01E02.mkv",
@@ -67,10 +67,10 @@ func TestFoldersValidated(t *testing.T) {
 		libs []MediaPath
 		want string
 	}{
-		{[]MediaPath{{Name: "A", Folders: []string{"/m", "/m/"}}}, "twice"},
-		{[]MediaPath{{Name: "A", Folders: []string{"/m", "/m/x"}}}, "inside"},
-		{[]MediaPath{{Name: "A", Folders: []string{"/m"}}, {Name: "B", Folders: []string{"/n", "/m"}}}, "both"},
-		{[]MediaPath{{Name: "A", Folders: []string{"/m", " "}}, {Name: "B", Folders: []string{"/m/kids"}}}, ""},
+		{[]MediaPath{{Name: "A", Folders: Merged("/m", "/m/")}}, "twice"},
+		{[]MediaPath{{Name: "A", Folders: Merged("/m", "/m/x")}}, "inside"},
+		{[]MediaPath{{Name: "A", Folders: Merged("/m")}, {Name: "B", Folders: Merged("/n", "/m")}}, "both"},
+		{[]MediaPath{{Name: "A", Folders: Merged("/m", " ")}, {Name: "B", Folders: Merged("/m/kids")}}, ""},
 	} {
 		cfg := &Config{Media: MediaConfig{Paths: c.libs}}
 		err := cfg.validateFolders()
@@ -92,11 +92,124 @@ func TestLibraryPathConverted(t *testing.T) {
 	if err := Load(path); err != nil {
 		t.Fatal(err)
 	}
-	if f := GlobalConfig.Media.Paths[0].Folders; len(f) != 1 || f[0] != "/m" {
+	if f := GlobalConfig.Media.Paths[0].Folders; len(f) != 1 || f[0] != (LibraryFolder{Path: "/m"}) {
 		t.Errorf("folders %v", f)
 	}
 	data, _ := os.ReadFile(path)
 	if want := "    # Films\n    - name: Movies\n      paths: # the NAS\n        - /m\n      groups: [a]\n"; !strings.Contains(string(data), want) {
 		t.Errorf("converted:\n%s\nwant it to have:\n%s", data, want)
+	}
+}
+
+// A folder shown as a folder is at the library's top level by its name (its own, or the one given),
+// merging with a merged folder's subfolder of that name.
+func TestFolderShownAsFolder(t *testing.T) {
+	saved := GlobalConfig
+	t.Cleanup(func() { GlobalConfig = saved })
+	root := t.TempDir()
+	a, newer, other := filepath.Join(root, "a"), filepath.Join(root, "x", "Newer"), filepath.Join(root, "y", "stuff")
+	for _, f := range []string{"a/Old.mkv", "a/Newer/In A.mkv", "x/Newer/New.mkv", "x/Newer/Old.mkv", "y/stuff/Show/E1.mkv"} {
+		p := filepath.Join(root, filepath.FromSlash(f))
+		os.MkdirAll(filepath.Dir(p), 0o755)
+		os.WriteFile(p, nil, 0o644)
+	}
+	GlobalConfig = &Config{Media: MediaConfig{Paths: []MediaPath{{ID: "pm", Name: "PM", Folders: []LibraryFolder{
+		{Path: a}, {Path: newer, AsFolder: true}, {Path: other, AsFolder: true, Name: "Other"}}}}}}
+	if err := GlobalConfig.validateFolders(); err != nil {
+		t.Fatal(err)
+	}
+	for disk, client := range map[string]string{
+		a: "pm", newer: "pm/Newer", filepath.Join(newer, "Old.mkv"): "pm/Newer/Old.mkv",
+		filepath.Join(other, "Show", "E1.mkv"): "pm/Other/Show/E1.mkv", filepath.Join(a, "Old.mkv"): "pm/Old.mkv",
+	} {
+		if got, ok := ClientPath(disk); !ok || got != client {
+			t.Errorf("ClientPath(%s) = %q %v, want %q", disk, got, ok, client)
+		}
+	}
+	for client, disk := range map[string]string{
+		"pm/Old.mkv":           filepath.Join(a, "Old.mkv"),
+		"pm/Newer/Old.mkv":     filepath.Join(newer, "Old.mkv"),
+		"pm/Newer/In A.mkv":    filepath.Join(a, "Newer", "In A.mkv"), // a's own Newer merges with it
+		"pm/Other/Show/E1.mkv": filepath.Join(other, "Show", "E1.mkv"),
+		"pm":                   a,
+	} {
+		if got, _, ok := DiskPath(client); !ok || got != disk {
+			t.Errorf("DiskPath(%s) = %q %v, want %q", client, got, ok, disk)
+		}
+	}
+	if paths, _, ok := DiskPaths("pm"); !ok || len(paths) != 1 {
+		t.Errorf("DiskPaths(pm) = %v: only the merged folder", paths)
+	}
+	if paths, _, ok := DiskPaths("pm/Newer"); !ok || len(paths) != 2 || paths[1] != newer {
+		t.Errorf("DiskPaths(pm/Newer) = %v", paths)
+	}
+	if got, _, _ := DiskPath("pm/stuff/Show/E1.mkv"); got == filepath.Join(other, "Show", "E1.mkv") {
+		t.Error("a folder shown by another name was reached by its own")
+	}
+	if !IsLibraryRoot(newer) || IsLibraryRoot(filepath.Join(other, "Show")) {
+		t.Error("IsLibraryRoot")
+	}
+	if got := GlobalConfig.Media.Paths[0].ShownFolders(); len(got) != 2 || got[0] != "Newer" || got[1] != "Other" {
+		t.Errorf("ShownFolders = %v", got)
+	}
+	if CacheKey(filepath.Join(newer, "Old.mkv")) == CacheKey(filepath.Join(a, "Old.mkv")) {
+		t.Error("two files shown apart share a cache key")
+	}
+
+	// Only folders shown as folders: the top level has no disk path, and lists just them.
+	GlobalConfig.Media.Paths[0].Folders = []LibraryFolder{{Path: newer, AsFolder: true}}
+	if paths, _, ok := DiskPaths("pm"); !ok || len(paths) != 0 {
+		t.Errorf("DiskPaths(pm) = %v %v", paths, ok)
+	}
+	if _, _, ok := DiskPath("pm/Old.mkv"); ok {
+		t.Error("pm/Old.mkv is in no folder")
+	}
+}
+
+func TestShownFoldersValidated(t *testing.T) {
+	for _, c := range []struct {
+		folders []LibraryFolder
+		want    string
+	}{
+		{[]LibraryFolder{{Path: "/m/a/X", AsFolder: true}, {Path: "/m/b/x", AsFolder: true}}, "both shown"},
+		{[]LibraryFolder{{Path: "/m/a", AsFolder: true, Name: "C"}, {Path: "/m/b", AsFolder: true}}, ""},
+		{[]LibraryFolder{{Path: "/m/a", AsFolder: true, Name: "a/b"}}, "can't be"},
+		{[]LibraryFolder{{Path: "/m/a", AsFolder: true, Name: ".."}}, "can't be"},
+		{[]LibraryFolder{{Path: "/m/a", Name: "ignored"}}, ""},
+	} {
+		cfg := &Config{Media: MediaConfig{Paths: []MediaPath{{Name: "A", Folders: c.folders}}}}
+		err := cfg.validateFolders()
+		if (c.want == "") != (err == nil) || (err != nil && !strings.Contains(err.Error(), c.want)) {
+			t.Errorf("%+v: %v, want %q", c.folders, err, c.want)
+		}
+	}
+}
+
+// config.yml keeps a merged folder as a plain line and one shown as a folder as a mapping.
+func TestShownFolderYAML(t *testing.T) {
+	saved := GlobalConfig
+	t.Cleanup(func() { GlobalConfig = saved })
+	path := filepath.Join(t.TempDir(), "config.yml")
+	old := "media:\n  paths:\n    - name: PM\n      paths:\n        - /m # main\n        - path: /n/Newer\n          asFolder: true\ngroups: [a]\nauth:\n  jwtSecret: x\n"
+	if err := os.WriteFile(path, []byte(old), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := Load(path); err != nil {
+		t.Fatal(err)
+	}
+	f := GlobalConfig.Media.Paths[0].Folders
+	if len(f) != 2 || f[0] != (LibraryFolder{Path: "/m"}) || f[1] != (LibraryFolder{Path: "/n/Newer", AsFolder: true}) {
+		t.Fatalf("folders %+v", f)
+	}
+	c := *GlobalConfig
+	c.Media.Paths = []MediaPath{GlobalConfig.Media.Paths[0]}
+	c.Media.Paths[0].Folders = []LibraryFolder{{Path: "/m"}, {Path: "/n/Newer", AsFolder: true, Name: "Recent"}, {Path: "/o"}}
+	if err := Save(path, &c); err != nil {
+		t.Fatal(err)
+	}
+	data, _ := os.ReadFile(path)
+	want := "        - /m # main\n        - path: /n/Newer\n          asFolder: true\n          name: Recent\n        - /o\n"
+	if !strings.Contains(string(data), want) {
+		t.Errorf("saved:\n%s\nwant it to have:\n%s", data, want)
 	}
 }

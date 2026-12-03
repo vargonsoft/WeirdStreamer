@@ -2,8 +2,8 @@ package config
 
 import (
 	"os"
-	"slices"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -34,15 +34,40 @@ func DiskPath(client string) (string, MediaPath, bool) {
 // Roots are the library's folders as clean absolute paths, in its order (empty ones left out).
 func (p MediaPath) Roots() []string {
 	roots := make([]string, 0, len(p.Folders))
+	for _, r := range p.rootFolders() {
+		roots = append(roots, r.path)
+	}
+	return roots
+}
+
+// rootFolder is a library's folder: its clean absolute path, and its name at the library's top level
+// ("" when merged).
+type rootFolder struct {
+	path, shown string
+}
+
+func (p MediaPath) rootFolders() []rootFolder {
+	roots := make([]rootFolder, 0, len(p.Folders))
 	for _, f := range p.Folders {
-		if strings.TrimSpace(f) == "" {
+		if strings.TrimSpace(f.Path) == "" {
 			continue
 		}
-		if abs, err := filepath.Abs(f); err == nil {
-			roots = append(roots, abs)
+		if abs, err := filepath.Abs(f.Path); err == nil {
+			roots = append(roots, rootFolder{abs, f.Shown()})
 		}
 	}
 	return roots
+}
+
+// ShownFolders are the names of the library's folders shown as folders at its top level, in its order.
+func (p MediaPath) ShownFolders() []string {
+	var out []string
+	for _, r := range p.rootFolders() {
+		if r.shown != "" {
+			out = append(out, r.shown)
+		}
+	}
+	return out
 }
 
 // Root is the library's first folder ("" with none): where its ID is made from, and what a
@@ -64,17 +89,23 @@ func LibraryOf(libs []MediaPath, path string) (MediaPath, bool) {
 
 // libraryRootOf is LibraryOf with the library's folder that holds the path.
 func libraryRootOf(libs []MediaPath, path string) (MediaPath, string, bool) {
+	lib, root, ok := libraryFolderOf(libs, path)
+	return lib, root.path, ok
+}
+
+// libraryFolderOf is libraryRootOf with the folder's name at the library's top level.
+func libraryFolderOf(libs []MediaPath, path string) (MediaPath, rootFolder, bool) {
 	abs, err := filepath.Abs(path)
 	if err != nil {
-		return MediaPath{}, "", false
+		return MediaPath{}, rootFolder{}, false
 	}
 	var found MediaPath
-	var at string
+	var at rootFolder
 	deepest := -1
 	for _, lib := range libs {
-		for _, root := range lib.Roots() {
-			if InDir(abs, root) && len(root) > deepest {
-				found, at, deepest = lib, root, len(root)
+		for _, root := range lib.rootFolders() {
+			if InDir(abs, root.path) && len(root.path) > deepest {
+				found, at, deepest = lib, root, len(root.path)
 			}
 		}
 	}
@@ -129,19 +160,23 @@ func ClientPathIn(libs []MediaPath, path string) (string, bool) {
 	if path == "" {
 		return "", false
 	}
-	lib, root, ok := libraryRootOf(libs, path)
+	lib, root, ok := libraryFolderOf(libs, path)
 	if !ok || lib.ID == "" {
 		return "", false
 	}
 	abs, _ := filepath.Abs(path)
-	rel, err := filepath.Rel(root, abs)
+	rel, err := filepath.Rel(root.path, abs)
 	if err != nil {
 		return "", false
 	}
-	if rel == "." {
-		return lib.ID, true
+	client := lib.ID
+	if root.shown != "" { // a folder shown as one: its files are in that folder of the library
+		client += "/" + root.shown
 	}
-	return lib.ID + "/" + filepath.ToSlash(rel), true
+	if rel == "." {
+		return client, true
+	}
+	return client + "/" + filepath.ToSlash(rel), true
 }
 
 // DiskPathIn is DiskPath with the given libraries. In a library of several folders it's the first
@@ -151,6 +186,9 @@ func DiskPathIn(libs []MediaPath, client string) (string, MediaPath, bool) {
 	paths, lib, ok := diskPathsIn(libs, client)
 	if !ok {
 		return "", MediaPath{}, false
+	}
+	if len(paths) == 0 { // the top level of a library whose every folder is shown as one
+		return lib.Root(), lib, true
 	}
 	if len(paths) > 1 {
 		for _, p := range paths {
@@ -193,24 +231,42 @@ func diskPathsIn(libs []MediaPath, client string) ([]string, MediaPath, bool) {
 	if len(parts) == 2 && slices.Contains(strings.Split(parts[1], "/"), "..") {
 		return nil, MediaPath{}, false // a client path never climbs (and across folders it could land in another)
 	}
-	var paths []string
-	for _, root := range lib.Roots() {
-		path := root
+	paths := []string{}
+	for _, root := range lib.rootFolders() {
+		rest := "" // the path below this folder
 		if len(parts) == 2 {
-			if !clientPartsOK(root, parts[1]) {
+			rest = parts[1]
+		}
+		if root.shown != "" { // only paths in its folder of the library are in it
+			switch {
+			case len(parts) == 1:
+				continue
+			case rest == root.shown:
+				rest = ""
+			case strings.HasPrefix(rest, root.shown+"/"):
+				rest = rest[len(root.shown)+1:]
+			default:
 				continue
 			}
-			path = filepath.Join(root, filepath.FromSlash(parts[1]))
+		}
+		path := root.path
+		if rest != "" {
+			if !clientPartsOK(root.path, rest) {
+				continue
+			}
+			path = filepath.Join(root.path, filepath.FromSlash(rest))
 		}
 		// It must stay inside the library it was addressed through, and in this folder of it.
-		if in, at, ok := libraryRootOf(libs, path); !ok || in.ID != lib.ID || !SamePath(at, root) {
+		if in, at, ok := libraryRootOf(libs, path); !ok || in.ID != lib.ID || !SamePath(at, root.path) {
 			continue
 		}
 		paths = append(paths, path)
 	}
-	if len(paths) == 0 {
+	if len(paths) == 0 && len(parts) == 2 {
 		return nil, MediaPath{}, false
 	}
+	// The library's own top level has no disk path when every folder is shown as one: it lists
+	// only those.
 	return paths, lib, true
 }
 
@@ -265,6 +321,10 @@ func MergedPath(path string) string {
 
 // IsLibraryRoot reports whether path is one of its library's own folders.
 func IsLibraryRoot(path string) bool {
-	client, ok := ClientPath(path)
-	return ok && !strings.Contains(client, "/")
+	if GlobalConfig == nil {
+		return false
+	}
+	_, root, ok := libraryRootOf(GlobalConfig.Media.Paths, path)
+	abs, _ := filepath.Abs(path)
+	return ok && SamePath(abs, root)
 }

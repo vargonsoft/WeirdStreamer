@@ -54,10 +54,15 @@ database:
 media:
   # The libraries. Each has a name, its folders and the groups that may see it, and the server gives
   # it an id (keep it: the apps and the databases know a library by it). Settings' Server tab edits them.
-  # A library of several folders (paths:, a list) shows them as one: a subfolder in two of them is one
-  # folder, and a file in two is the first folder's (the others' is hidden; Settings lists those). A folder
-  # that isn't there (a disk or share not mounted) is skipped, and Settings says so. A folder can be in
-  # one library only. A "path:" of one folder, as older versions wrote, is made a list when the server loads.
+  # A library has one or more folders (paths:, a list). A plain line is a folder whose contents are at the
+  # library's top level, merged with the other such folders': a subfolder in two of them is one folder, and a
+  # file in two is the first folder's (the others' is hidden; Settings lists those). A folder written as
+  #   - path: /path/to/other-disk/newer
+  #     asFolder: true
+  #     name: Newer      # optional: its own name (newer) without it
+  # is instead a folder at the library's top level, by that name. A folder that isn't there (a disk or share
+  # not mounted) is skipped, and Settings says so. A folder can be in one library only. A "path:" of one
+  # folder, as older versions wrote, is made a list when the server loads.
   paths:
     # type: "movie" or "tv" makes a library of TMDB titles (needs metadata.tmdbAccessToken);
     # without one it's a plain folder.
@@ -79,6 +84,9 @@ media:
       paths:
         - /path/to/media/tv
         - /path/to/other-disk/tv
+        - path: /path/to/other-disk/kids-tv
+          asFolder: true
+          name: Kids
       groups: ["kids", "parents", "admins"]
       type: tv
       showNewAdditions: "on"

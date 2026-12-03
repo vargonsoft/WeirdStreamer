@@ -12,7 +12,7 @@ func TestUnreadableSummary(t *testing.T) {
 	old := config.GlobalConfig
 	defer func() { config.GlobalConfig = old }()
 	config.GlobalConfig = &config.Config{}
-	config.GlobalConfig.Media.Paths = []config.MediaPath{{Name: "TV Shows", Folders: []string{"/srv/tv"}, ID: "aa"}}
+	config.GlobalConfig.Media.Paths = []config.MediaPath{{Name: "TV Shows", Folders: config.Merged("/srv/tv"), ID: "aa"}}
 
 	var u unreadableList
 	if u.summary() != "" {

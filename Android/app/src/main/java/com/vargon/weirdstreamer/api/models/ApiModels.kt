@@ -1177,10 +1177,25 @@ data class HiddenFile(
     @SerializedName("by") val by: String = "",
 )
 
+/**
+ * One of a library's folders: [asFolder] shows it as a folder at the library's top level, named [name] or else
+ * its own name ([shownName]); otherwise its contents are merged into the library's.
+ */
+data class LibraryFolder(
+    @SerializedName("path") val path: String = "",
+    @SerializedName("asFolder") val asFolder: Boolean = false,
+    @SerializedName("name") val name: String = "",
+) {
+    /** Its own name: the last part of its path. */
+    val baseName get() = path.trimEnd('/', '\\').substringAfterLast('/').substringAfterLast('\\').ifEmpty { path }
+    /** Its name at the library's top level, when shown as a folder. */
+    val shownName get() = name.trim().ifEmpty { baseName }
+}
+
 data class AdminLibrary(
     @SerializedName("id") val id: String = "",
     @SerializedName("name") val name: String = "",
-    @SerializedName("paths") val paths: List<String> = emptyList(), // its folders, in order
+    @SerializedName("paths") val paths: List<LibraryFolder> = emptyList(), // its folders, in order
     @SerializedName("type") val type: String = "", // movie, tv or "" (a folder library)
     @SerializedName("groups") val groups: List<String> = emptyList(),
     @SerializedName("continueWatchingMode") val continueWatchingMode: String = "",
@@ -1202,7 +1217,7 @@ data class AdminLibraries(
 data class LibrarySave(
     @SerializedName("id") val id: String,
     @SerializedName("name") val name: String,
-    @SerializedName("paths") val paths: List<String>,
+    @SerializedName("paths") val paths: List<LibraryFolder>,
     @SerializedName("type") val type: String,
     @SerializedName("groups") val groups: List<String>,
     @SerializedName("continueWatchingMode") val continueWatchingMode: String,

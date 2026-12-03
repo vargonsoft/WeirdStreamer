@@ -196,7 +196,7 @@ fun ServerSettingsTab(server: ServerRepository, onPlay: (path: String, name: Str
             item { SectionTitle("Libraries") }
             item {
                 Text("The home screen shows the libraries in this order, TV Shows and Movies first; the arrows move one. " +
-                    "A library can have several folders: what they hold is shown as one.",
+                    "A library can have several folders: each shown as a folder of its own, or merged with the others.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(bottom = 8.dp))
                 Message(libs.message?.first, libs.message?.second ?: false)
@@ -217,7 +217,7 @@ fun ServerSettingsTab(server: ServerRepository, onPlay: (path: String, name: Str
                             }
                         }
                         l.paths.forEach { f ->
-                            Text(f, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(if (f.asFolder) "${f.path} (the folder \u201c${f.shownName}\u201d)" else f.path, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         libraryProblems(l).forEach { problem ->
                             Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1069,7 +1069,7 @@ private fun PhoneLibraryDialog(libs: LibrariesModel, e: LibraryEdit, groupNames:
                 OutlinedTextField(e.name, { e.name = it }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 LibraryOptionMenu("Library type", libraryTypes, e.type) { e.type = it }
                 Text("Folders", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 4.dp))
-                if (e.folders.size > 1) Text("What the folders hold is shown as one; a file in two of them is the first folder\u2019s.",
+                if (e.folders.size > 1) Text("Each folder is a folder at the library\u2019s top level, or its contents are there, merged with the others\u2019 (a file in two of them is the first folder\u2019s).",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (e.folders.isEmpty()) Text("No folders yet: add one below.", style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -1077,7 +1077,7 @@ private fun PhoneLibraryDialog(libs: LibrariesModel, e: LibraryEdit, groupNames:
                     val problem = e.problem(f)
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text(f, style = MaterialTheme.typography.bodyMedium,
+                            Text(f.path, style = MaterialTheme.typography.bodyMedium,
                                 color = if (problem != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
                             problem?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
                         }
@@ -1091,12 +1091,18 @@ private fun PhoneLibraryDialog(libs: LibrariesModel, e: LibraryEdit, groupNames:
                             Icon(Icons.Default.Delete, contentDescription = "Remove the folder", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(20.dp))
                         }
                     }
+                    // how it's shown: a folder at the library's top level, or its contents merged into it
+                    LibraryOptionMenu("In the library", folderShownOptions, if (f.asFolder) "folder" else "merge") {
+                        e.setAsFolder(i, it == "folder")
+                    }
+                    if (f.asFolder) OutlinedTextField(f.name, { e.setFolderName(i, it) }, label = { Text("Its name in the library") },
+                        placeholder = { Text(f.baseName) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 }
                 OutlinedTextField(newFolder, { newFolder = it }, label = { Text("A folder on the server") },
                     placeholder = { Text("/path/to/media") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     // the server's folders, to pick one from (as the web's Browse…)
-                    OutlinedButton(shape = AppButtonShape, onClick = { picker.open(newFolder, e.folders.lastOrNull()); browsing = true }) {
+                    OutlinedButton(shape = AppButtonShape, onClick = { picker.open(newFolder, e.folders.lastOrNull()?.path); browsing = true }) {
                         Icon(Icons.Default.Folder, contentDescription = null)
                         Spacer(Modifier.width(6.dp)); Text("Browse…")
                     }

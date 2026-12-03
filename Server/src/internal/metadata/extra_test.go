@@ -25,7 +25,7 @@ func TestTVExtraMatchedToMovie(t *testing.T) {
 	os.WriteFile(episode, nil, 0644)
 	os.WriteFile(extra, nil, 0644)
 
-	lib := config.MediaPath{Name: "TV", Folders: []string{tv}, ID: "t", Type: config.LibraryTypeTV}
+	lib := config.MediaPath{Name: "TV", Folders: config.Merged(tv), ID: "t", Type: config.LibraryTypeTV}
 	config.GlobalConfig = &config.Config{
 		Media: config.MediaConfig{Paths: []config.MediaPath{lib}, ArtworkPath: filepath.Join(root, "artwork"),
 			SupportedVideoFormats: []string{".mkv"}},

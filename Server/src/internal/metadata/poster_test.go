@@ -20,7 +20,7 @@ func TestPosterChoice(t *testing.T) {
 	os.MkdirAll(knight, 0755)
 	os.WriteFile(filepath.Join(knight, "A Knights Tale.m4v"), nil, 0644)
 
-	lib := config.MediaPath{Name: "Movies", Folders: []string{movies}, ID: "m", Type: config.LibraryTypeMovie}
+	lib := config.MediaPath{Name: "Movies", Folders: config.Merged(movies), ID: "m", Type: config.LibraryTypeMovie}
 	config.GlobalConfig = &config.Config{
 		Media:    config.MediaConfig{Paths: []config.MediaPath{lib}, ArtworkPath: artwork, SupportedVideoFormats: []string{".m4v"}},
 		Metadata: config.MetadataConfig{TMDBAccessToken: "token"},

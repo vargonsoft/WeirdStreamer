@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -509,7 +510,11 @@ func (h *MediaHandler) BrowseDirectory(w http.ResponseWriter, r *http.Request) {
 					dirPath = filepath.Base(root)
 				}
 				picture := ""
-				for _, folder := range mediaPath.Roots() { // the first folder's thumbnail.png
+				for _, f := range mediaPath.Folders { // the first merged folder's thumbnail.png
+					if f.AsFolder {
+						continue
+					}
+					folder, _ := filepath.Abs(f.Path)
 					if picture = h.folderImage(folder, true); picture != "" {
 						break
 					}
@@ -658,6 +663,9 @@ func (h *MediaHandler) BrowseDirectory(w http.ResponseWriter, r *http.Request) {
 			h.meta.Annotate(targetLib, absTarget, dirs, items)
 		}
 	}
+	if !strings.Contains(relativePath, "/") { // the library's top level: its folders shown as folders
+		dirs = withShownFolders(dirs, targetLib)
+	}
 	// Every folder's picture for inside its icon: its thumbnail.png, else one from inside it, else
 	// (a movie's, show's or season's with nothing thumbnailed yet) its poster.
 	for i := range dirs {
@@ -704,8 +712,11 @@ type listedEntry struct {
 // one's; folders of one name are one, opened through the client path).
 func mergedEntries(client, first string) ([]listedEntry, error) {
 	paths, _, ok := config.DiskPaths(client)
-	if !ok || len(paths) < 2 {
+	if !ok {
 		paths = []string{first}
+	}
+	if len(paths) == 0 { // a library's top level when every folder is shown as one: those alone
+		return nil, nil
 	}
 	var out []listedEntry
 	seen := map[string]bool{}
@@ -742,6 +753,23 @@ func mergedEntries(client, first string) ([]listedEntry, error) {
 		sort.SliceStable(out, func(i, j int) bool { return out[i].entry.Name() < out[j].entry.Name() })
 	}
 	return out, nil
+}
+
+// withShownFolders adds a library's folders shown as folders to its top level's listing, in name order
+// with the others (one merging with a merged folder's subfolder of its name is listed once).
+func withShownFolders(dirs []models.Directory, lib config.MediaPath) []models.Directory {
+	shown := lib.ShownFolders()
+	if len(shown) == 0 {
+		return dirs
+	}
+	for _, name := range shown {
+		path := lib.ID + "/" + name
+		if !slices.ContainsFunc(dirs, func(d models.Directory) bool { return d.Path == path }) {
+			dirs = append(dirs, models.Directory{Path: path, Name: name})
+		}
+	}
+	sort.SliceStable(dirs, func(i, j int) bool { return dirs[i].Name < dirs[j].Name })
+	return dirs
 }
 
 // mergedFolderImage is folderImage for a folder (a client path) in every folder of its library

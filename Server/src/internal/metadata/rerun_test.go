@@ -38,7 +38,7 @@ func newRerunFixture(t *testing.T) *rerunFixture {
 	moviePath := filepath.Join(knight, "A Knights Tale.m4v")
 	os.WriteFile(moviePath, nil, 0644)
 
-	movieLib := config.MediaPath{Name: "Movies", Folders: []string{movies}, ID: "m", Type: config.LibraryTypeMovie}
+	movieLib := config.MediaPath{Name: "Movies", Folders: config.Merged(movies), ID: "m", Type: config.LibraryTypeMovie}
 	config.GlobalConfig = &config.Config{
 		Media: config.MediaConfig{
 			Paths:                 []config.MediaPath{movieLib},

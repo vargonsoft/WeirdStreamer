@@ -1863,6 +1863,7 @@ header h1 {
 
 .library-folder {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 6px;
     padding: 4px 6px;
@@ -1878,6 +1879,22 @@ header h1 {
     display: flex;
     align-items: center;
     gap: 6px;
+}
+
+.library-folder-shown {
+    flex-basis: 100%;
+    display: flex;
+    gap: 6px;
+    align-items: center;
+}
+
+.library-folder-shown select {
+    width: auto;
+}
+
+.library-folder-shown input {
+    flex: 1;
+    min-width: 0;
 }
 
 .library-folder.missing .library-folder-path {

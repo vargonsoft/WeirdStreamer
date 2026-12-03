@@ -75,6 +75,7 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import com.vargon.weirdstreamer.api.models.AdminStream
+import com.vargon.weirdstreamer.api.models.LibraryFolder
 import com.vargon.weirdstreamer.api.models.BackgroundJob
 import com.vargon.weirdstreamer.api.models.StorageUse
 import com.vargon.weirdstreamer.api.models.JobLoad
@@ -329,12 +330,12 @@ fun TvServerTab(server: ServerRepository, first: FocusRequester, up: FocusReques
 
     TvSectionTitle("Libraries")
     TvNote("The home screen shows them in this order, TV Shows and Movies first. A library can have several folders: " +
-        "what they hold is shown as one.")
+        "each shown as a folder of its own, or merged with the others.")
     libs.list.forEachIndexed { i, l ->
         val groups = if (l.groups.isEmpty()) "No groups (no one sees it)" else "Groups: ${l.groups.joinToString(", ")}"
         val problems = libraryProblems(l)
         TvSettingsRow(l.name.ifBlank { "(no name)" },
-            (l.paths.joinToString("\n") + "\n${optionLabel(libraryTypes, l.type)} · $groups" +
+            (l.paths.joinToString("\n") { if (it.asFolder) "${it.path} (the folder \u201c${it.shownName}\u201d)" else it.path } + "\n${optionLabel(libraryTypes, l.type)} · $groups" +
                 problems.joinToString("") { "\n\u26A0 $it" }),
             focus = if (i == 0) first else null, up = if (i == 0) up else null,
             onClick = { libs.open(l, m.groupNames) }) { TvChevron() }
@@ -350,7 +351,7 @@ fun TvServerTab(server: ServerRepository, first: FocusRequester, up: FocusReques
         }) { Icon(Icons.Default.Add, contentDescription = null) }
     // the server's folders, to pick a library's from (as the web's Browse…): chosen, it's added as typing it is
     TvSettingsRow("Browse for a library's folder", "Walk the server's folders and pick one", onClick = {
-        picker.open("", libs.list.lastOrNull()?.paths?.lastOrNull())
+        picker.open("", libs.list.lastOrNull()?.paths?.lastOrNull()?.path)
         browsing = true
     }) { Icon(Icons.Default.Folder, contentDescription = null) }
     if (browsing && libs.editing == null) TvFolderPicker(picker, onDismiss = { browsing = false }) { path ->
@@ -528,7 +529,7 @@ private fun TvDamagedDialog(v: com.vargon.weirdstreamer.api.models.DamagedVideo,
 private fun TvLibraryDialog(libs: LibrariesModel, e: LibraryEdit, groupNames: List<String>, onDismiss: () -> Unit,
                             onEdit: (TextEntry) -> Unit, onChoose: (ChoiceEntry) -> Unit) {
     var removing by remember { mutableStateOf(false) }
-    var removingFolder by remember { mutableStateOf<String?>(null) }
+    var removingFolder by remember { mutableStateOf<LibraryFolder?>(null) }
     val picker = rememberFolderPicker(libs.server)
     var browsing by remember { mutableStateOf(false) }
     val first = remember { FocusRequester() }
@@ -545,13 +546,26 @@ private fun TvLibraryDialog(libs: LibrariesModel, e: LibraryEdit, groupNames: Li
         }
         Text("Folders", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 8.dp))
-        if (e.folders.size > 1) TvNote("What the folders hold is shown as one; a file in two of them is the first folder's. " +
-            "Left and Right move a folder, OK removes it.")
+        if (e.folders.size > 1) TvNote("Each folder is a folder at the library's top level, or its contents are there, merged with the " +
+            "others' (a file in two of them is the first folder's). Left and Right move a folder, OK changes it.")
         e.folders.forEachIndexed { i, f ->
-            val problem = now?.missing?.firstOrNull { it.folder == f }?.reason
-            TvValueRow(f, problem?.let { "\u26A0 $it" } ?: "", destructive = problem != null,
+            val problem = now?.missing?.firstOrNull { it.folder == f.path }?.reason
+            val shown = if (f.asFolder) "A folder, \u201c${f.shownName}\u201d" else "Its contents"
+            TvValueRow(f.path, problem?.let { "\u26A0 $it" } ?: shown, destructive = problem != null,
                 onStep = { by -> e.moveFolder(i, by); libs.saveSoon(e) }) {
-                if (e.folders.size > 1) removingFolder = f
+                val options = buildList {
+                    addAll(folderShownOptions)
+                    add("name" to "Name it in the library (now \u201c${f.shownName}\u201d)")
+                    if (e.folders.size > 1) add("remove" to "Remove it")
+                }
+                onChoose(ChoiceEntry(f.path, options, if (f.asFolder) "folder" else "merge") { key ->
+                    when (key) {
+                        "folder", "merge" -> { e.setAsFolder(i, key == "folder"); libs.save(e) }
+                        "name" -> onEdit(TextEntry("Its name in the library", f.name, TvEntryKind.Plain,
+                            "Empty: its own name, ${f.baseName}.") { e.setFolderName(i, it); e.setAsFolder(i, true); libs.save(e) })
+                        "remove" -> removingFolder = f
+                    }
+                })
             }
         }
         TvValueRow("Add a folder") {
@@ -560,7 +574,7 @@ private fun TvLibraryDialog(libs: LibrariesModel, e: LibraryEdit, groupNames: Li
             })
         }
         TvValueRow("Browse for a folder") {
-            picker.open("", e.folders.lastOrNull())
+            picker.open("", e.folders.lastOrNull()?.path)
             browsing = true
         }
         now?.let { l ->
@@ -604,7 +618,7 @@ private fun TvLibraryDialog(libs: LibrariesModel, e: LibraryEdit, groupNames: Li
         if (libs.addFolder(e, path)) libs.save(e)
     }
     removingFolder?.let { f ->
-        TvConfirmDialog("Remove this folder?", "$f leaves ${e.name.ifEmpty { "the library" }}. Its files aren't touched.", "Remove",
+        TvConfirmDialog("Remove this folder?", "${f.path} leaves ${e.name.ifEmpty { "the library" }}. Its files aren't touched.", "Remove",
             onDismiss = { removingFolder = null }) { e.folders.remove(f); libs.save(e) }
     }
     if (removing) {

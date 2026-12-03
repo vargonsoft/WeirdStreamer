@@ -69,12 +69,12 @@ func (u *unreadableList) summary() string {
 func jobFileName(path string) string {
 	if config.GlobalConfig != nil {
 		if lib, ok := config.LibraryOf(config.GlobalConfig.Media.Paths, path); ok {
-			if rel, err := filepath.Rel(config.LibraryRootOf(path), path); err == nil && !strings.HasPrefix(rel, "..") {
+			if _, rel, ok := config.LibraryRelative(path); ok {
 				name := lib.Name
 				if name == "" {
 					name = filepath.Base(lib.Root())
 				}
-				return name + "/" + filepath.ToSlash(rel)
+				return name + "/" + rel
 			}
 		}
 	}

@@ -36,7 +36,7 @@ func TestKeepDataPrivate(t *testing.T) {
 	c.Media.ThumbnailPath = thumbs
 	c.Media.TrickplayPath = trickInLibrary
 	c.Media.SubtitlePath = filepath.Join(dir, "missing")
-	c.Media.Paths = []config.MediaPath{{Folders: []string{movies}}}
+	c.Media.Paths = []config.MediaPath{{Folders: config.Merged(movies)}}
 
 	keepDataPrivate(c, "")
 

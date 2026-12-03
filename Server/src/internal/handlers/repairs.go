@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/weirdstreamer/server/internal/auth"
+	"github.com/weirdstreamer/server/internal/config"
 	"github.com/weirdstreamer/server/internal/fileio"
 	"github.com/weirdstreamer/server/internal/media"
 )
@@ -86,8 +87,8 @@ func trashState() trashReport {
 		if t.Path != "" {
 			if lib, ok := libraryForPath(t.Path); ok {
 				item.Library, item.Restorable = lib.Name, true
-				if rel, err := filepath.Rel(libraryRoot(lib, t.Path), filepath.Dir(t.Path)); err == nil && rel != "." {
-					item.Folder = filepath.ToSlash(rel)
+				if _, rel, ok := config.LibraryRelative(filepath.Dir(t.Path)); ok && rel != "." {
+					item.Folder = rel
 				}
 			}
 			item.Replacement = filepath.Base(t.Replacement)
@@ -193,7 +194,7 @@ func (h *MediaHandler) DamagedVideos(w http.ResponseWriter, r *http.Request) {
 	list := []damagedVideo{}
 	for _, v := range media.DamagedVideos(func(p string) bool { _, ok := libraryForPath(p); return ok }) {
 		lib, _ := libraryForPath(v.Path)
-		rel, _ := filepath.Rel(libraryRoot(lib, v.Path), filepath.Dir(v.Path))
+		_, rel, _ := config.LibraryRelative(filepath.Dir(v.Path))
 		if rel == "." {
 			rel = ""
 		}

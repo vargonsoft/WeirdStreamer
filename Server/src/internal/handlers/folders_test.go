@@ -69,7 +69,7 @@ func TestListFolder(t *testing.T) {
 	}
 
 	// A library's own folder says so.
-	config.GlobalConfig.Media.Paths = []config.MediaPath{{ID: "m", Name: "Movies", Folders: []string{filepath.Join(dir, "movies")}}}
+	config.GlobalConfig.Media.Paths = []config.MediaPath{{ID: "m", Name: "Movies", Folders: config.Merged(filepath.Join(dir, "movies"))}}
 	if l, err := listFolder(filepath.Join(dir, "movies")); err != nil || l.Library != "Movies" {
 		t.Errorf("library: %+v, %v", l, err)
 	}

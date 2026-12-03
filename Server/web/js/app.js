@@ -3295,7 +3295,8 @@ function renderLibraries() {
         const head = el('div', 'media-path-head');
         const names = el('div', 'media-path-names');
         names.appendChild(el('div', 'media-path-name', lib.name || '(no name)'));
-        (lib.paths || []).forEach(f => names.appendChild(el('div', 'media-path-folder', f)));
+        (lib.paths || []).forEach(f => names.appendChild(el('div', 'media-path-folder',
+            f.asFolder ? `${f.path} (the folder “${folderShownName(f)}”)` : f.path)));
         const move = (by) => {
             const b = el('button', 'btn btn-small btn-secondary media-path-move');
             b.type = 'button';
@@ -3355,7 +3356,7 @@ async function moveLibrary(index, by) {
 // The library dialog: lib (from the list) to change, or null for a new one.
 function openLibraryDialog(lib) {
     libraries.editing = lib;
-    libraries.folders = [...(lib?.paths || [])];
+    libraries.folders = (lib?.paths || []).map(f => ({ path: f.path, asFolder: !!f.asFolder, name: f.name || '' }));
     document.getElementById('library-title').textContent = lib ? `Library: ${lib.name}` : 'New library';
     document.getElementById('library-name').value = lib?.name || '';
     const fill = (id, options, value) => {
@@ -3424,10 +3425,10 @@ function renderLibraryFolders() {
     if (!libraries.folders.length) box.appendChild(el('p', 'settings-hint', 'No folders yet: add one below.'));
     libraries.folders.forEach((folder, i) => {
         const row = el('div', 'library-folder');
-        const name = el('span', 'library-folder-path', folder);
-        if (missing.has(folder)) {
+        const name = el('span', 'library-folder-path', folder.path);
+        if (missing.has(folder.path)) {
             row.classList.add('missing');
-            name.title = missing.get(folder);
+            name.title = missing.get(folder.path);
             name.insertAdjacentHTML('afterbegin', iconSvg('warning'));
         }
         const button = (icon, label, onclick, disabled = false) => {
@@ -3448,15 +3449,49 @@ function renderLibraryFolders() {
             button('arrowUpward', 'Move up', () => swap(-1), i === 0),
             button('arrowDownward', 'Move down', () => swap(1), i === libraries.folders.length - 1),
             button('delete', 'Remove this folder (its files stay on disk)', () => { libraries.folders.splice(i, 1); renderLibraryFolders(); }));
+        // How it's shown: its contents merged into the library's top level, or a folder there.
+        const shown = el('div', 'library-folder-shown');
+        const mode = document.createElement('select');
+        mode.className = 'settings-input';
+        mode.setAttribute('aria-label', 'In the library');
+        mode.append(new Option('A folder at the library’s top level', 'folder'), new Option('Its contents at the library’s top level', 'merge'));
+        mode.value = folder.asFolder ? 'folder' : 'merge';
+        const named = el('input', 'settings-input');
+        named.type = 'text';
+        named.placeholder = folderBaseName(folder.path);
+        named.value = folder.name;
+        named.setAttribute('aria-label', 'The folder’s name in the library');
+        named.hidden = !folder.asFolder;
+        named.oninput = () => { folder.name = named.value; };
+        mode.onchange = () => {
+            folder.asFolder = mode.value === 'folder';
+            named.hidden = !folder.asFolder;
+        };
+        shown.append(mode, named);
+        row.appendChild(shown);
         box.appendChild(row);
     });
+}
+
+// A folder's own name: the last part of its path.
+function folderBaseName(path) {
+    const parts = path.split(/[\\/]/).filter(Boolean);
+    return parts[parts.length - 1] || path;
+}
+
+// The name a library's folder shown as a folder has at the library's top level.
+function folderShownName(f) {
+    return (f.name || '').trim() || folderBaseName(f.path);
 }
 
 function addLibraryFolder() {
     const input = document.getElementById('library-folder-input');
     const folder = input.value.trim();
     if (!folder) return;
-    if (!libraries.folders.includes(folder)) libraries.folders.push(folder);
+    // A library's first folder is its contents; one added after it is a folder of its own, by default.
+    if (!libraries.folders.some(f => f.path === folder)) {
+        libraries.folders.push({ path: folder, asFolder: libraries.folders.length > 0, name: '' });
+    }
     input.value = '';
     renderLibraryFolders();
     if (!document.getElementById('library-name').value.trim()) {
@@ -3477,7 +3512,7 @@ async function saveLibraryDialog() {
     const body = {
         id: lib?.id || '',
         name: document.getElementById('library-name').value.trim(),
-        paths: libraries.folders,
+        paths: libraries.folders.map(f => ({ path: f.path, asFolder: f.asFolder, name: f.asFolder ? f.name.trim() : '' })),
         type: document.getElementById('library-type').value,
         groups: state.availableGroups.filter(g => document.querySelector(`#library-groups input[value="${CSS.escape(g)}"]`)?.checked),
         continueWatchingMode: document.getElementById('library-continue').value,
@@ -3529,7 +3564,7 @@ function setupLibraryDialog() {
         if (e.key === 'Enter') { e.preventDefault(); addLibraryFolder(); }
     });
     document.getElementById('library-browse').addEventListener('click', () => openFolderPicker(
-        document.getElementById('library-folder-input').value.trim() || libraries.folders[libraries.folders.length - 1] || '',
+        document.getElementById('library-folder-input').value.trim() || libraries.folders[libraries.folders.length - 1]?.path || '',
         (folder) => {
             document.getElementById('library-folder-input').value = folder;
             addLibraryFolder();
@@ -3547,7 +3582,7 @@ const folderPicker = { path: null, onChoose: null };
 
 function openFolderPicker(start, onChoose) {
     folderPicker.onChoose = onChoose;
-    const last = libraries.list.length ? (libraries.list[libraries.list.length - 1].paths || []).slice(-1)[0] || '' : '';
+    const last = libraries.list.length ? (libraries.list[libraries.list.length - 1].paths || []).slice(-1)[0]?.path || '' : '';
     document.getElementById('folder-modal').classList.add('active');
     // The server's paths may be Windows' (C:\Videos): it says what's a full path and what's above one.
     if (start) showFolder(start, true, !document.getElementById('library-folder-input').value.trim());

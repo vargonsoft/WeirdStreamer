@@ -1073,10 +1073,35 @@ struct HiddenFile: Decodable, Hashable {
     let by: String
 }
 
+/// One of a library's folders: `asFolder` shows it as a folder at the library's top level, named `name` or else its
+/// own name (`shownName`); otherwise its contents are merged into the library's.
+struct LibraryFolder: Codable, Hashable {
+    var path: String
+    var asFolder: Bool
+    var name: String
+
+    init(path: String, asFolder: Bool = false, name: String = "") {
+        self.path = path
+        self.asFolder = asFolder
+        self.name = name
+    }
+
+    /// Its own name: the last part of its path.
+    var baseName: String {
+        path.split(whereSeparator: { $0 == "/" || $0 == "\\" }).last.map(String.init) ?? path
+    }
+
+    /// Its name at the library's top level, when shown as a folder.
+    var shownName: String {
+        let n = name.trimmingCharacters(in: .whitespaces)
+        return n.isEmpty ? baseName : n
+    }
+}
+
 struct AdminLibrary: Decodable, Hashable, Identifiable {
     let id: String
     let name: String
-    let paths: [String] // its folders, in order
+    let paths: [LibraryFolder] // its folders, in order
     let type: String? // movie, tv or none (a folder library)
     let groups: [String]
     let continueWatchingMode: String?
@@ -1105,7 +1130,7 @@ struct AdminLibraries: Decodable {
 struct LibrarySave: Encodable, Equatable {
     var id: String
     var name: String
-    var paths: [String]
+    var paths: [LibraryFolder]
     var type: String
     var groups: [String]
     var continueWatchingMode: String

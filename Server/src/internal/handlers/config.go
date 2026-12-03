@@ -260,7 +260,7 @@ func currentConfig() config.Config {
 	c.Media.Paths = append([]config.MediaPath{}, c.Media.Paths...)
 	for i := range c.Media.Paths {
 		c.Media.Paths[i].Groups = append([]string{}, c.Media.Paths[i].Groups...)
-		c.Media.Paths[i].Folders = append([]string{}, c.Media.Paths[i].Folders...)
+		c.Media.Paths[i].Folders = append([]config.LibraryFolder{}, c.Media.Paths[i].Folders...)
 	}
 	return c
 }

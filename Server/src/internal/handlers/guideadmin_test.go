@@ -27,8 +27,8 @@ func TestTypedChannels(t *testing.T) {
 	saved := config.GlobalConfig
 	t.Cleanup(func() { config.GlobalConfig = saved })
 	config.GlobalConfig = &config.Config{Groups: []string{"family", "night"}, Media: config.MediaConfig{Paths: []config.MediaPath{
-		{Name: "Shows", ID: "a", Folders: []string{"/a"}, Groups: []string{"family", "night"}, Type: "tv", ShowInGuide: config.ContinueOn},
-		{Name: "Folders", ID: "b", Folders: []string{"/b"}, Groups: []string{"night"}},
+		{Name: "Shows", ID: "a", Folders: config.Merged("/a"), Groups: []string{"family", "night"}, Type: "tv", ShowInGuide: config.ContinueOn},
+		{Name: "Folders", ID: "b", Folders: config.Merged("/b"), Groups: []string{"night"}},
 	}}, Guide: config.GuideConfig{TypedChannels: []config.TypedChannel{
 		{ID: "d1", Type: guide.TypedLateNight, Libraries: []string{"a", "b"}, Max: 4, Number: 100},
 	}}}

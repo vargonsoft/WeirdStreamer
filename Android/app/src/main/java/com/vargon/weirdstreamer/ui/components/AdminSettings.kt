@@ -22,6 +22,7 @@ import com.vargon.weirdstreamer.api.models.GuideAdminLibrary
 import com.vargon.weirdstreamer.api.models.GuideAdminSave
 import com.vargon.weirdstreamer.api.models.AdminLibraries
 import com.vargon.weirdstreamer.api.models.AdminLibrary
+import com.vargon.weirdstreamer.api.models.LibraryFolder
 import com.vargon.weirdstreamer.api.models.LibraryOrder
 import com.vargon.weirdstreamer.api.models.LibrarySave
 import com.vargon.weirdstreamer.api.models.GuideTypedSave
@@ -64,7 +65,7 @@ typealias Notice = Pair<String, Boolean>
 class LibraryEdit(val source: AdminLibrary?, allGroups: List<String>) {
     val id get() = source?.id ?: ""
     var name by mutableStateOf(source?.name ?: "")
-    val folders = mutableStateListOf<String>().apply { addAll(source?.paths ?: emptyList()) }
+    val folders = mutableStateListOf<LibraryFolder>().apply { addAll(source?.paths ?: emptyList()) }
     // the groups that can see it; a new library starts seen by every group
     val groups = mutableStateListOf<String>().apply { addAll(source?.groups ?: allGroups) }
     var type by mutableStateOf(source?.type ?: "")
@@ -77,7 +78,17 @@ class LibraryEdit(val source: AdminLibrary?, allGroups: List<String>) {
     val airs get() = (type == "movie" || type == "tv") && source?.typed != true
 
     /** Why [folder] can't be used, when the server said so. */
-    fun problem(folder: String) = source?.missing?.firstOrNull { it.folder == folder }?.reason
+    fun problem(folder: LibraryFolder) = source?.missing?.firstOrNull { it.folder == folder.path }?.reason
+
+    /** Shows the folder at [i] as a folder of the library's top level, or merges its contents into it. */
+    fun setAsFolder(i: Int, asFolder: Boolean) {
+        if (i in folders.indices) folders[i] = folders[i].copy(asFolder = asFolder)
+    }
+
+    /** Names the folder at [i] at the library's top level ("" for its own name). */
+    fun setFolderName(i: Int, name: String) {
+        if (i in folders.indices) folders[i] = folders[i].copy(name = name)
+    }
 
     /** Turns [group] on or off for this library, keeping the groups' order ([all]). */
     fun toggleGroup(group: String, all: List<String>) {
@@ -93,7 +104,7 @@ class LibraryEdit(val source: AdminLibrary?, allGroups: List<String>) {
         val f = folders[i]; folders[i] = folders[to]; folders[to] = f
     }
 
-    fun body() = LibrarySave(id, name.trim(), folders.toList(), type, groups.toList(), continueWatching, newAdditions,
+    fun body() = LibrarySave(id, name.trim(), folders.map { it.copy(name = if (it.asFolder) it.name.trim() else "") }, type, groups.toList(), continueWatching, newAdditions,
         if (showInGuide == "off") "" else showInGuide, guideFiller)
 }
 
@@ -147,9 +158,10 @@ class LibrariesModel(val server: ServerRepository, private val scope: CoroutineS
         val p = path.trim()
         return when {
             p.isEmpty() -> { dialogMessage = "Enter a folder" to true; false }
-            p in e.folders -> { dialogMessage = "That folder is already listed" to true; false }
+            e.folders.any { it.path == p } -> { dialogMessage = "That folder is already listed" to true; false }
             else -> {
-                e.folders.add(p)
+                // a library's first folder is its contents; one added after it is a folder of its own, by default
+                e.folders.add(LibraryFolder(p, asFolder = e.folders.isNotEmpty()))
                 if (e.name.isBlank()) e.name = p.trimEnd('/', '\\').substringAfterLast('/').substringAfterLast('\\').ifEmpty { p }
                 dialogMessage = null
                 true
@@ -218,6 +230,9 @@ class LibrariesModel(val server: ServerRepository, private val scope: CoroutineS
 }
 
 internal fun jsonNames(names: List<String>) = JsonArray().apply { names.forEach { add(it) } }
+
+// How one of a library's folders is shown: a folder at its top level, or its contents there (merged)
+internal val folderShownOptions = listOf("folder" to "A folder at the library\u2019s top level", "merge" to "Its contents at the library\u2019s top level")
 
 internal val libraryTypes = listOf("" to "No type", "movie" to "Movies", "tv" to "TV Shows")
 

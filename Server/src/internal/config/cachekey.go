@@ -11,7 +11,19 @@ import (
 // library's folder on disk changes no key. A file outside every library (no library to name it by)
 // is keyed by its full path instead.
 func CacheKey(path string) string {
-	if id, rel, ok := LibraryRelative(path); ok {
+	if GlobalConfig == nil {
+		return hashOf(path)
+	}
+	return CacheKeyIn(GlobalConfig.Media.Paths, path)
+}
+
+// CacheKeyIn is CacheKey with the given libraries (a library's folders before and after a change).
+func CacheKeyIn(libs []MediaPath, path string) string {
+	if client, ok := ClientPathIn(libs, path); ok {
+		id, rel, _ := strings.Cut(client, "/")
+		if rel == "" {
+			rel = "." // the library's own folder
+		}
 		return hashOf(id + "\x00" + rel)
 	}
 	return hashOf(path)

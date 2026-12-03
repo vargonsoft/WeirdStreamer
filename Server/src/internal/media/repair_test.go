@@ -58,7 +58,7 @@ func TestRepairs(t *testing.T) {
 	os.MkdirAll(library, 0o755)
 	saved := config.GlobalConfig
 	config.GlobalConfig = &config.Config{Media: config.MediaConfig{
-		Paths:      []config.MediaPath{{ID: "lib1", Name: "Movies", Folders: []string{library}}},
+		Paths:      []config.MediaPath{{ID: "lib1", Name: "Movies", Folders: config.Merged(library)}},
 		RepairPath: filepath.Join(root, "repairs"), TrashPath: filepath.Join(root, "trash"),
 	}}
 	repairIndex.mu.Lock()
@@ -184,7 +184,7 @@ func TestFixOnRequest(t *testing.T) {
 	os.MkdirAll(library, 0o755)
 	saved := config.GlobalConfig
 	config.GlobalConfig = &config.Config{Media: config.MediaConfig{
-		Paths:      []config.MediaPath{{ID: "lib1", Name: "Movies", Folders: []string{library}}},
+		Paths:      []config.MediaPath{{ID: "lib1", Name: "Movies", Folders: config.Merged(library)}},
 		RepairPath: filepath.Join(root, "repairs"),
 	}}
 	repairIndex.mu.Lock()
@@ -238,7 +238,7 @@ func TestReplaceThenRestore(t *testing.T) {
 	os.MkdirAll(filepath.Join(library, "Old"), 0o755)
 	saved := config.GlobalConfig
 	config.GlobalConfig = &config.Config{Media: config.MediaConfig{
-		Paths:      []config.MediaPath{{ID: "lib1", Name: "Movies", Folders: []string{library}}},
+		Paths:      []config.MediaPath{{ID: "lib1", Name: "Movies", Folders: config.Merged(library)}},
 		RepairPath: filepath.Join(root, "repairs"), TrashPath: filepath.Join(root, "trash"),
 		ThumbnailPath: filepath.Join(root, "thumbnails"),
 	}}

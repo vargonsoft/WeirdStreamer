@@ -112,7 +112,7 @@
                     <div class="settings-group">
                         <h3>Libraries</h3>
                         <p id="no-libraries-hint" class="settings-hint" hidden>No libraries yet. Add one: its folders of media and the groups that can see it.</p>
-                        <p class="settings-hint">The home screen shows the libraries in this order, TV Shows and Movies first; the arrows move one. A library can have several folders (on different disks, say): a folder in more than one of them shows as one.</p>
+                        <p class="settings-hint">The home screen shows the libraries in this order, TV Shows and Movies first; the arrows move one. A library can have several folders: each shown as a folder of its own, or merged with the others (a show on two disks, say), where a folder in more than one of them shows as one.</p>
                         <div id="libraries-list"></div>
                         <button type="button" id="add-library-btn" class="btn" data-icon="add"><span class="btn-label">Add library</span></button>
                     </div>
@@ -539,7 +539,7 @@
                         <button type="button" id="library-browse" class="btn" data-icon="folder"><span class="btn-label">Browse…</span></button>
                         <button type="button" id="library-add-folder" class="btn">Add folder</button>
                     </div>
-                    <p class="settings-hint">A file in two folders at the same place shows the first folder's; the arrows set the order.</p>
+                    <p class="settings-hint">Each folder is a folder at the library's top level (its own name unless you give it one), or its contents are there, merged with the others' (a file in two of them at the same place shows the first folder's). The arrows set the order.</p>
                 </div>
                 <span class="library-label">Groups</span>
                 <div id="library-groups" class="path-groups"></div>
