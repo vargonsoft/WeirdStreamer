@@ -63,6 +63,24 @@ struct GuideTests {
         #expect(g.channels?[1].listings == nil)
     }
 
+    /// The program on now that began at the quarter past fills the grid from its left edge once the one before has ended.
+    @Test func gridRowStretches() {
+        let m: Int64 = 60_000, from: Int64 = 1_764_000_000_000 - 1_764_000_000_000 % GuideModel.halfHour
+        let before = GuideListing(start: from - 30 * m, end: from + 15 * m, info: nil)
+        let quarter = GuideListing(start: from + 15 * m, end: from + 45 * m, info: nil)
+        let next = GuideListing(start: from + 45 * m, end: from + 75 * m, info: nil)
+        let rows = [before, quarter, next]
+        // 7:10: the one before is still on, and everything is where it is
+        #expect(gridRow(rows, from: from, now: from + 10 * m).map(\.shownFrom) == [before.start, quarter.start, next.start])
+        // 7:20: the 7:15 program is drawn from 7:00, the ended one not at all, the 7:45 one where it is
+        let later = gridRow(rows, from: from, now: from + 20 * m)
+        #expect(later.map(\.listing.start) == [quarter.start, next.start])
+        #expect(later.map(\.shownFrom) == [from, next.start])
+        // a program that began at the grid's edge, or before it, isn't moved
+        let whole = [GuideListing(start: from, end: from + 30 * m, info: nil)]
+        #expect(gridRow(whole, from: from, now: from + 20 * m).map(\.shownFrom) == [from])
+    }
+
     @Test func listingSpans() throws {
         // The Guide channel's listings: each program clipped to the window, the gaps as spans of their own, a
         // channel of its own's same-titled half hours as one span.

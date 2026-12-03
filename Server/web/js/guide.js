@@ -145,7 +145,10 @@ async function loadGuideGrid() {
     if (document.getElementById('guide-player').dataset.channelKind === 'guide') renderGuideListings();
     clearInterval(guide.gridTimer);
     guide.gridTimer = setInterval(() => {
+        const quarter = guide.data.from + GUIDE_SLOT_MS / 2;
+        const grid = document.getElementById('guide-grid');
         if (serverNow() >= guide.data.from + GUIDE_SLOT_MS) loadGuideGrid();
+        else if (Number(grid.dataset.drawnAt) < quarter && serverNow() >= quarter) renderGuideGrid(); // programs from the quarter fill the start
         else placeTimeLine();
     }, 15000);
     clearInterval(guide.cornerTimer);
@@ -207,6 +210,8 @@ function renderGuideGrid() {
     }
     const span = to - from;
     const pct = ms => `${(100 * ms / span).toFixed(4)}%`;
+    const now = serverNow();
+    grid.dataset.drawnAt = now;
 
     const head = el('div', 'guide-grid-row guide-grid-head');
     head.appendChild(el('div', 'guide-channel guide-corner')); // filled by guideGridDay
@@ -244,8 +249,8 @@ function renderGuideGrid() {
         name.onclick = () => tune(c.number);
         row.appendChild(name);
         const programs = el('div', 'guide-programs');
-        (c.listings || []).forEach(l => {
-            const start = Math.max(l.start, from), end = Math.min(l.end, to);
+        guideRowListings(c.listings || [], from, now).forEach(({ l, shownFrom }) => {
+            const start = Math.max(shownFrom, from), end = Math.min(l.end, to);
             if (end <= start) return;
             const cell = el('button', 'guide-program');
             cell.type = 'button';
@@ -286,6 +291,15 @@ function renderGuideGrid() {
         const l = c && (c.listings || []).find(x => x.start === guide.selected.listing.start);
         if (c && l) showGuideDetails(c, l);
     }
+}
+
+// A row's programs and where each is drawn from. The program on now that began after the grid's left edge (at
+// the quarter past or to the hour) fills the grid from that edge once the one before it has ended: its "(7:15)"
+// says when it began, and the ended program, a sliver of the past, isn't drawn. As the apps' gridRow.
+function guideRowListings(listings, from, now) {
+    const on = listings.find(l => l.start <= now && now < l.end);
+    if (!on || on.start <= from || on.start >= from + GUIDE_SLOT_MS) return listings.map(l => ({ l, shownFrom: l.start }));
+    return listings.filter(l => l === on || l.end > on.start).map(l => ({ l, shownFrom: l === on ? from : l.start }));
 }
 
 // Each program's title stays in the part of its cell the grid shows, with ◀ before it when the program started

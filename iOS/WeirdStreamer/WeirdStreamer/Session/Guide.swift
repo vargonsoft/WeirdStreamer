@@ -496,6 +496,15 @@ func guideTime(_ ms: Int64) -> String {
 }
 
 /// A program's start, "(8:15 PM)", when it's at a quarter past or to the hour (the grid's times are half hours); else nil.
+/// A grid row's programs, each with where it's drawn from. The program on now that began after the grid's left edge
+/// (at the quarter past or to the hour) fills the grid from that edge once the one before it has ended: its "(7:15)"
+/// says when it began, and the ended program, a sliver of the past, isn't drawn. As Android's gridRow.
+func gridRow(_ listings: [GuideListing], from: Int64, now: Int64) -> [(listing: GuideListing, shownFrom: Int64)] {
+    guard let on = listings.first(where: { $0.start <= now && now < $0.end }),
+          on.start > from, on.start < from + GuideModel.halfHour else { return listings.map { ($0, $0.start) } }
+    return listings.filter { $0.start == on.start || $0.end > on.start }.map { ($0, $0.start == on.start ? from : $0.start) }
+}
+
 func quarterStart(_ ms: Int64) -> String? {
     Calendar.current.component(.minute, from: Date(timeIntervalSince1970: Double(ms) / 1000)) % 30 != 0
         ? "(\(guideTime(ms)))" : nil

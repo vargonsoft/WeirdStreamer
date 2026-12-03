@@ -942,7 +942,9 @@ What's built (server):
     goes on to its next episode. Programs start on quarter hours and take a half hour at least, else whole
     quarter hours (`slotLength`; a plan going on from a slot that ends off a quarter hour starts with a bumper to
     it); the grids keep their times on half hours with a tick at each quarter, and a program starting at a quarter
-    shows "(7:15 PM)" above its title (web `.guide-program-start`, Android `quarterStart`, iPhone `quarterStart`). In prime time each weekly position's shows take turns a season each;
+    shows "(7:15 PM)" above its title (web `.guide-program-start`, Android `quarterStart`, iPhone `quarterStart`). Once
+    the program on now began at the quarter after the grid's left edge and the one before has ended, it's drawn from
+    that edge, the ended sliver left out (web `guideRowListings`, Android `gridRow` / `rememberGridRow`, iPhone `gridRow`). In prime time each weekly position's shows take turns a season each;
     the rest of the day is strips (a week's rotation per day part) or the movie aired longest ago.
     Ratings depend on the day part. Gaps get filler clips (near the program's year first, none
     repeated within 2 hours on the channel), then a bumper.

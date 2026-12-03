@@ -482,10 +482,11 @@ private struct GuideGrid: View {
     /// points) shows, with ◀ before it when the program started before what's shown (or before the grid, in the past)
     /// and ▶ after it when it ends after; a sliver shows no text. As Android's GridProgramText.
     private func programRow(_ c: GuideChannel, _ data: GuideListings, view: ClosedRange<CGFloat>) -> some View {
-        let now = guide.serverNow()
+        let now = guide.clock > 0 ? guide.clock : guide.serverNow() // the clock: drawn again as it ticks
         return ZStack(alignment: .topLeading) {
-            ForEach(c.listings ?? [], id: \.start) { l in
-                let start = max(l.start, data.from), end = min(l.end, data.to)
+            ForEach(gridRow(c.listings ?? [], from: data.from, now: now), id: \.listing.start) { row in
+                let l = row.listing
+                let start = max(row.shownFrom, data.from), end = min(l.end, data.to)
                 if end > start {
                     let onNow = l.start <= now && now < l.end
                     let picked = guide.selected.map { $0.channel.number == c.number && $0.listing.start == l.start } ?? false

@@ -323,8 +323,8 @@ private fun TvGuideRow(model: GuideModel, c: GuideChannel, from: Long, to: Long,
         Box(Modifier.weight(1f).fillMaxHeight().padding(start = 4.dp).horizontalScroll(across)) {
             Box(Modifier.width(width).fillMaxHeight()) {
                 val now = model.serverNow()
-                c.listings.orEmpty().forEach { l ->
-                    val start = maxOf(l.start, from)
+                rememberGridRow(model, c.listings.orEmpty(), from).forEach { (l, shownFrom) ->
+                    val start = maxOf(shownFrom, from)
                     val end = minOf(l.end, to)
                     if (end <= start) return@forEach
                     val onNow = l.start <= now && now < l.end

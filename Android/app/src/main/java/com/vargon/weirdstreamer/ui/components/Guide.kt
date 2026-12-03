@@ -457,6 +457,30 @@ class GuideModel(
 /** A time of day as the device shows them ("8:30 PM"). */
 fun guideTime(context: Context, ms: Long): String = DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(ms))
 
+/**
+ * A grid row's programs, each with where it's drawn from. The program on now that began after the grid's left edge
+ * (at the quarter past or to the hour) fills the grid from that edge once the one before it has ended: its "(7:15)"
+ * says when it began, and the ended program, a sliver of the past, isn't drawn. As the web's guideRowListings.
+ */
+fun gridRow(listings: List<GuideListing>, from: Long, now: Long): List<Pair<GuideListing, Long>> {
+    val on = listings.firstOrNull { it.start <= now && now < it.end }
+    if (on == null || on.start <= from || on.start >= from + GuideModel.HALF_HOUR) return listings.map { it to it.start }
+    return listings.filter { it === on || it.end > on.start }.map { it to if (it === on) from else it.start }
+}
+
+/** [gridRow] for a row of the grid starting at [from], drawn again when the clock passes its quarter hour (programs
+ *  start on quarters, so the quarter is the only time inside the first half hour it can change). */
+@androidx.compose.runtime.Composable
+fun rememberGridRow(model: GuideModel, listings: List<GuideListing>, from: Long): List<Pair<GuideListing, Long>> {
+    val at by androidx.compose.runtime.remember(from) {
+        androidx.compose.runtime.derivedStateOf {
+            val quarter = from + GuideModel.HALF_HOUR / 2
+            if ((model.clock.takeIf { it > 0 } ?: model.serverNow()) >= quarter) quarter else from
+        }
+    }
+    return androidx.compose.runtime.remember(listings, from, at) { gridRow(listings, from, at) }
+}
+
 /** A program's start, "(8:15 PM)", when it's at a quarter past or to the hour (the grid's times are half hours); else null. */
 fun quarterStart(context: Context, ms: Long): String? =
     if (java.util.Calendar.getInstance().apply { timeInMillis = ms }.get(java.util.Calendar.MINUTE) % 30 != 0)
