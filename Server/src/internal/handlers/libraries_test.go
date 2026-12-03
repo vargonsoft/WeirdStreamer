@@ -189,6 +189,8 @@ func TestFolderShownAsFolder(t *testing.T) {
 		t.Errorf("thumbnail address %+v, want %s", item, newURL)
 	}
 
+	// Old.mkv has one too (else the listing queues one, and this handler has no scanner to make it).
+	db.SaveMediaItem(&models.MediaItem{Path: filepath.Join(a, "Old.mkv"), Name: "Old.mkv", Type: "video", ThumbnailURL: newURL + "?v=1"})
 	h2 := NewMediaHandler(db, nil)
 	r := adminRequest(http.MethodGet, "/api/media/browse?path=pm", nil)
 	r = r.WithContext(auth.WithUser(r.Context(), &models.User{Username: "u", Group: "g"}))
@@ -198,5 +200,18 @@ func TestFolderShownAsFolder(t *testing.T) {
 	json.Unmarshal(w.Body.Bytes(), &d)
 	if len(d.Dirs) != 1 || d.Dirs[0].Path != "pm/Newer" || len(d.Items) != 1 {
 		t.Errorf("pm lists %+v and %d files; want the folder Newer and Old.mkv", d.Dirs, len(d.Items))
+	}
+
+	// A library P holding Newer's parent lists Newer as PM's folder, with its picture.
+	config.GlobalConfig.Media.Paths = append(config.GlobalConfig.Media.Paths, config.MediaPath{ID: "p", Name: "P",
+		Folders: config.Merged(filepath.Join(root, "x")), Groups: []string{"g"}})
+	r = adminRequest(http.MethodGet, "/api/media/browse?path=p", nil)
+	r = r.WithContext(auth.WithUser(r.Context(), &models.User{Username: "u", Group: "g"}))
+	w = httptest.NewRecorder()
+	h2.BrowseDirectory(w, r)
+	d = models.Directory{}
+	json.Unmarshal(w.Body.Bytes(), &d)
+	if len(d.Dirs) != 1 || d.Dirs[0].Path != "pm/Newer" || d.Dirs[0].ThumbnailURL == "" {
+		t.Errorf("p lists %+v; want PM's folder Newer with a picture", d.Dirs)
 	}
 }

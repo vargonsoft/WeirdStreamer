@@ -580,11 +580,16 @@ func (h *MediaHandler) BrowseDirectory(w http.ResponseWriter, r *http.Request) {
 		// An unpacked DVD (a VIDEO_TS folder) is listed as one video, named after this folder.
 		dvd := isDir && media.DVDFolder(entryPath)
 		if isDir && !dvd {
-			// A folder that's a library of its own holds that library's files: it opens as that library
-			// (its ID), and only for those who can see it.
+			// A folder that's another library's holds that library's files: it opens as that library's
+			// folder (its client path there: the library's ID for a folder merged into it, the folder's
+			// own for one shown as a folder), and only for those who can see it.
 			if inner, ok := config.OtherLibrary(entryPath, targetLib); ok {
 				if h.canAccessLibrary(r, inner) && inner.ID != "" {
-					dirs = append(dirs, models.Directory{Path: inner.ID, Name: entry.Name(), LibraryType: inner.Type})
+					path := inner.ID
+					if client, ok := config.ClientPath(entryPath); ok && strings.HasPrefix(client, inner.ID+"/") {
+						path = client
+					}
+					dirs = append(dirs, models.Directory{Path: path, Name: entry.Name(), LibraryType: inner.Type})
 				}
 				continue
 			}

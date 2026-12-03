@@ -288,7 +288,8 @@ destination that isn't connected, or a failed install, makes it exit non-zero.
   (`decodeMediaPath` / `filePath`, which also check the user's group), which refuses anything else:
   a disk path, or one that climbs out of its library. A library inside another's folder holds its own
   files (`config.LibraryOf`: the innermost): the outer library's listing shows its folder with the inner
-  library's ID as its path (only to those who can see it, `config.OtherLibrary`; the apps' Back from it
+  library's client path for it (its ID for a merged folder, `<id>/<name>` for one shown as a folder) and that
+  folder's picture (only to those who can see it, `config.OtherLibrary`; the apps' Back from it
   returns to the folder it was opened from, `openedFrom`), and the scan, the
   library index, Recently Added and the Guide leave it out of the outer one (`config.InLibrary`), so its
   files have one client path and one set of thumbnails. Text made for people (ffmpeg's arguments on
