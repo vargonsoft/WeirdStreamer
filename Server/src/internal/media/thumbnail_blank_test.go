@@ -83,11 +83,12 @@ func TestVideoThumbnailSkipsBlank(t *testing.T) {
 		"-filter_complex", "[0:v][1:v]concat=n=2:v=1")
 	allBlack := make("black.mkv", "-f", "lavfi", "-i", "color=black:s=160x90:r=5:d=240")
 	short := make("short.mkv", "-f", "lavfi", "-i", "testsrc=s=160x90:r=5:d=20")
+	tiny := make("tiny.mov", "-f", "lavfi", "-i", "testsrc=s=176x144:r=15:d=0.2") // an old phone's clip: 3 frames
 
 	for _, c := range []struct {
 		path  string
 		blank bool // the thumbnail is still blank (every frame was)
-	}{{blackThenBars, false}, {short, false}} {
+	}{{blackThenBars, false}, {short, false}, {tiny, false}} {
 		part := filepath.Join(dir, "thumb.jpg")
 		if !videoThumbnail(c.path, part, "h264") {
 			t.Fatalf("%s: no thumbnail", filepath.Base(c.path))

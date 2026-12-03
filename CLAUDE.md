@@ -798,7 +798,7 @@ destination that isn't connected, or a failed install, makes it exit non-zero.
 - **Video thumbnails** (`media/thumbnail.go`): a frame a minute in, and while it's blank (`frameBlank`:
   mean brightness under 0.07 or over 0.93, little spread in brightness and color, or 80% or more of it
   one color, as a white card with a small logo: a fade, a title card, one color) 30 s further, up to 3½ minutes in; the first that isn't wins, else the least blank. A video
-  shorter than a minute tries 30 s, 10 s and 1 s; a disc a tenth, a fifth and three tenths into its main
+  shorter than a minute tries 30 s, 10 s, 1 s and its first frame (a clip under a second); a disc a tenth, a fifth and three tenths into its main
   title. Thumbnails under 1 KB count as broken, so a video black throughout still gets none. Existing
   thumbnails stay until they're regenerated. A file whose thumbnail failed isn't tried again until its size or time
   changes (or a restart, or Regenerate Thumbnails), except one the server couldn't open or read (`CheckReadable`:

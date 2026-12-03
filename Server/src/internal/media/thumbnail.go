@@ -459,10 +459,11 @@ func resizeImage(src image.Image, maxWidth, maxHeight int) image.Image {
 
 // Where a video's thumbnail is taken: a minute in, then 30 s further each time the frame is blank
 // (black, white or one color: a fade, a title card on black), the last one 3½ minutes in. A video
-// too short for a minute gets 30 s, 10 s or 1 s in. When every frame is blank, the least blank is kept.
+// too short for a minute gets 30 s, 10 s or 1 s in, and one shorter than a second (an old phone's
+// clip) its first frame. When every frame is blank, the least blank is kept.
 var (
 	thumbnailSeeks      = []float64{60, 90, 120, 150, 180, 210}
-	shortThumbnailSeeks = []float64{30, 10, 1}
+	shortThumbnailSeeks = []float64{30, 10, 1, 0}
 )
 
 // videoThumbnail writes the video's thumbnail to part; false when no frame could be had at all.
