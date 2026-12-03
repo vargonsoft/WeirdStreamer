@@ -55,6 +55,11 @@ func main() {
 		initConfig(os.Args[3:], configPath)
 		return
 	}
+	// Rewrites the file as it is, before (and whether or not) it loads.
+	if len(os.Args) >= 3 && os.Args[1] == "config" && os.Args[2] == "tidy" {
+		tidyConfig(os.Args[3:], configPath)
+		return
+	}
 	// Before there's a config, too: setup makes the certificate first.
 	if len(os.Args) >= 3 && os.Args[1] == "config" && os.Args[2] == "self-signed" {
 		handleSelfSigned(os.Args[3:])
@@ -133,6 +138,11 @@ func printUsage() {
 	fmt.Println("                                                           (config.example.yml); -h for the options")
 	fmt.Println("  cli config self-signed <dir> [host]                    - Write a self-signed cert.pem and key.pem")
 	fmt.Println("                                                           there (HTTPS; for host, localhost, 127.0.0.1)")
+	fmt.Println("  cli config tidy [--check]                              - Rewrite config.yml one setting a line (settings")
+	fmt.Println("                                                           written on one line, {…} and […], as blocks),")
+	fmt.Println("                                                           comments kept; the original is kept as")
+	fmt.Println("                                                           config.yml.before-tidy; --check only says whether")
+	fmt.Println("                                                           it would change")
 	fmt.Println("  cli config add-path <path>                             - Add media directory")
 	fmt.Println("  cli config list-paths                                  - List media directories")
 	fmt.Println("  cli config set-cjk-font <path>                         - Set media.cjkFontPath (\"\" for the default)")
@@ -616,4 +626,29 @@ func newPassword(prompt, confirm string) string {
 		os.Exit(1)
 	}
 	return password
+}
+
+// tidyConfig is "cli config tidy [--check]": config.Tidy on the config file.
+func tidyConfig(args []string, configPath string) {
+	check := false
+	for _, a := range args {
+		switch a {
+		case "--check":
+			check = true
+		default:
+			log.Fatalf("Unknown option %q (cli config tidy [--check])", a)
+		}
+	}
+	_, changed, err := config.Tidy(configPath, !check)
+	switch {
+	case err != nil:
+		log.Fatalf("Couldn't tidy %s: %v", configPath, err)
+	case !changed:
+		fmt.Printf("%s is tidy already.\n", configPath)
+	case check:
+		fmt.Printf("%s has settings written on one line; cli config tidy rewrites them.\n", configPath)
+		os.Exit(1)
+	default:
+		fmt.Printf("Tidied %s (the original is %s.before-tidy). A running server reads it at its next start.\n", configPath, configPath)
+	}
 }

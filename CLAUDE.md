@@ -129,7 +129,11 @@ for each TODO item are at the end of this file.
   (git-ignored; `config.example.yml` explains every setting). The server saves it too (Settings, Jobs,
   `cli config add-path`) through `internal/config/file.go`, which changes only the values that changed
   and keeps comments, blank lines, order and unknown keys. `cli config init <template>` writes a new
-  one from JSON values with the template's comments (`create-config.sh`). Scripts read it with PyYAML.
+  one from JSON values with the template's comments (`create-config.sh`). `cli config tidy [--check]`
+  (`config/tidy.go`) rewrites a config.yml whose mappings and lists were written on one line (a
+  library a line) as blocks, keeping comments, values and one-line lists of plain names (`groups`, the
+  file types); the original is kept as `config.yml.before-tidy`, `--check` only says (exit 1) whether it
+  would change. A running server reads it at its next start. Scripts read it with PyYAML.
   Which files are videos, images or documents is the config's `supportedVideoFormats` (and image and
   doc formats), through `config.MediaType` / `config.IsVideo`; a `.ts`, `.m2ts` or `.mts` file counts
   as a video only if it starts with MPEG-TS packets (`looksLikeTransportStream`, so TypeScript's `.d.ts`
