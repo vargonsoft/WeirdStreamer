@@ -32,11 +32,12 @@ import kotlin.math.abs
  *   Always): over HDMI nearly every switch blanks the screen, so in practice only Always switches.
  *   ExoPlayer's own requests (from frame timings, which a variable frame rate changes as it plays, each
  *   change blanking the TV) are off. Other rates (15, 12.5, 18, variable ones) leave the display alone.
- * - **A reset after HDR.** On the onn 4K Plus, after an HDR or Dolby Vision video the box goes back to SDR
- *   but the TV's colors stay wrong until the display mode changes (by hand: another resolution, or the
- *   HDR settings toggled). So when the player closes after HDR on a TV, the display is reset: the window's
- *   color mode turned to HDR and back ([HdrReset.COLOR_MODE]) or the display mode switched to its
- *   neighbouring refresh rate and back ([HdrReset.MODE_BOUNCE]), which blanks the screen. Not when the
+ * - **A reset after HDR.** On the onn 4K Plus, after an HDR10 video the box goes back to SDR (one empty HDR
+ *   packet, then none) but the TV's colors stay wrong until the display mode changes (by hand: another
+ *   resolution, or the HDR settings toggled). So when the player closes after HDR on a TV, the display is
+ *   reset: switched to its neighbouring refresh rate and back ([HdrReset.MODE_BOUNCE], about a second of
+ *   blank screen), which put it right there. [HdrReset.COLOR_MODE] (the window's color mode to HDR and
+ *   back, no blanking) changed nothing at the onn's HDMI output. Not when the
  *   frame rate switched the display: going back to its own mode at the end already is a mode change.
  *
  * The switches below turn either part off in code, whatever the setting says.
@@ -44,7 +45,9 @@ import kotlin.math.abs
 object DisplayMatch {
     const val FRAME_RATE = true
     const val HDR_RESET = true
-    val HDR_RESET_METHOD = HdrReset.COLOR_MODE
+    // COLOR_MODE changed nothing at the onn's HDMI output (2026-12-03): after HDR10 the TV kept its colors.
+    // A display mode change is what puts them right.
+    val HDR_RESET_METHOD = HdrReset.MODE_BOUNCE
 
     enum class HdrReset { COLOR_MODE, MODE_BOUNCE }
 
