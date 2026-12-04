@@ -836,6 +836,7 @@ class MediaViewModel(application: Application) : AndroidViewModel(application) {
      */
     fun returnedFromBackground() {
         com.vargon.weirdstreamer.api.ApiClient.dropConnections(*listOfNotNull(runCatching { WeirdStreamerApplication.getOkHttpClient() }.getOrNull()).toTypedArray())
+        lockIfPinned()
         if (selectedVideoPath != null || selectedImagePath != null || selectedPdfPath != null || guideOpen != null) return
         val source = currentSource ?: return
         Log.i("MediaViewModel", "Back from the background: ${if (errorMessage != null || authRequiredSource != null) "loading again" else "refreshing"}")
@@ -1273,8 +1274,11 @@ class MediaViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    /** An account chosen on the source list that has a PIN: asked for before it opens. */
-    data class PinRequest(val provider: SourceProvider, val address: String, val username: String)
+    /**
+     * An account chosen on the source list that has a PIN: asked for before it opens. [relock]: the account
+     * open when the app came back from the background, asked for again before it's shown.
+     */
+    data class PinRequest(val provider: SourceProvider, val address: String, val username: String, val relock: Boolean = false)
     var pinRequest by mutableStateOf<PinRequest?>(null)
         private set
 
@@ -1293,23 +1297,53 @@ class MediaViewModel(application: Application) : AndroidViewModel(application) {
         openAccount(provider, address, username)
     }
 
-    /** The PIN typed for [pinRequest]: right opens the account. */
+    /**
+     * Back from the background with an account open that has a PIN on this device: what was open is
+     * closed (a video, photo, document or the Guide, which would play on under the prompt) and the
+     * screen covered until its PIN is given again; Cancel goes back to the source list.
+     */
+    private fun lockIfPinned() {
+        if (pinRequest != null) return
+        val source = currentSource ?: return
+        if (source.typeId != "SERVER") return
+        val provider = sourceProviders.firstOrNull { it.typeId == source.typeId } ?: return
+        val address = source.serverAddress
+        val username = credentialManager.getServerAccount(address) ?: return
+        if (!pins.has(address, username)) return
+        Log.i("MediaViewModel", "Back from the background: asking for the account's PIN again")
+        selectedVideoPath?.let { stopPlayback(it) }
+        selectedImagePath?.let { closeImage(it) }
+        selectedPdfPath?.let { closePdf(it) }
+        closeGuide()
+        pinRequest = PinRequest(provider, address, username, relock = true)
+    }
+
+    /** True while the open account waits for its PIN again: the app shows nothing of it. */
+    val locked: Boolean get() = pinRequest?.relock == true
+
+    /** The PIN typed for [pinRequest]: right opens the account (or uncovers it, after the background). */
     fun pinEntered(code: String): AccountPins.Check {
         val request = pinRequest ?: return AccountPins.Check.Right
         val result = pins.check(request.address, request.username, code)
         if (result is AccountPins.Check.Right) {
             pinRequest = null
-            openAccount(request.provider, request.address, request.username)
+            if (!request.relock) openAccount(request.provider, request.address, request.username)
         }
         return result
     }
 
-    fun cancelPin() { pinRequest = null }
+    /** No PIN: back on the source list (after the background, the open account is closed). */
+    fun cancelPin() {
+        val request = pinRequest ?: return
+        pinRequest = null
+        if (request.relock) returnToSourceSelection()
+    }
 
     /** The PIN is forgotten: the account's password (or a TV's code) signs it in instead, and clears the PIN. */
     fun usePasswordInstead() {
         val request = pinRequest ?: return
         pinRequest = null
+        if (request.relock) returnToSourceSelection()
         pinResetFor = request.address to request.username
         lastServer = request.address
         currentRepository = null

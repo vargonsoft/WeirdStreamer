@@ -58,10 +58,12 @@ struct AuthRequest: Identifiable {
 }
 
 /// An account chosen on the source list that has a PIN on this phone: asked for before it opens.
+/// `relock`: the account open when the app came back from the background, asked for again before it's shown.
 struct PinRequest: Identifiable, Equatable {
     var id: String { "\(address)|\(username)" }
     let address: String
     let username: String
+    var relock = false
 }
 
 /// An account on a server's row: its name, and whether its sign-in is still good here.
@@ -215,21 +217,46 @@ final class AppModel {
         openAccount(address, username)
     }
 
-    /// The PIN typed for `pinRequest`: right opens the account.
+    /// Back from the background with an account open that has a PIN on this phone (Android's
+    /// `lockIfPinned`): what was open is closed (a video, photo, document or the Guide, which would play
+    /// on under the prompt; Settings closes in `RootView`) and the screen covered until its PIN is given
+    /// again; Cancel goes back to the source list.
+    private func lockIfPinned() {
+        guard pinRequest == nil, let address = currentAddress, let username = currentAccount,
+              PinStore.shared.has(address, username) else { return }
+        playing = nil
+        viewingImage = nil
+        viewingPdf = nil
+        guideOpen = nil
+        pinRequest = PinRequest(address: address, username: username, relock: true)
+    }
+
+    /// True while the open account waits for its PIN again: nothing of it shows.
+    var locked: Bool { pinRequest?.relock == true }
+
+    /// The PIN typed for `pinRequest`: right opens the account (or uncovers it, after the background).
     func pinEntered(_ pin: String) -> PinStore.Check {
         guard let request = pinRequest else { return .right }
         let result = PinStore.shared.check(request.address, request.username, pin: pin)
         if result == .right {
             pinRequest = nil
-            openAccount(request.address, request.username)
+            if !request.relock { openAccount(request.address, request.username) }
         }
         return result
+    }
+
+    /// No PIN: back on the source list (after the background, the open account is closed).
+    func cancelPin() {
+        guard let request = pinRequest else { return }
+        pinRequest = nil
+        if request.relock { returnToSourceSelection() }
     }
 
     /// The PIN is forgotten: the account's password signs it in instead, and clears the PIN.
     func usePasswordInstead() {
         guard let request = pinRequest else { return }
         pinRequest = nil
+        if request.relock { returnToSourceSelection() }
         pinResetFor = request
         authRequest = AuthRequest(address: request.address, username: request.username, title: "Sign in again")
     }
@@ -911,6 +938,7 @@ final class AppModel {
     /// error. Not while a video, photo or the Guide is open: those keep themselves current.
     func returnedFromBackground() {
         guard let client, currentAddress != nil else { return }
+        lockIfPinned()
         Task {
             await client.session.flush() // later requests go on new connections
             listenForThumbnails()

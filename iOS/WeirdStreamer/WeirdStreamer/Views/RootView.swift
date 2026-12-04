@@ -17,6 +17,8 @@ struct RootView: View {
                 TopBar(showAddSource: $showAddSource, showSettings: $showSettings)
                 content
             }
+            // Back from the background to an account with a PIN: nothing of it shows behind the prompt.
+            if model.locked { ThemeBackground() }
         }
         .themed()
         .gesture(backSwipe)
@@ -56,6 +58,7 @@ struct RootView: View {
                 .environment(model)
         }
         .onChange(of: showSettings) { _, open in model.settingsOpen = open }
+        .onChange(of: model.locked) { _, locked in if locked { showSettings = false } }
         .fullScreenCover(item: Binding(get: { model.viewingImage }, set: { model.viewingImage = $0 })) { entry in
             ImageViewer(start: entry).environment(model)
         }

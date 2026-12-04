@@ -8,6 +8,7 @@ import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.*
@@ -95,6 +96,8 @@ class MainActivity : ComponentActivity() {
         val selectedImage = viewModel.selectedImagePath
         val selectedPdf = viewModel.selectedPdfPath
         UpdateChecks(viewModel)
+        // Back from the background to an account with a PIN: Settings closes with what else was open.
+        LaunchedEffect(viewModel.locked) { if (viewModel.locked) showSettings = false }
 
         // Keep screen on when viewing media
         val isViewingMedia = selectedVideo != null || selectedImage != null || selectedPdf != null || viewModel.guideOpen != null
@@ -197,5 +200,15 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+
+        // The account's PIN: chosen on the source list, or asked for again back from the background,
+        // when nothing of the account shows behind it.
+        if (viewModel.locked) {
+            val cover = if (isTv) androidx.tv.material3.MaterialTheme.colorScheme.background
+                else androidx.compose.material3.MaterialTheme.colorScheme.background
+            androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()
+                .background(cover.copy(alpha = 1f)))
+        }
+        if (isTv) TvPinPrompt(viewModel) else PhonePinPrompt(viewModel)
     }
 }

@@ -172,7 +172,7 @@ struct PinDialog: View {
     @State private var lockedUntil: Date?
 
     var body: some View {
-        PhoneDialog(title: "\(request.username)'s PIN", onDismiss: { model.pinRequest = nil }) {
+        PhoneDialog(title: "\(request.username)'s PIN", onDismiss: { model.cancelPin() }) {
             VStack(alignment: .leading, spacing: 8) {
                 TimelineView(.periodic(from: .now, by: 0.5)) { context in
                     let locked = lockedUntil.map { $0 > context.date } ?? false
@@ -191,7 +191,7 @@ struct PinDialog: View {
                     .font(.footnote).foregroundStyle(Palette.accent)
             }
         } buttons: {
-            Button("Cancel") { model.pinRequest = nil }.buttonStyle(PhoneSecondaryButtonStyle())
+            Button("Cancel") { model.cancelPin() }.buttonStyle(PhoneSecondaryButtonStyle())
             Button("Open", action: submit).buttonStyle(PhoneButtonStyle()).disabled(pin.isEmpty)
         }
         .onAppear {

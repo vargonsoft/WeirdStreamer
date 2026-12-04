@@ -894,6 +894,11 @@ destination that isn't connected, or a failed install, makes it exit non-zero.
   Forgotten: "Use the password instead" (the TV: hold OK) signs the account in again, and only a sign-in
   that works for that same account clears the PIN. Signing the account out (Android) or removing its
   server clears it. SMB accounts have none.
+  Coming back from the background (`returnedFromBackground`; not from picture-in-picture, which never stops
+  the app) with such an account open asks for it again (`lockIfPinned`, a `PinRequest` with `relock`): a video,
+  photo, document, the Guide and Settings are closed, and the screen is covered (`locked`) while the prompt
+  shows (drawn by `MainActivity` / `RootView`, over everything). The right PIN uncovers the account; Cancel
+  and "Use the password instead" go back to the source list first.
 - **Server certificates (apps):** home servers often have self-signed certificates, so the apps
   trust a saved server's certificate whatever it is, but only that one: its SHA-256 is kept when
   the server is added (from the address check), or at the first connection of a server saved
