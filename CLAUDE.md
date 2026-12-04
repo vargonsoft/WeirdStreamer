@@ -609,7 +609,9 @@ destination that isn't connected, or a failed install, makes it exit non-zero.
     off. Closing a viewing that showed HDR or Dolby Vision on a TV, when the display mode didn't change while
     playing, resets the display 2 s later (`HDR_RESET_METHOD`: the window's color mode to HDR and back, or a
     switch to the neighbouring refresh rate and back): on the onn the TV kept HDR's colors after the box went
-    back to SDR, until the display mode changed. Untested on the onn so far.
+    back to SDR, until the display mode changed. Tried on the onn (2026-12-03, "Match content frame rate" Always):
+    a 24 fps Dolby Vision film switched the TV to 4K 24 Hz and back to 59.94 Hz on closing, which fixed the colors;
+    with the box's setting at Never (no switch), the color-mode reset alone fixed them.
   - Transcode modes come from `transcodeModes` in `UiUtils.kt`, picked in a D-pad dialog in
     `PlayerDialogs.kt`. `transcodeQuery()` caps the height at what the hardware decodes.
   - Any playback error on the original switches to Compatibility (Auto), and so does a track
