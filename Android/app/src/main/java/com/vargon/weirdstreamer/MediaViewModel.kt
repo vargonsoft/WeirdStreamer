@@ -835,8 +835,18 @@ class MediaViewModel(application: Application) : AndroidViewModel(application) {
      * error. Not while a video, photo or the Guide is open: those keep themselves current.
      */
     fun returnedFromBackground() {
-        com.vargon.weirdstreamer.api.ApiClient.dropConnections(*listOfNotNull(runCatching { WeirdStreamerApplication.getOkHttpClient() }.getOrNull()).toTypedArray())
         lockIfPinned()
+        viewModelScope.launch {
+            // Off the main thread: closing a TLS connection writes to it (its close_notify), which Android
+            // refuses there (NetworkOnMainThreadException).
+            withContext(Dispatchers.IO) {
+                com.vargon.weirdstreamer.api.ApiClient.dropConnections(*listOfNotNull(runCatching { WeirdStreamerApplication.getOkHttpClient() }.getOrNull()).toTypedArray())
+            }
+            refreshAfterBackground()
+        }
+    }
+
+    private fun refreshAfterBackground() {
         if (selectedVideoPath != null || selectedImagePath != null || selectedPdfPath != null || guideOpen != null) return
         val source = currentSource ?: return
         Log.i("MediaViewModel", "Back from the background: ${if (errorMessage != null || authRequiredSource != null) "loading again" else "refreshing"}")
