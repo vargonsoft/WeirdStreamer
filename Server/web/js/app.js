@@ -3915,6 +3915,8 @@ async function emptyTrash() {
 async function showHardwareSettings(streaming) {
     const status = document.getElementById('hardware-status');
     const options = document.getElementById('hardware-options');
+    const details = document.getElementById('hardware-details');
+    details.hidden = true;
     let report;
     try {
         report = await api.request('/api/admin/hardware');
@@ -3932,15 +3934,17 @@ async function showHardwareSettings(streaming) {
         return;
     }
     const gpus = report.gpus.map(g => g.name).join(', ');
-    const problems = (report.problems || []).map(p => `${p.encoder} on ${p.gpu}: ${p.reason}`);
+    // Everything the server's check found (its log's [HARDWARE] lines): drivers, ffmpeg, where HDR is
+    // tone mapped, and why an encoder doesn't work.
+    details.replaceChildren(...(report.details || []).map(line => el('li', null, line)));
+    details.hidden = !(report.details || []).length;
     if (!report.encoders.length) {
         status.textContent = (gpus ? `Graphics: ${gpus}. None of it can encode with this server's ffmpeg, so ` :
-            'No graphics hardware was found, so ') + 'transcodes are encoded by the CPU (x264).' +
-            (problems.length ? ' ' + problems.join('. ') + '.' : '');
+            'No graphics hardware was found, so ') + 'transcodes are encoded by the CPU (x264).';
         options.hidden = true;
         return;
     }
-    status.textContent = `Graphics: ${gpus}.` + (problems.length ? ` Not usable: ${problems.join('. ')}.` : '');
+    status.textContent = `Graphics: ${gpus}.`;
     const select = document.getElementById('hardware-encoder');
     select.innerHTML = '';
     select.appendChild(new Option('The CPU (x264)', ''));

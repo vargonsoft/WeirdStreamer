@@ -3151,6 +3151,15 @@ header h1 {
     line-height: 1.5;
 }
 
+.hardware-details {
+    font-size: 13px;
+    color: var(--muted-text);
+    margin: 4px 0 10px;
+    padding-left: 20px;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+}
+
 /* A folder with a picture from inside it in its front (the icon's body is x 2-22, y 6-20 of 24). */
 .folder-preview {
     position: relative;

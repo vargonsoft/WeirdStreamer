@@ -762,7 +762,8 @@ data class HardwareEncoder(
     @SerializedName("name") val name: String,
     @SerializedName("gpu") val gpu: String,
     @SerializedName("vendor") val vendor: String,
-    @SerializedName("sessions") val sessions: Int = 0 // encodes the driver allows at once, 0 no limit
+    @SerializedName("sessions") val sessions: Int = 0, // encodes the driver allows at once, 0 no limit
+    @SerializedName("tone_map") val toneMap: String? = null // the GPU tone mapping its HDR transcodes, null the CPU
 )
 
 data class HardwareProblem(
@@ -842,7 +843,10 @@ data class HardwareReport(
     @SerializedName("checking") val checking: Boolean,
     @SerializedName("gpus") val gpus: List<HardwareGpu>? = null,
     @SerializedName("encoders") val encoders: List<HardwareEncoder>? = null,
-    @SerializedName("problems") val problems: List<HardwareProblem>? = null
+    @SerializedName("problems") val problems: List<HardwareProblem>? = null,
+    @SerializedName("cpu_tone_map") val cpuToneMap: Boolean = false, // ffmpeg can tone map HDR on the CPU
+    /** Everything the server's check found, a line each, as its log has them. */
+    @SerializedName("details") val details: List<String>? = null
 )
 
 // ---- Fixing TMDB matches (admins; the web's Fix dialog) ----

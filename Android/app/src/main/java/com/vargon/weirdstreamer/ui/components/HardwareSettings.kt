@@ -32,17 +32,18 @@ object HardwareSettings {
         return match?.let { key(it) } ?: key(encoder, device)
     }
 
-    /** What the server has: "Graphics: NVIDIA GeForce GTX 1060 6GB." and what doesn't work. */
+    /**
+     * What the server has ("Graphics: NVIDIA GeForce GTX 1060 6GB."), then everything its check found,
+     * a line each (its log's [HARDWARE] lines: drivers, ffmpeg, where HDR is tone mapped, what doesn't work).
+     */
     fun status(report: HardwareReport): String {
         if (report.checking) return "Checking the server's graphics hardware…"
         val gpus = report.gpus.orEmpty().joinToString(", ") { it.name }
-        val problems = report.problems.orEmpty().joinToString(". ") { "${it.encoder} on ${it.gpu}: ${it.reason}" }
-        if (report.encoders.isNullOrEmpty()) {
-            return (if (gpus.isNotEmpty()) "Graphics: $gpus. None of it can encode with this server's ffmpeg, so "
-                else "No graphics hardware was found, so ") + "transcodes are encoded by the CPU (x264)." +
-                (if (problems.isNotEmpty()) " $problems." else "")
-        }
-        return "Graphics: $gpus." + if (problems.isNotEmpty()) " Not usable: $problems." else ""
+        val summary = if (report.encoders.isNullOrEmpty()) {
+            (if (gpus.isNotEmpty()) "Graphics: $gpus. None of it can encode with this server's ffmpeg, so "
+                else "No graphics hardware was found, so ") + "transcodes are encoded by the CPU (x264)."
+        } else "Graphics: $gpus."
+        return (listOf(summary) + report.details.orEmpty().map { "• $it" }).joinToString("\n")
     }
 
     /** What the chosen key means for transcodes. */

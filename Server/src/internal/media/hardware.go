@@ -62,6 +62,11 @@ type HardwareReport struct {
 	Encoders []HardwareEncoder `json:"encoders"`
 	Problems []HardwareProblem `json:"problems,omitempty"`
 	FFmpeg   string            `json:"ffmpeg,omitempty"` // ffmpeg's version
+	// CPUToneMap: ffmpeg has the filters the CPU tone maps HDR with (zscale, tonemap).
+	CPUToneMap bool `json:"cpu_tone_map"`
+	// Details is everything the check found, a line each, as the log has it: Settings lists them,
+	// so nobody needs the log to know.
+	Details []string `json:"details"`
 }
 
 var hardware struct {
@@ -74,7 +79,7 @@ var hardware struct {
 func DetectHardware() {
 	hardware.once.Do(func() {
 		hardware.Lock()
-		hardware.report = HardwareReport{Checking: true, GPUs: []GPU{}, Encoders: []HardwareEncoder{}}
+		hardware.report = HardwareReport{Checking: true, GPUs: []GPU{}, Encoders: []HardwareEncoder{}, Details: []string{}}
 		hardware.Unlock()
 		go func() {
 			r := detectHardware()
@@ -96,8 +101,19 @@ func WaitForHardware(limit time.Duration) {
 
 // logHardware writes what the startup check found, and what Settings has chosen, to the log.
 func logHardware(r HardwareReport) {
+	for _, line := range r.Details {
+		log.Print("[HARDWARE] " + line)
+	}
+	log.Printf("[HARDWARE] %s", HardwareSetting())
+}
+
+// hardwareDetails is what the check found, a line each, for the log and Settings: the GPUs, ffmpeg,
+// each encoder that works and where its transcodes' HDR is tone mapped, the CPU's tone mapping, and
+// each encoder that doesn't work and why.
+func hardwareDetails(r HardwareReport) []string {
+	lines := []string{}
 	if len(r.GPUs) == 0 {
-		log.Printf("[HARDWARE] No GPU found")
+		lines = append(lines, "No GPU found")
 	}
 	for _, g := range r.GPUs {
 		details := []string{}
@@ -109,35 +125,42 @@ func logHardware(r HardwareReport) {
 				details = append(details, d)
 			}
 		}
-		line := "[HARDWARE] GPU: " + g.Name
+		line := "GPU: " + g.Name
 		if len(details) > 0 {
 			line += "; " + strings.Join(details, ", ")
 		}
-		log.Print(line)
+		lines = append(lines, line)
 	}
 	if r.FFmpeg != "" {
-		log.Printf("[HARDWARE] ffmpeg %s", r.FFmpeg)
+		lines = append(lines, "ffmpeg "+r.FFmpeg)
 	} else {
-		log.Printf("[HARDWARE] ffmpeg can't be run: is it installed, and on the server's PATH?")
+		lines = append(lines, "ffmpeg can't be run: is it installed, and on the server's PATH?")
 	}
 	for _, e := range r.Encoders {
 		if e.Sessions > 0 {
-			log.Printf("[HARDWARE] %s on %s works, %d encodes at once (the driver's limit)", e.Name, e.GPU, e.Sessions)
+			lines = append(lines, fmt.Sprintf("%s on %s works, %d encodes at once (the driver's limit)", e.Name, e.GPU, e.Sessions))
 		} else {
-			log.Printf("[HARDWARE] %s on %s works", e.Name, e.GPU)
+			lines = append(lines, fmt.Sprintf("%s on %s works", e.Name, e.GPU))
 		}
 		if e.ToneMap != "" {
-			log.Printf("[HARDWARE] %s's transcodes tone map HDR on %s (libplacebo)", e.Name, e.ToneMap)
+			lines = append(lines, fmt.Sprintf("%s's transcodes tone map HDR on %s (libplacebo)", e.Name, e.ToneMap))
 		} else if e.ID == "vaapi" {
-			log.Printf("[HARDWARE] %s's transcodes tone map HDR on the CPU (Quick Sync's tone map on the GPU, where it works)", e.Name)
+			lines = append(lines, fmt.Sprintf("%s's transcodes tone map HDR on the CPU (Quick Sync's tone map on the GPU, where it works)", e.Name))
 		} else if e.ID != "videotoolbox" {
-			log.Printf("[HARDWARE] %s's transcodes tone map HDR on the CPU (libplacebo over Vulkan didn't work on a GPU)", e.Name)
+			lines = append(lines, fmt.Sprintf("%s's transcodes tone map HDR on the CPU (libplacebo over Vulkan didn't work on a GPU)", e.Name))
+		}
+	}
+	if r.FFmpeg != "" {
+		if r.CPUToneMap {
+			lines = append(lines, "The CPU tone maps HDR with zscale (zimg)")
+		} else {
+			lines = append(lines, "ffmpeg has no zscale (zimg) or tonemap filter: HDR the CPU transcodes isn't tone mapped (washed out)")
 		}
 	}
 	for _, p := range r.Problems {
-		log.Printf("[HARDWARE] %s on %s doesn't work: %s", p.Encoder, p.GPU, p.Reason)
+		lines = append(lines, fmt.Sprintf("%s on %s doesn't work: %s", p.Encoder, p.GPU, p.Reason))
 	}
-	log.Printf("[HARDWARE] %s", HardwareSetting())
+	return lines
 }
 
 // HardwareSetting says what encodes transcodes' and downloads' video now, for the log: the
@@ -255,6 +278,8 @@ func detectHardware() HardwareReport {
 			try("videotoolbox", g)
 		}
 	}
+	r.CPUToneMap = r.FFmpeg != "" && canToneMap()
+	r.Details = hardwareDetails(r)
 	return r
 }
 

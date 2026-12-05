@@ -469,7 +469,9 @@ destination that isn't connected, or a failed install, makes it exit non-zero.
   `[HARDWARE]` line per GPU (`gpuName`; its kernel driver, NVIDIA's driver version and memory, a
   Mac's shared memory, the render node), ffmpeg's version, each encoder that works or doesn't and
   why, and the setting in effect (`HardwareSetting`: the encoder and its limit, off though one works,
-  or chosen but not working here); an admin's change in Settings logs it again. Settings (web Server › Streaming,
+  or chosen but not working here); an admin's change in Settings logs it again. Those lines (all but the setting) are built once (`hardwareDetails`) and are also the report's
+  `details`, which every client's Settings lists under the hardware summary (with where HDR is tone mapped: the
+  encoder's `tone_map`, and the report's `cpu_tone_map`, ffmpeg's zscale), so nothing needs the log. Settings (web Server › Streaming,
   phone and iPhone Server tab, TV Settings › Hardware encoding, admins only) shows that and, when
   something works, the choice (`streaming.hardwareEncoder` nvenc/qsv/vaapi, `hardwareDevice` the
   render node) and `hardwareMaxTranscodes` (0 no limit, streams and downloads together). At startup

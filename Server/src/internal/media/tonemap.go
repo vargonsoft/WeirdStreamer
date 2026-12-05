@@ -2,7 +2,6 @@ package media
 
 import (
 	"context"
-	"log"
 	"os/exec"
 	"regexp"
 	"slices"
@@ -37,7 +36,8 @@ var toneMapCheck struct {
 }
 
 // canToneMap reports whether ffmpeg has the filters toneMapFilter needs (zscale needs zimg, which
-// some builds lack). Without them HDR is encoded as before, washed out, and the log says so once.
+// some builds lack). Without them HDR is encoded as before, washed out; the hardware check (its
+// Details: the log and Settings) says so.
 func canToneMap() bool {
 	toneMapCheck.once.Do(func() {
 		out, err := commandOutput(15*time.Second, "ffmpeg", "-hide_banner", "-filters")
@@ -51,9 +51,6 @@ func canToneMap() bool {
 			}
 		}
 		toneMapCheck.ok = has["zscale"] && has["tonemap"]
-		if !toneMapCheck.ok {
-			log.Printf("[TRANSCODE] ffmpeg has no zscale (zimg) or tonemap filter: HDR videos are transcoded without tone mapping (washed out)")
-		}
 	})
 	return toneMapCheck.ok
 }

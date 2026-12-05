@@ -150,3 +150,35 @@ func TestFFmpegMissing(t *testing.T) {
 		t.Fatalf("got %v, want ffmpeg isn't installed", err)
 	}
 }
+
+// Settings lists what the check found as the log has it, HDR's tone mapping included.
+func TestHardwareDetailsSayWhereHDRIsToneMapped(t *testing.T) {
+	r := HardwareReport{
+		GPUs:   []GPU{{Name: "Intel Graphics (Meteor Lake-P)", Vendor: "intel", Device: "/dev/dri/renderD128", Driver: "i915"}},
+		FFmpeg: "7.1",
+		Encoders: []HardwareEncoder{
+			{ID: "qsv", Name: "Quick Sync", GPU: "Intel Graphics (Meteor Lake-P)", ToneMap: "Intel(R) Graphics (MTL)"},
+			{ID: "vaapi", Name: "VA-API", GPU: "Intel Graphics (Meteor Lake-P)"},
+		},
+		Problems:   []HardwareProblem{{GPU: "Other", Encoder: "NVENC", Reason: "no driver"}},
+		CPUToneMap: false,
+	}
+	want := []string{
+		"GPU: Intel Graphics (Meteor Lake-P); driver i915, /dev/dri/renderD128",
+		"ffmpeg 7.1",
+		"Quick Sync on Intel Graphics (Meteor Lake-P) works",
+		"Quick Sync's transcodes tone map HDR on Intel(R) Graphics (MTL) (libplacebo)",
+		"VA-API on Intel Graphics (Meteor Lake-P) works",
+		"VA-API's transcodes tone map HDR on the CPU (Quick Sync's tone map on the GPU, where it works)",
+		"ffmpeg has no zscale (zimg) or tonemap filter: HDR the CPU transcodes isn't tone mapped (washed out)",
+		"NVENC on Other doesn't work: no driver",
+	}
+	got := hardwareDetails(r)
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("details:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	r.CPUToneMap = true
+	if got := hardwareDetails(r); got[6] != "The CPU tone maps HDR with zscale (zimg)" {
+		t.Errorf("with zscale: %q", got[6])
+	}
+}

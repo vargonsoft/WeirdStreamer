@@ -6,12 +6,16 @@ struct HardwareReport: Decodable {
     struct Encoder: Decodable {
         let id: String; let device: String?; let name: String; let gpu: String; let vendor: String
         let sessions: Int? // encodes the driver allows at once; nil or 0, no limit
+        let toneMap: String? // the GPU tone mapping its HDR transcodes; nil, the CPU
     }
     struct Problem: Decodable { let gpu: String; let encoder: String; let reason: String }
     let checking: Bool
     let gpus: [GPU]?
     let encoders: [Encoder]?
     let problems: [Problem]?
+    var cpuToneMap: Bool? = nil // ffmpeg can tone map HDR on the CPU
+    /// Everything the server's check found, a line each, as its log has them.
+    var details: [String]? = nil
 }
 
 /// Hardware encoding's choices and texts, as Android's HardwareSettings and the web's: the CPU or
@@ -41,16 +45,17 @@ enum HardwareSettings {
         return list
     }
 
+    /// What the server has ("Graphics: …."), then everything its check found, a line each (its log's
+    /// [HARDWARE] lines: drivers, ffmpeg, where HDR is tone mapped, what doesn't work).
     static func status(_ r: HardwareReport) -> String {
         if r.checking { return "Checking the server's graphics hardware…" }
         let gpus = (r.gpus ?? []).map(\.name).joined(separator: ", ")
-        let problems = (r.problems ?? []).map { "\($0.encoder) on \($0.gpu): \($0.reason)" }.joined(separator: ". ")
-        if (r.encoders ?? []).isEmpty {
-            return (gpus.isEmpty ? "No graphics hardware was found, so " :
-                    "Graphics: \(gpus). None of it can encode with this server's ffmpeg, so ") +
-                "transcodes are encoded by the CPU (x264)." + (problems.isEmpty ? "" : " \(problems).")
-        }
-        return "Graphics: \(gpus)." + (problems.isEmpty ? "" : " Not usable: \(problems).")
+        let summary = (r.encoders ?? []).isEmpty
+            ? (gpus.isEmpty ? "No graphics hardware was found, so " :
+                "Graphics: \(gpus). None of it can encode with this server's ffmpeg, so ") +
+                "transcodes are encoded by the CPU (x264)."
+            : "Graphics: \(gpus)."
+        return ([summary] + (r.details ?? []).map { "• " + $0 }).joined(separator: "\n")
     }
 
     static func note(_ r: HardwareReport, chosen: String) -> String {

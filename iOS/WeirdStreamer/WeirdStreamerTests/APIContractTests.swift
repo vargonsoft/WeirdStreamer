@@ -203,6 +203,20 @@ struct APIContractTests {
         #expect(!r.checking && r.gpus == nil && r.encoders == nil && r.problems == nil)
     }
 
+    @Test func hardwareReportDetailsAndToneMapping() throws {
+        // Settings lists everything the check found (the log's [HARDWARE] lines), HDR's tone mapping included.
+        let r = try decode(HardwareReport.self, #"""
+            {"checking":false,"gpus":[{"name":"Intel Graphics (Meteor Lake-P)","vendor":"intel","device":"/dev/dri/renderD128","driver":"i915"}],
+             "encoders":[{"id":"qsv","device":"/dev/dri/renderD128","name":"Quick Sync","gpu":"Intel Graphics (Meteor Lake-P)","vendor":"intel","tone_map":"Intel(R) Graphics (MTL)"}],
+             "ffmpeg":"7.1","cpu_tone_map":true,
+             "details":["GPU: Intel Graphics (Meteor Lake-P); driver i915, /dev/dri/renderD128","Quick Sync's transcodes tone map HDR on Intel(R) Graphics (MTL) (libplacebo)"]}
+            """#)
+        #expect(r.encoders?.first?.toneMap == "Intel(R) Graphics (MTL)" && r.cpuToneMap == true)
+        #expect(HardwareSettings.status(r) == "Graphics: Intel Graphics (Meteor Lake-P).\n" +
+            "• GPU: Intel Graphics (Meteor Lake-P); driver i915, /dev/dri/renderD128\n" +
+            "• Quick Sync's transcodes tone map HDR on Intel(R) Graphics (MTL) (libplacebo)")
+    }
+
     // MARK: Thumbnail updates (server-sent events)
 
     @Test func thumbnailEvents() {
