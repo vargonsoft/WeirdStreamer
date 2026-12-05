@@ -136,6 +136,22 @@ class CredentialManager(context: Context) {
 
     fun getMatchDisplay(): Boolean = sharedPreferences.getBoolean("match_display", true)
 
+    // The TV's start delays: seconds a video waits, paused, while the TV changes its display mode for it or
+    // goes into HDR (this device's; off unless turned on, then 3 s unless changed)
+    fun setSwitchStartDelay(on: Boolean, seconds: Int) {
+        sharedPreferences.edit().putBoolean("switch_start_delay_on", on).putInt("switch_start_delay", seconds).apply()
+    }
+
+    fun getSwitchStartDelayOn(): Boolean = sharedPreferences.getBoolean("switch_start_delay_on", false)
+    fun getSwitchStartDelay(): Int = sharedPreferences.getInt("switch_start_delay", 3)
+
+    fun setHdrStartDelay(on: Boolean, seconds: Int) {
+        sharedPreferences.edit().putBoolean("hdr_start_delay_on", on).putInt("hdr_start_delay", seconds).apply()
+    }
+
+    fun getHdrStartDelayOn(): Boolean = sharedPreferences.getBoolean("hdr_start_delay_on", false)
+    fun getHdrStartDelay(): Int = sharedPreferences.getInt("hdr_start_delay", 3)
+
     // The Guide: a show that plays to its end while its channel is on is marked watched (this device's; off unless turned on)
     fun setGuideMarksWatched(on: Boolean) {
         sharedPreferences.edit().putBoolean("guide_marks_watched", on).apply()

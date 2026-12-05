@@ -152,6 +152,19 @@ class MediaViewModel(application: Application) : AndroidViewModel(application) {
     /** The display follows the video (DisplayMatch): its frame rate, and a reset after HDR. */
     var matchDisplay by mutableStateOf(credentialManager.getMatchDisplay())
         private set
+    /** The TV player's start delays (off by default): whether each is on, and its seconds (3 by default). */
+    var switchStartDelayOn by mutableStateOf(credentialManager.getSwitchStartDelayOn())
+        private set
+    var switchStartDelaySeconds by mutableStateOf(credentialManager.getSwitchStartDelay())
+        private set
+    var hdrStartDelayOn by mutableStateOf(credentialManager.getHdrStartDelayOn())
+        private set
+    var hdrStartDelaySeconds by mutableStateOf(credentialManager.getHdrStartDelay())
+        private set
+    /** Seconds the TV player waits, paused, at a video's start while the display changes its mode for it (0: none). */
+    val switchStartDelay: Int get() = if (switchStartDelayOn) switchStartDelaySeconds else 0
+    /** Seconds the TV player waits, paused, at an HDR or Dolby Vision video's start while the TV goes into HDR (0: none). */
+    val hdrStartDelay: Int get() = if (hdrStartDelayOn) hdrStartDelaySeconds else 0
 
     /** The Guide marks a show watched when it plays to its end on the channel you're watching (off by default). */
     var guideMarksWatched by mutableStateOf(credentialManager.getGuideMarksWatched())
@@ -940,6 +953,18 @@ class MediaViewModel(application: Application) : AndroidViewModel(application) {
     fun updateMatchDisplay(on: Boolean) {
         matchDisplay = on
         credentialManager.setMatchDisplay(on)
+    }
+
+    fun updateSwitchStartDelay(on: Boolean, seconds: Int = switchStartDelaySeconds) {
+        switchStartDelayOn = on
+        switchStartDelaySeconds = seconds
+        credentialManager.setSwitchStartDelay(on, seconds)
+    }
+
+    fun updateHdrStartDelay(on: Boolean, seconds: Int = hdrStartDelaySeconds) {
+        hdrStartDelayOn = on
+        hdrStartDelaySeconds = seconds
+        credentialManager.setHdrStartDelay(on, seconds)
     }
 
     fun updateRewindOnResume(on: Boolean) {

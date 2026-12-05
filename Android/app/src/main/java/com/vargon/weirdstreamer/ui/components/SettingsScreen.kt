@@ -62,6 +62,8 @@ fun SettingsScreen(viewModel: MediaViewModel, onBack: () -> Unit, onThemeChanged
     val rewindFocus = remember { FocusRequester() }
     val themeMusicFocus = remember { FocusRequester() }
     val matchDisplayFocus = remember { FocusRequester() }
+    val switchDelayFocus = remember { FocusRequester() }
+    val hdrDelayFocus = remember { FocusRequester() }
     val guideWatchedFocus = remember { FocusRequester() }
     val clearCacheFocus = remember { FocusRequester() }
     val updateFocus = remember { FocusRequester() }
@@ -191,10 +193,30 @@ fun SettingsScreen(viewModel: MediaViewModel, onBack: () -> Unit, onThemeChanged
                     }
                     TvSettingsRow("Match the display to the video",
                         "Its frame rate, as this device's Match content frame rate setting allows, and a display reset after HDR",
-                        focus = matchDisplayFocus, up = rewindFocus, down = themeMusicFocus,
+                        focus = matchDisplayFocus, up = rewindFocus, down = switchDelayFocus,
                         onClick = { viewModel.updateMatchDisplay(!viewModel.matchDisplay) }) {
                         Switch(checked = viewModel.matchDisplay, onCheckedChange = null, colors = tvSwitchColors())
                     }
+                    // Start delays, off by default: OK turns one on (3 s, or the seconds it had) or off; Left and
+                    // Right step its seconds, Left past the first turning it off and Right from off turning it on
+                    fun delayLabel(on: Boolean, s: Int) = if (on) "$s s" else "Off"
+                    fun stepDelay(on: Boolean, s: Int, by: Int, update: (Boolean, Int) -> Unit) {
+                        if (!on) { if (by > 0) update(true, s); return }
+                        val i = START_DELAYS.indexOf(s).takeIf { it >= 0 } ?: START_DELAYS.indexOf(3)
+                        if (i + by < 0) update(false, s) else update(true, START_DELAYS[(i + by).coerceAtMost(START_DELAYS.lastIndex)])
+                    }
+                    TvSettingsRow("Start delay when the display switches",
+                        "A video waits, paused, while the TV changes its refresh rate for it",
+                        focus = switchDelayFocus, up = matchDisplayFocus, down = hdrDelayFocus,
+                        stepValue = delayLabel(viewModel.switchStartDelayOn, viewModel.switchStartDelaySeconds),
+                        onStep = { by -> stepDelay(viewModel.switchStartDelayOn, viewModel.switchStartDelaySeconds, by, viewModel::updateSwitchStartDelay) },
+                        onClick = { viewModel.updateSwitchStartDelay(!viewModel.switchStartDelayOn) }) {}
+                    TvSettingsRow("Start delay for HDR and Dolby Vision",
+                        "An HDR video waits, paused, while the TV goes into HDR",
+                        focus = hdrDelayFocus, up = switchDelayFocus, down = themeMusicFocus,
+                        stepValue = delayLabel(viewModel.hdrStartDelayOn, viewModel.hdrStartDelaySeconds),
+                        onStep = { by -> stepDelay(viewModel.hdrStartDelayOn, viewModel.hdrStartDelaySeconds, by, viewModel::updateHdrStartDelay) },
+                        onClick = { viewModel.updateHdrStartDelay(!viewModel.hdrStartDelayOn) }) {}
                     // Off, Low, Medium or High: Left and Right step, OK goes round
                     val themeChoices = listOf("Off") + THEME_VOLUMES.map { it.second }
                     val themeChoice = if (!viewModel.themeMusic) 0
@@ -204,7 +226,7 @@ fun SettingsScreen(viewModel: MediaViewModel, onBack: () -> Unit, onThemeChanged
                         viewModel.updateThemeVolume(THEME_VOLUMES[i - 1].first)
                         viewModel.updateThemeMusic(true)
                     }
-                    TvSettingsRow("Theme music on title pages", focus = themeMusicFocus, up = matchDisplayFocus, down = guideWatchedFocus,
+                    TvSettingsRow("Theme music on title pages", focus = themeMusicFocus, up = hdrDelayFocus, down = guideWatchedFocus,
                         stepValue = themeChoices[themeChoice],
                         onStep = { by -> pickTheme((themeChoice + by).coerceIn(0, themeChoices.lastIndex)) },
                         onClick = { pickTheme((themeChoice + 1) % themeChoices.size) }) {}
@@ -399,3 +421,6 @@ internal fun TvSettingsRow(
     }
     Spacer(modifier = Modifier.height(16.dp))
 }
+
+/** The TV's start delays' seconds, when on. */
+private val START_DELAYS = (1..10).toList()

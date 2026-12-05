@@ -39,7 +39,11 @@ import com.vargon.weirdstreamer.api.models.TrickplayInfo
 import com.vargon.weirdstreamer.api.models.forDiscTitle
 import com.vargon.weirdstreamer.api.models.progressTitle
 import com.vargon.weirdstreamer.ui.theme.WeirdStreamerTheme
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
 import java.io.File
@@ -136,6 +140,13 @@ fun VideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -> Uni
         }
     }
 
+    // The start is held, paused, while the TV changes its display mode for the video or goes into HDR
+    // (Settings' start delays): the TV shows nothing for a few seconds then, and the video would play on
+    // unseen. Every player made meanwhile (another transcode mode) starts paused too.
+    var startHold by remember(path) { mutableStateOf(viewModel.switchStartDelay > 0 || viewModel.hdrStartDelay > 0) }
+    // Whether the first frame shown was HDR or Dolby Vision (null: none shown yet).
+    var firstFrameHdr by remember(path) { mutableStateOf<Boolean?>(null) }
+
     val exoPlayer = remember(videoUrl) {
         val loadControl = DefaultLoadControl.Builder()
             .setBufferDurationsMs(50_000, 120_000, 5_000, 10_000)
@@ -167,7 +178,7 @@ fun VideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -> Uni
             if (resumePending && currentTranscodeMode.isOriginal) setMediaItem(mediaItem, startAtMs) else setMediaItem(mediaItem)
             resumePending = false
             prepare()
-            playWhenReady = true
+            playWhenReady = !startHold
         }
     }
 
@@ -331,6 +342,43 @@ fun VideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -> Uni
             saved < 0 -> {}
             c.originalPlays(context, saved) -> c.chooseForOriginal(saved)
             else -> chooseTranscode(1, playbackPosition, track = saved)
+        }
+    }
+
+    // The start delays: the video's first frame shows, paused, until the TV has changed its display mode
+    // for the video's frame rate (when it will: DisplayMatch.willSwitch) and gone into HDR, then plays.
+    // Both waits run at once, each from its own event: the mode change, and an HDR first frame.
+    val playerNow by rememberUpdatedState(exoPlayer)
+    LaunchedEffect(path) {
+        if (!startHold) return@LaunchedEffect
+        val activity = context.findActivity()
+        val startMode = activity?.let { DisplayMatch.modeId(it) }
+        coroutineScope {
+            launch {
+                val wait = viewModel.switchStartDelay
+                if (wait <= 0 || activity == null || !viewModel.matchDisplay || !DisplayMatch.FRAME_RATE) return@launch
+                choice?.load()
+                val rate = DisplayMatch.contentRate(choice?.frameRate ?: 0.0) ?: return@launch
+                if (DisplayMatch.modeId(activity) == startMode && !DisplayMatch.willSwitch(activity, rate)) return@launch
+                val switched = withTimeoutOrNull(5_000) {
+                    while (DisplayMatch.modeId(activity) == startMode) delay(100)
+                } != null
+                Log.i("DisplayMatch", "Start held for the display's switch to $rate fps (switched: $switched, then $wait s)")
+                if (switched) delay(wait * 1000L)
+            }
+            launch {
+                val wait = viewModel.hdrStartDelay
+                if (wait <= 0) return@launch
+                val hdr = withTimeoutOrNull(30_000) { snapshotFlow { firstFrameHdr }.filterNotNull().first() } ?: false
+                if (hdr) {
+                    Log.i("DisplayMatch", "Start held $wait s for HDR")
+                    delay(wait * 1000L)
+                }
+            }
+        }
+        if (startHold) { // not started by hand meanwhile
+            startHold = false
+            playerNow.playWhenReady = true
         }
     }
 
@@ -527,6 +575,9 @@ fun VideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -> Uni
                 val videoSize = exoPlayer.videoSize
                 if (videoSize.width > 0 && videoSize.height > 0) videoAspectRatio = videoSize.width.toFloat() / videoSize.height.toFloat()
             }
+            override fun onRenderedFirstFrame() {
+                if (firstFrameHdr == null) firstFrameHdr = DisplayMatch.isHdr(exoPlayer.currentTracks)
+            }
             override fun onTracksChanged(tracks: Tracks) {
                 applyOriginalAudio()
                 // A track with no decoder gives no error, only silence or no picture.
@@ -670,6 +721,11 @@ fun VideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -> Uni
     // Unpausing: with Settings' "Rewind 5 seconds when resuming", go back up to 5 seconds first,
     // shown like a skip back.
     fun resume() {
+        if (startHold) { // started by hand during the start delays: from where it is
+            startHold = false
+            exoPlayer.play(); isPaused = false
+            return
+        }
         if (viewModel.rewindOnResume && !exoPlayer.playWhenReady) { // paused, not just buffering
             val at = if (!isSmbSource && !currentTranscodeMode.isOriginal) exoPlayer.currentPosition + transcodeStartOffset else exoPlayer.currentPosition
             val back = minOf(RESUME_REWIND_S, at / 1000).toInt()

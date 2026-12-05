@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
+import android.hardware.display.DisplayManager
 import android.os.Build
 import android.util.Log
 import android.view.Display
@@ -65,6 +66,27 @@ object DisplayMatch {
             val f = group.getTrackFormat(i)
             group.isTrackSelected(i) && (f.sampleMimeType == MimeTypes.VIDEO_DOLBY_VISION ||
                 f.colorInfo?.colorTransfer == C.COLOR_TRANSFER_ST2084 || f.colorInfo?.colorTransfer == C.COLOR_TRANSFER_HLG)
+        }
+    }
+
+    /**
+     * Whether asking the display for [rate] will switch its mode: the box matches content frame rates Always
+     * (Seamless only never blanks the screen, Never doesn't switch), its refresh rate now isn't already a
+     * multiple of [rate], and it has a mode at this resolution that is.
+     */
+    fun willSwitch(activity: Activity, rate: Float): Boolean {
+        if (Build.VERSION.SDK_INT < 31) return false
+        val manager = activity.getSystemService(DisplayManager::class.java) ?: return false
+        if (manager.matchContentFrameRateUserPreference != DisplayManager.MATCH_CONTENT_FRAMERATE_ALWAYS) return false
+        val display = display(activity) ?: return false
+        val now = display.mode
+        fun fits(hz: Float): Boolean {
+            val times = Math.round(hz / rate)
+            return times >= 1 && abs(hz - times * rate) < 0.01f
+        }
+        if (fits(now.refreshRate)) return false
+        return display.supportedModes.any {
+            it.physicalWidth == now.physicalWidth && it.physicalHeight == now.physicalHeight && fits(it.refreshRate)
         }
     }
 
