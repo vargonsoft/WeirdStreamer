@@ -1,8 +1,10 @@
 package media
 
 import (
+	"fmt"
 	"math"
 	"math/rand"
+	"strings"
 	"testing"
 )
 
@@ -100,6 +102,72 @@ black_start:79 black_end:79.5`, 2441, 2521); got == nil || got.Start != 2487.5 {
 	// Nor is black that ends long before the end.
 	if got := blackCredits(`black_start:100 black_end:160`, 2196, 2496); got != nil {
 		t.Fatalf("black far from the end became credits: %+v", got)
+	}
+}
+
+// x2Ending is X2's last 15 minutes as BlackCredits reads them (from 7127.478 of 8027.478): the film
+// until 383 s, 133.5 s of credits on black, then 6½ minutes of credits over a dark background with
+// stretches on black. luma gives a frame's brightness at a time.
+func x2Ending(luma func(at float64) float64) string {
+	var b strings.Builder
+	for _, s := range [][2]float64{{97, 99}, {383.5, 517}, {517.5, 519}, {526.5, 539}, {551.5, 561.5}, {572, 591.5},
+		{596, 610.5}, {613.5, 614}, {616.5, 617.5}, {632.5, 633}, {634, 635.5}, {636, 636.5}, {650, 652},
+		{653.5, 660}, {661, 678}, {678.5, 687.5}, {688.5, 689}, {689.5, 713}, {715, 716}, {735.5, 736.5},
+		{738.5, 739.5}, {743.5, 745}, {745.5, 750}, {806, 813}, {815, 819.5}, {825.5, 832}, {846.5, 855},
+		{867.5, 882}, {886.5, 899.5}} {
+		fmt.Fprintf(&b, "[blackdetect @ 0x1] black_start:%g black_end:%g black_duration:%g\n", s[0], s[1], s[1]-s[0])
+	}
+	for at := 0.0; at < 900; at += 0.5 {
+		fmt.Fprintf(&b, "[Parsed_metadata_4 @ 0x2] frame:%d    pts:%d       pts_time:%g\n", int(at*2), int(at*2), at)
+		fmt.Fprintf(&b, "[Parsed_metadata_4 @ 0x2] lavfi.signalstats.YAVG=%.4f\n", 16+219*luma(at))
+	}
+	return b.String()
+}
+
+// X2's credits start on black and go on over a dark background: they start where the black does.
+func TestBlackCreditsThroughDimPicture(t *testing.T) {
+	const from, duration = 7127.478, 8027.478
+	measured := func(at float64) float64 { // X2's brightness, measured
+		switch {
+		case at < 383:
+			return 0.30
+		case at >= 383.5 && at < 517:
+			return 0.0
+		case int(at)%37 < 2: // a brighter credit card now and then
+			return 0.25
+		}
+		return 0.10
+	}
+	got := blackCredits(x2Ending(measured), from, duration)
+	if got == nil || math.Abs(got.Start-(from+383.5)) > 0.01 || got.End != duration {
+		t.Fatalf("got %+v, want credits from %.3f", got, from+383.5)
+	}
+	// Film between the stretches (5 s of a lit scene) keeps the credits to the last part.
+	lit := func(at float64) float64 {
+		if at >= 790 && at < 795 {
+			return 0.35
+		}
+		return measured(at)
+	}
+	if got := blackCredits(x2Ending(lit), from, duration); got == nil || got.Start < from+795 {
+		t.Fatalf("credits went back past a lit scene: %+v", got)
+	}
+	// Without the frames' brightness only the last stretch counts, as before.
+	out := x2Ending(measured)
+	out = out[:strings.Index(out, "[Parsed_metadata")]
+	if got := blackCredits(out, from, duration); got == nil || math.Abs(got.Start-(from+867.5)) > 0.01 {
+		t.Fatalf("got %+v without brightness, want %.3f", got, from+867.5)
+	}
+}
+
+// A dark last scene before credits on black isn't credits: no long stretch on black comes before it.
+func TestBlackCreditsDarkSceneBefore(t *testing.T) {
+	out := "black_start:250 black_end:299.5\n"
+	for at := 0.0; at < 300; at += 0.5 {
+		out += fmt.Sprintf("pts_time:%g\nlavfi.signalstats.YAVG=%.4f\n", at, 16+219*0.05)
+	}
+	if got := blackCredits(out, 2196, 2496); got == nil || got.Start != 2446 {
+		t.Fatalf("got %+v, want credits from 2446", got)
 	}
 }
 

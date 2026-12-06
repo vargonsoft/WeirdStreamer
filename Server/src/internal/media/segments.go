@@ -179,7 +179,11 @@ func SharedSegment(a, b []uint32, fromA, fromB, minLen, maxLen float64) (inA, in
 		&Segment{Start: fromB + float64(bs)*fingerprintStep, End: fromB + float64(be)*fingerprintStep}
 }
 
-var blackLine = regexp.MustCompile(`black_start:([\d.]+) black_end:([\d.]+)`)
+var (
+	blackLine = regexp.MustCompile(`black_start:([\d.]+) black_end:([\d.]+)`)
+	frameTime = regexp.MustCompile(`pts_time:([\d.]+)`)
+	frameLuma = regexp.MustCompile(`lavfi\.signalstats\.YAVG=([\d.]+)`)
+)
 
 // Credits on black: stretches at least this long, joined across gaps (a title card, a logo) of
 // up to blackGap seconds, and reaching to within blackEnd seconds of the end. A stretch shorter
@@ -191,16 +195,29 @@ const (
 	blackLead       = 4.0
 )
 
+// Credits often go on over a dim picture after their first stretch on black (X2: 2 minutes on black,
+// then 6½ over a dark background): from credits on black reaching the end, they're followed back
+// through dim frames (an average brightness under dimLuma of the range; a film's picture is well
+// above it) to an earlier stretch on black at least blackMinCredits long, as long as no more than
+// dimBreak seconds in a row aren't dim (a logo, a lit title card). A dark last scene doesn't join
+// them: it has no long stretch on black before it.
+const (
+	dimLuma  = 0.18
+	dimBreak = 3.0
+)
+
 // BlackCredits looks for credits on black in the last `span` seconds of a file: the start of the
 // stretch, reaching to near the end, where the picture is mostly black: at least 80% (a crawl of
 // white text on black is 85-90%, a title card on black more). Two frames a second are looked at: a still black screen has few keyframes, so
-// keyframes alone miss most of it.
+// keyframes alone miss most of it. Each frame's average brightness is read too, for credits that go
+// on over a dim picture.
 func BlackCredits(ctx context.Context, path string, duration, span float64) (*Segment, error) {
 	from := max(0, duration-span)
 	src := Playable(path)
 	args := append([]string{"-hide_banner", "-nostdin", "-skip_frame", "noref"}, inputFilters(src, "")...)
 	args = append(args, "-ss", fmt.Sprintf("%.3f", from), "-i", src, "-an", "-sn", "-map", "0:v:0",
-		"-vf", "fps=2,scale=320:-2,blackdetect=d=0:pic_th=0.80:pix_th=0.03", "-f", "null", "-")
+		"-vf", "fps=2,scale=320:-2,format=yuv420p,signalstats,metadata=print:key=lavfi.signalstats.YAVG,"+
+			"blackdetect=d=0:pic_th=0.80:pix_th=0.03", "-f", "null", "-")
 	cmd := backgroundCommand(ctx, "ffmpeg", args...)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
@@ -210,7 +227,8 @@ func BlackCredits(ctx context.Context, path string, duration, span float64) (*Se
 	return blackCredits(stderr.String(), from, duration), nil
 }
 
-// blackCredits reads blackdetect's output (times from `from` seconds into the file).
+// blackCredits reads blackdetect's and the frames' brightness output (times from `from` seconds into
+// the file).
 func blackCredits(output string, from, duration float64) *Segment {
 	type stretch struct{ start, end float64 }
 	var spans []stretch
@@ -224,10 +242,66 @@ func blackCredits(output string, from, duration float64) *Segment {
 			spans = append(spans, stretch{s, e})
 		}
 	}
-	for _, s := range spans {
-		if s.end-s.start >= blackMinCredits && duration-s.end <= blackEnd {
-			return &Segment{Start: s.start, End: duration}
+	frames := frameBrightness(output, from)
+	for i, s := range spans {
+		if s.end-s.start < blackMinCredits || duration-s.end > blackEnd {
+			continue
 		}
+		start := s.start
+		for j := i - 1; j >= 0; j-- {
+			p := spans[j]
+			if p.end-p.start < blackMinCredits {
+				continue // dim frames between are checked with the next long one
+			}
+			if !allDim(frames, p.end, start) {
+				break
+			}
+			start = p.start
+		}
+		return &Segment{Start: start, End: duration}
 	}
 	return nil
+}
+
+// frame is a frame's time in the file and its average brightness (0 black, 1 white).
+type frame struct{ at, luma float64 }
+
+// frameBrightness reads the frames' times and signalstats' YAVG (8-bit limited range) from the output.
+func frameBrightness(output string, from float64) []frame {
+	var frames []frame
+	at := -1.0
+	for _, line := range strings.Split(output, "\n") {
+		if m := frameTime.FindStringSubmatch(line); m != nil {
+			at, _ = strconv.ParseFloat(m[1], 64)
+		} else if m := frameLuma.FindStringSubmatch(line); m != nil && at >= 0 {
+			y, _ := strconv.ParseFloat(m[1], 64)
+			frames = append(frames, frame{from + at, max(0, (y-16)/219)})
+			at = -1
+		}
+	}
+	return frames
+}
+
+// allDim reports whether the frames from `from` to `to` are dim: none brighter than dimLuma for
+// more than dimBreak seconds in a row. Without frames there (an ffmpeg that didn't print them) a gap
+// of a second or more isn't.
+func allDim(frames []frame, from, to float64) bool {
+	seen, brightFrom := false, -1.0
+	for _, f := range frames {
+		if f.at < from || f.at >= to {
+			continue
+		}
+		seen = true
+		if f.luma <= dimLuma {
+			brightFrom = -1
+			continue
+		}
+		if brightFrom < 0 {
+			brightFrom = f.at
+		}
+		if f.at-brightFrom >= dimBreak {
+			return false
+		}
+	}
+	return seen || to-from < 1
 }

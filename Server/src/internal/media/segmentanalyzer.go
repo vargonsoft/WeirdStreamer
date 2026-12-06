@@ -23,10 +23,12 @@ import (
 // black after an episode's fingerprint match (music the episodes share before their credits), version 5
 // intros and credits from chapters (no intro chapter after the credits start; credits on through a title
 // card), version 6 the credits' later stretches from chapters (after a mid-credits scene); so videos with
-// either from chapters are looked at again too.
+// either from chapters are looked at again too. Version 7 follows credits on black back through a dim
+// picture (X2), so videos version 6 looked at are looked at again only when their credits were on black.
 const (
-	SegmentAnalysisVersion = 6
+	SegmentAnalysisVersion = 7
 	creditsRecheckFrom     = 1
+	dimCreditsFrom         = 6
 )
 
 // SegmentAnalyzer finds videos' intros and credits in the background, a folder at a time (a TV
@@ -140,10 +142,13 @@ func (a *SegmentAnalyzer) stale(path string, done database.Analysis) bool {
 	if done.Version < creditsRecheckFrom {
 		return true
 	}
+	kind, _ := a.LibraryKind(path)
+	if done.Version >= dimCreditsFrom {
+		return done.CreditsSource == "black" && (kind == "tv" || kind == "movie")
+	}
 	if done.IntroSource == "chapters" || done.CreditsSource == "chapters" {
 		return true
 	}
-	kind, _ := a.LibraryKind(path)
 	return (!done.Credits || done.CreditsSource == "black" || done.CreditsSource == "fingerprint") && (kind == "tv" || kind == "movie")
 }
 
