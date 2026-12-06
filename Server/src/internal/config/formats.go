@@ -64,6 +64,9 @@ func looksLikeTransportStream(path string) bool {
 	if !strings.ContainsRune(path, filepath.Separator) {
 		return true
 	}
+	if !Answers(path) {
+		return true
+	}
 	info, err := os.Stat(path)
 	if err != nil {
 		return true

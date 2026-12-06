@@ -534,6 +534,9 @@ func (h *MediaHandler) newAdditions(r *http.Request, libs []config.MediaPath) ([
 	items := []continueItem{}
 	pb := h.requestPlayback(r)
 	for _, a := range arrivals {
+		if !media.Answers(a.Path) {
+			continue
+		}
 		if _, err := os.Stat(a.Path); err != nil || media.IsLivePhotoPartner(a.Path) {
 			continue
 		}
@@ -602,6 +605,9 @@ func (h *MediaHandler) libraryFileInfo(path string) models.LibraryFile {
 			return file
 		}
 	} else {
+		if !media.Answers(path) {
+			return file
+		}
 		if st, err := os.Stat(path); err == nil {
 			file.Size = st.Size()
 		}

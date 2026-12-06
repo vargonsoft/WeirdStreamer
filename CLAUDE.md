@@ -517,6 +517,16 @@ destination that isn't connected, or a failed install, makes it exit non-zero.
   `X-Stream-Error: unreadable`. Players then skip every fallback and show the reason under "Can't
   play this video" (`unreadableReason` on Android; the web checks codecs again on a `<video>`
   error). A read that fails partway through an original logs `Stopped serving …`.
+  **A share that stops answering** (an NFS server off, an SMB machine gone: everything asked of it waits,
+  for good on a hard mount): `shares.Answers(path)` (`internal/shares`, `media.Answers` / `NotAnswering`)
+  probes the path's mount (Linux: NFS, SMB, FUSE mounts from `/proc/self/mounts`, by `statfs`; elsewhere the
+  library's folder) with 2 s to answer, then takes it for not answering until that probe returns (logged
+  both ways), answering at once meanwhile. Library listings, browsing (503), Recently Added, folder pictures,
+  streams and codecs (503), the folder picker, Settings' library problems, the scan, the cleanup (leaves its
+  files), the library index and jobs (wait) skip it, so the other libraries still show. Code that touches a
+  library's files from a request checks it first. A library folder whose links lead into such a share is used
+  as written and probed as a share of its own (`evalSymlinksWithin`, `config.UnresolvedFolderOf`), and jobs keep
+  its files' entries and never hold a lock while asking a share (the repair index's once stalled every stream).
   The trickplay and styled-subtitles jobs' results name the videos they couldn't read and why (up to 3, by
   library name and path below it, the reason without the disk path: `media/unreadable.go`); the log has each.
 - **Without ffmpeg:** background jobs (trickplay, intros and credits, styled subtitles, damaged

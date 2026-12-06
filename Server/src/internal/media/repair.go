@@ -113,7 +113,7 @@ func saveRepairIndex() error {
 }
 
 func repairCurrent(path string, e repairEntry, ok bool) bool {
-	if !ok {
+	if !ok || !Answers(path) {
 		return false
 	}
 	info, err := os.Stat(path)
@@ -365,6 +365,10 @@ func (j *RepairJob) runOnce(ctx context.Context) string {
 	repairIndex.mu.Lock()
 	loadRepairIndex()
 	for _, p := range paths {
+		if !Answers(p) { // a share that isn't answering: kept as it is, looked at once it answers
+			keep[config.CacheKey(p)] = true
+			continue
+		}
 		if !j.InLibrary(p) || IgnoredMacFile(p) || IsDiscImage(p) || !hasData(p) {
 			continue
 		}
@@ -382,7 +386,7 @@ func (j *RepairJob) runOnce(ctx context.Context) string {
 	removed := 0
 	for key, e := range repairIndex.entries {
 		// (one restored from the trash is kept until the next scan lists it)
-		if !keep[key] && (!fileExists(e.Path) || !j.InLibrary(e.Path)) {
+		if !keep[key] && Answers(e.Path) && (!fileExists(e.Path) || !j.InLibrary(e.Path)) {
 			os.Remove(fixedFile(key))
 			delete(repairIndex.entries, key)
 			removed++

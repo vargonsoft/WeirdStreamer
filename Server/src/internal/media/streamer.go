@@ -364,6 +364,9 @@ func CheckReadable(filePath string) *UnreadableFile {
 			filePath = ifo
 		}
 	}
+	if err := NotAnswering("open", filePath); err != nil {
+		return &UnreadableFile{http.StatusServiceUnavailable, "The disk or share this file is on isn't answering", err}
+	}
 	f, err := fileio.Open(filePath)
 	if err != nil && Wake(filePath, err) {
 		f, err = fileio.Open(filePath)

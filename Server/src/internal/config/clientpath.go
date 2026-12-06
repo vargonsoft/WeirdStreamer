@@ -192,6 +192,9 @@ func DiskPathIn(libs []MediaPath, client string) (string, MediaPath, bool) {
 	}
 	if len(paths) > 1 {
 		for _, p := range paths {
+			if !Answers(p) {
+				continue
+			}
 			if _, err := os.Lstat(p); err == nil {
 				return p, lib, true
 			}
@@ -224,6 +227,9 @@ func FormerDiskPath(client string) (string, bool) {
 		return "", false
 	}
 	for _, p := range paths {
+		if !Answers(p) {
+			continue
+		}
 		if _, err := os.Lstat(p); err == nil {
 			return p, true
 		}
@@ -311,6 +317,9 @@ func ShadowedBy(path string) string {
 	shown, _, ok := DiskPath(client)
 	abs, _ := filepath.Abs(path)
 	if !ok || SamePath(shown, abs) {
+		return ""
+	}
+	if !Answers(shown) || !Answers(abs) {
 		return ""
 	}
 	if a, err := os.Stat(shown); err == nil && a.IsDir() {

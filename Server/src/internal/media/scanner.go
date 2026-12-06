@@ -60,6 +60,9 @@ func (s *Scanner) ScanMediaPaths() error {
 	totalFiles := 0
 	for _, mediaPath := range config.GlobalConfig.Media.Paths {
 		for _, root := range mediaPath.Roots() {
+			if !Answers(root) {
+				continue
+			}
 			filepath.Walk(root, func(p string, info os.FileInfo, err error) error {
 				if err == nil && info.IsDir() && p != root {
 					if _, other := config.OtherLibrary(p, mediaPath); other {
@@ -88,6 +91,11 @@ func (s *Scanner) ScanMediaPaths() error {
 	for _, mediaPath := range config.GlobalConfig.Media.Paths {
 		roots := mediaPath.Roots()
 		for _, root := range roots {
+			if err := NotAnswering("stat", root); err != nil {
+				log.Printf("[SCAN] %s: skipping its folder %s: %v", mediaPath.Name, root, err)
+				missing++
+				continue
+			}
 			if _, err := os.Stat(root); err != nil && len(roots) > 1 {
 				// One of several folders missing (a disk not mounted): the library has the others'.
 				// Settings shows it (LibraryProblems).

@@ -72,6 +72,9 @@ func librariesReply() adminLibraries {
 
 // folderProblem says why a library's folder can't be used ("" when it can).
 func folderProblem(folder string) string {
+	if !media.Answers(folder) {
+		return "Its disk or share isn't answering"
+	}
 	info, err := os.Stat(folder)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):

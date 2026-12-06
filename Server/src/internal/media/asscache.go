@@ -94,7 +94,7 @@ func saveAssIndex() error {
 
 // assCurrent reports whether the cache's entry for path is for the file as it is now.
 func assCurrent(path string, e assEntry, ok bool) bool {
-	if !ok {
+	if !ok || !Answers(path) {
 		return false
 	}
 	info, err := os.Stat(path)
@@ -324,6 +324,10 @@ func (j *AssJob) runOnce(ctx context.Context) string {
 	assIndex.mu.Lock()
 	loadAssIndex()
 	for _, p := range paths {
+		if !Answers(p) { // a share that isn't answering: its tracks are kept
+			keep[config.CacheKey(p)] = true
+			continue
+		}
 		if !j.InLibrary(p) || IgnoredMacFile(p) || IsDiscImage(p) || !hasData(p) {
 			continue
 		}

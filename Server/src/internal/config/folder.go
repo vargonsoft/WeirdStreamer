@@ -2,9 +2,12 @@ package config
 
 import (
 	"encoding/json"
+	"log"
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
+	"time"
 
 	"gopkg.in/yaml.v3"
 )
@@ -48,10 +51,61 @@ func (f *LibraryFolder) resolve() {
 	if err != nil {
 		return
 	}
-	if real, err := filepath.EvalSymlinks(abs); err == nil && real != abs {
+	if !Answers(abs) {
+		return // a share that isn't answering: as written (a restart resolves it)
+	}
+	real, ok := evalSymlinksWithin(abs, resolveWait)
+	if !ok { // a link into a share that isn't answering
+		log.Printf("[LIBRARY] %s leads to a share that isn't answering: used as written until it answers (a restart follows its links)", abs)
+		unresolved.Store(abs, true)
+		return
+	}
+	if real != "" && real != abs {
 		f.asWritten, f.Path = f.Path, real
 	}
 }
+
+// resolveWait is how long following a folder's symlinks may take.
+var resolveWait = 2 * time.Second
+
+// unresolved holds the library folders whose links couldn't be followed (they lead into a share that
+// wasn't answering): the shares check probes each as a share of its own.
+var unresolved sync.Map
+
+// UnresolvedFolderOf is the library folder holding path whose links couldn't be followed, or "".
+func UnresolvedFolderOf(path string) string {
+	found := ""
+	unresolved.Range(func(k, _ any) bool {
+		if dir := k.(string); InDir(path, dir) && len(dir) > len(found) {
+			found = dir
+		}
+		return true
+	})
+	return found
+}
+
+// evalSymlinksWithin is filepath.EvalSymlinks ("" when it fails), or false when it takes longer than
+// wait: then it's left waiting on its own.
+func evalSymlinksWithin(path string, wait time.Duration) (string, bool) {
+	done := make(chan string, 1)
+	go func() {
+		real, err := filepath.EvalSymlinks(path)
+		if err != nil {
+			real = ""
+		}
+		done <- real
+	}()
+	select {
+	case real := <-done:
+		return real, true
+	case <-time.After(wait):
+		return "", false
+	}
+}
+
+// Answers says whether the share or mount path is on answers (the shares package's check, which sets it;
+// config can't import it). Asking a share that has stopped answering waits for good.
+var Answers = func(path string) bool { return true }
 
 // Merged is folders merged into their library, one per path: a library as its folders were written
 // before a folder could be shown as one.

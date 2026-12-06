@@ -88,7 +88,7 @@ func (h *MediaHandler) shareProbes() []media.ShareProbe {
 					}
 				}
 			}
-			if nested {
+			if nested || !media.Answers(root) {
 				continue
 			}
 			p, err := h.db.LargestVideo(root)
@@ -553,6 +553,10 @@ func (h *MediaHandler) BrowseDirectory(w http.ResponseWriter, r *http.Request) {
 	}
 
 	entries, err := mergedEntries(relativePath, targetPath)
+	if errors.Is(err, media.ErrNotAnswering) {
+		respondError(w, http.StatusServiceUnavailable, "The disk or share this folder is on isn't answering")
+		return
+	}
 	if err != nil {
 		respondError(w, http.StatusNotFound, "Directory not found")
 		return
@@ -728,6 +732,12 @@ func mergedEntries(client, first string) ([]listedEntry, error) {
 	var firstErr error
 	read := 0
 	for _, dir := range paths {
+		if err := media.NotAnswering("open", dir); err != nil {
+			if firstErr == nil {
+				firstErr = err
+			}
+			continue
+		}
 		entries, err := os.ReadDir(dir)
 		if err != nil && media.Wake(dir, err) {
 			entries, err = os.ReadDir(dir)
@@ -865,7 +875,7 @@ func (h *MediaHandler) folderImage(dir string, look bool) string {
 			return item.ThumbnailURL
 		}
 	}
-	if !look {
+	if !look || !media.Answers(dir) {
 		return ""
 	}
 	for _, name := range folderPictureNames {
@@ -890,6 +900,9 @@ func ownFolderPicture(dir string) string {
 }
 
 func isRegularFile(path string) bool {
+	if !media.Answers(path) {
+		return false
+	}
 	info, err := os.Stat(path)
 	return err == nil && info.Mode().IsRegular()
 }

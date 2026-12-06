@@ -130,6 +130,12 @@ func (p *Pruner) Prune(ctx context.Context, force bool) (int, error) {
 		if len(f.lib.Folders) > 1 {
 			name += " (" + f.root + ")"
 		}
+		if !Answers(f.root) {
+			if len(byFolder[i]) > 0 {
+				log.Printf("cleanup: %s isn't answering; leaving its %d files", name, len(byFolder[i]))
+			}
+			continue
+		}
 		if entries, err := os.ReadDir(f.root); err != nil || len(entries) == 0 {
 			if len(byFolder[i]) > 0 {
 				log.Printf("cleanup: %s can't be read (not mounted?); leaving its %d files", name, len(byFolder[i]))

@@ -26,6 +26,10 @@ var (
 
 // StatWaking is os.Stat, waking the share first when the path is refused or fails to read.
 func StatWaking(path string) (os.FileInfo, error) {
+	if err := NotAnswering("stat", path); err != nil {
+		noteReadable(path, err)
+		return nil, err
+	}
 	info, err := os.Stat(path)
 	if err != nil && Wake(path, err) {
 		info, err = os.Stat(path)
@@ -37,7 +41,7 @@ func StatWaking(path string) (os.FileInfo, error) {
 // Wake lists the folders above path, nearest first, until path can be looked at again, when err
 // (from reading it) is one that a sleeping share gives. Returns whether that worked.
 func Wake(path string, err error) bool {
-	if !asleep(err) {
+	if !asleep(err) || errors.Is(err, ErrNotAnswering) || !Answers(path) {
 		return false
 	}
 	wakeMu.Lock()

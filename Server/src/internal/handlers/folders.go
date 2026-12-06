@@ -11,6 +11,7 @@ import (
 
 	"github.com/weirdstreamer/server/internal/auth"
 	"github.com/weirdstreamer/server/internal/config"
+	"github.com/weirdstreamer/server/internal/media"
 )
 
 // folderListing is a folder on the server's disk, for picking a library's folder in Settings.
@@ -68,6 +69,9 @@ func listFolder(path string) (*folderListing, error) {
 		return nil, errors.New("Give the folder's full path, " + absoluteExample)
 	}
 	path = filepath.Clean(path)
+	if err := media.NotAnswering("open", path); err != nil {
+		return nil, err
+	}
 	if info, err := os.Stat(path); err != nil {
 		return nil, err
 	} else if !info.IsDir() {
@@ -86,7 +90,7 @@ func listFolder(path string) (*folderListing, error) {
 			continue
 		}
 		isDir := e.IsDir()
-		if e.Type()&fs.ModeSymlink != 0 { // a link to a folder counts as one
+		if e.Type()&fs.ModeSymlink != 0 && media.Answers(full) { // a link to a folder counts as one
 			if info, err := os.Stat(full); err == nil {
 				isDir = info.IsDir()
 			}

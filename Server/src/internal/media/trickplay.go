@@ -571,6 +571,9 @@ func readable(path string) bool {
 
 // hasData says whether a file is there (following symlinks) and isn't empty (a copy that failed).
 func hasData(path string) bool {
+	if !Answers(path) {
+		return false
+	}
 	info, err := os.Stat(path)
 	return err == nil && info.Size() > 0
 }

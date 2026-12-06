@@ -4,6 +4,8 @@ import (
 	"database/sql"
 	"os"
 	"time"
+
+	"github.com/weirdstreamer/server/internal/shares"
 )
 
 // media_added keeps when each file arrived: its time on disk (when it was copied or downloaded
@@ -35,6 +37,9 @@ type execer interface {
 // diskTime is when a file arrived by its time on disk; never later than now (a clock that was
 // ahead would keep it first for good). False when it can't be read (gone, or its disk is away).
 func diskTime(path string) (time.Time, bool) {
+	if !shares.Answers(path) {
+		return time.Time{}, false
+	}
 	info, err := os.Stat(path)
 	if err != nil {
 		return time.Time{}, false

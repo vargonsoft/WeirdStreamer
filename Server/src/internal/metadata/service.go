@@ -1107,6 +1107,10 @@ func (s *Service) discoverShow(lib config.MediaPath, folder string) ([]job, erro
 	read := false
 	var readErr error
 	for _, dir := range sameFolders(folder) {
+		if err := media.NotAnswering("open", dir); err != nil {
+			readErr = err
+			continue
+		}
 		entries, err := os.ReadDir(dir)
 		if err != nil {
 			readErr = err
@@ -1202,6 +1206,9 @@ func sameFolders(folder string) []string {
 
 // videosIn lists the video files directly inside folder.
 func videosIn(folder string) ([]string, error) {
+	if err := media.NotAnswering("open", folder); err != nil {
+		return nil, err
+	}
 	entries, err := os.ReadDir(folder)
 	if err != nil {
 		return nil, err

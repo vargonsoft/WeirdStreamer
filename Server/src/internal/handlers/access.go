@@ -174,6 +174,9 @@ func mergedDirs(dir string) []string {
 	}
 	var out []string
 	for _, p := range paths {
+		if !media.Answers(p) {
+			continue
+		}
 		if info, err := os.Stat(p); err == nil && info.IsDir() {
 			out = append(out, p)
 		}
