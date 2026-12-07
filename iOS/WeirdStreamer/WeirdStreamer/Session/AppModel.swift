@@ -870,6 +870,36 @@ final class AppModel {
         play(item.path, name: item.metadata?.playerTitle ?? item.name, from: resumeSeconds(item.path, item.playback), ask: ask)
     }
 
+    /// The Guide's "Jump to Original" (Android's jumpToOriginal): leaves the Guide and plays the file `path` in the
+    /// normal player from `seconds`, opened where its library shows it. A library in Library view opens on its posters
+    /// (a movie library showing collections goes back to posters) scrolled to the program's title (`program`: its kind
+    /// and TMDB ID) or the unmatched file; else its folder.
+    func jumpToOriginal(_ path: String, at seconds: Double, program: ProgramInfo?) {
+        guard let slash = path.lastIndex(of: "/"), let address = currentAddress else { return }
+        let folder = String(path[..<slash])
+        let lib = String(folder.prefix(while: { $0 != "/" }))
+        guideOpen = nil
+        openTitle = nil; openCollection = nil; openUserCollection = nil
+        let posters = libraryTypes[lib] != nil && setting("library_mode_\(address)|\(lib)") != "false"
+        if posters {
+            // Collections (made or TMDB's) can't show the title: back to posters, as the user will see them next
+            let subViewKey = "library_subview_\(address)|\(lib)"
+            if (setting(subViewKey) ?? "posters") != "posters" { setSetting(subViewKey, "posters") }
+            if let p = program, let id = p.tmdbId, id > 0, let kind = p.kind, kind == "movie" || kind == "show" {
+                posterScrollTo = "\(kind):\(id)"
+            } else {
+                posterScrollTo = "file:\(path)"
+            }
+            if self.path != lib { loadPath(lib) }
+        } else if self.path != folder {
+            loadPath(folder)
+        }
+        startPlaying(path, name: String(path[path.index(after: slash)...]), from: seconds, file: nil)
+    }
+
+    /// The poster Library view scrolls to once (Jump to Original): "kind:tmdbId", or "file:<path>" for an unmatched file.
+    var posterScrollTo: String?
+
     /// Plays a library video from the start by its client path (Settings' Damaged videos).
     func playServerFile(_ path: String, name: String) {
         startPlaying(path, name: name, from: 0, file: nil)

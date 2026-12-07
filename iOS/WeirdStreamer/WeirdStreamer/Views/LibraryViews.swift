@@ -65,6 +65,8 @@ struct LibraryScreen: View {
                             .padding(12)
                         }
                         .refreshable { model.loadLibrary() }
+                        .onAppear { scrollToJumped(proxy, titles: titles, unmatched: unmatched) }
+                        .onChange(of: model.posterScrollTo) { scrollToJumped(proxy, titles: titles, unmatched: unmatched) }
                         if letters.count > 1 {
                             IndexBar(letters: letters) { entry in
                                 withAnimation { proxy.scrollTo(entry.position, anchor: .top) }
@@ -78,6 +80,19 @@ struct LibraryScreen: View {
             PhoneMessage(text: "Error: \(error)")
         } else {
             ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+}
+
+extension LibraryScreen {
+    /// Jump to Original opened this library: show its title's poster (or the unmatched file), once.
+    func scrollToJumped(_ proxy: ScrollViewProxy, titles: [LibraryTitle], unmatched: [LibraryFile]) {
+        guard let key = model.posterScrollTo else { return }
+        model.posterScrollTo = nil
+        if let i = titles.firstIndex(where: { "\($0.kind):\($0.tmdbId)" == key }) {
+            proxy.scrollTo(i, anchor: .center)
+        } else if let i = unmatched.firstIndex(where: { "file:\($0.path)" == key }) {
+            proxy.scrollTo(titles.count + i, anchor: .center)
         }
     }
 }

@@ -372,6 +372,11 @@ private fun PhoneFileBrowserScreen(viewModel: MediaViewModel) {
         viewModel.folderScroll[folder]?.let { (index, offset) ->
             if (viewModel.isGridView) gridState.scrollToItem(index, offset) else listState.scrollToItem(index, offset)
         }
+        // opened for a video (the Guide's Jump to Original): to it
+        viewModel.takeScrollTo(folder)?.let { path ->
+            val i = shown.indexOfFirst { it.path == path }
+            if (i >= 0) { if (viewModel.isGridView) gridState.scrollToItem(i + continueCount) else listState.scrollToItem(i + continueCount) }
+        }
         scrollRestored = true
     }
     LaunchedEffect(folder, scrollRestored, viewModel.isGridView) {

@@ -48,6 +48,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.util.ArrayDeque
 import java.util.Properties
@@ -678,6 +679,107 @@ class MediaViewModel(application: Application) : AndroidViewModel(application) {
     fun openGuide(library: String) { guideOpen = library }
 
     fun closeGuide() { guideOpen = null }
+
+    /** Phone: the video a folder opened for shows first (the Guide's Jump to Original), once. */
+    private var scrollTo: Pair<String, String>? = null
+
+    fun takeScrollTo(folder: String): String? = scrollTo?.takeIf { it.first == folder }?.second?.also { scrollTo = null }
+
+    /**
+     * The Guide's "Jump to Original": leaves the Guide and plays the file [clientPath] in the normal player from
+     * [atMs], opened where its library shows it, so the player's Back lands there with it selected. A library in
+     * Library view opens on its posters (a movie library showing collections goes back to posters) with the
+     * program's title ([program]: its kind and TMDB ID) or the unmatched file selected; else its folder.
+     */
+    fun jumpToOriginal(clientPath: String, atMs: Long, program: com.vargon.weirdstreamer.api.models.ProgramInfo?) {
+        val source = currentSource ?: return
+        val repo = serverRepository ?: return
+        val folder = clientPath.substringBeforeLast("/", "")
+        if (folder.isEmpty()) return
+        guideOpen = null
+        openTitle = null; openCollection = null; openUserCollection = null
+        val libraryId = repo.libraryIdOf(folder)
+        val key = "${source.serverAddress}|$libraryId"
+        val posters = repo.libraryTypeFor(libraryId) != null &&
+            (libraryModeMap[key] ?: libraryModeCache.getOrPut(key) { credentialManager.isLibraryMode(key) })
+        if (posters) jumpIntoLibrary(source, repo, libraryId, key, clientPath, atMs, program)
+        else jumpIntoFolder(source, repo, folder, clientPath, atMs)
+    }
+
+    private fun jumpIntoFolder(source: MediaSource, repo: ServerRepository, folder: String, clientPath: String, atMs: Long) {
+        if (currentPath != folder) {
+            currentPathDisplayName = getDisplayName(folder)
+            loadPath(source, folder)
+        }
+        val stream = repo.getStreamUrl(clientPath)
+        recordSelection(folder, stream)
+        folderScroll.remove(folder)
+        scrollTo = folder to stream
+        viewModelScope.launch {
+            // the folder's listing first, so the player knows the file (and goes on to the next in the folder)
+            withTimeoutOrNull(15_000) {
+                while (currentPath != folder || isLoading || fileList.none { it.originalPath == clientPath }) delay(100)
+            }
+            if (currentPath != folder || guideOpen != null || selectedVideoPath != null) return@launch
+            val item = fileList.firstOrNull { it.originalPath == clientPath }
+            if (item == null) playbackQueue = listOf(FileItem(name = clientPath.substringAfterLast('/'), path = stream,
+                isDirectory = false, type = "video", originalPath = clientPath))
+            startJump(item?.path ?: stream, atMs, inFolder = item != null)
+        }
+    }
+
+    private fun jumpIntoLibrary(source: MediaSource, repo: ServerRepository, libraryId: String, key: String, clientPath: String,
+                                atMs: Long, program: com.vargon.weirdstreamer.api.models.ProgramInfo?) {
+        // Collections (made or TMDB's) can't show the title selected: back to posters, as the user would see them next
+        if ((subViewMap[key] ?: credentialManager.librarySubView(key)) != "posters") {
+            subViewMap = subViewMap + (key to "posters")
+            credentialManager.setLibrarySubView(key, "posters")
+        }
+        val title = program?.takeIf { it.tmdbId > 0 && (it.kind == "movie" || it.kind == "show") }
+        val tileKey = if (title != null) "${title.kind}:${title.tmdbId}" else "file:$clientPath"
+        libraryReturn = LibraryReturn(libraryId, tileKey, 0, 0)
+        if (currentPath != libraryId) {
+            currentPathDisplayName = null
+            loadPath(source, libraryId)
+        }
+        viewModelScope.launch {
+            // The title's files, for the player's queue (a season's episodes go on to the next)
+            val detail = title?.let { repo.libraryTitle(libraryId, it.kind, it.tmdbId).getOrNull() }
+            val files = detail?.let { d ->
+                d.seasons.orEmpty().map { s -> s.episodes.flatMap { it.files } }.firstOrNull { q -> q.any { it.path == clientPath } }
+                    ?: d.files.orEmpty().takeIf { q -> q.any { it.path == clientPath } }
+                    ?: d.otherFiles.orEmpty().takeIf { q -> q.any { it.path == clientPath } }
+            }
+            withTimeoutOrNull(15_000) {
+                while (currentPath != libraryId || isLoading || libraryListing?.libraryId != libraryId) delay(100)
+            }
+            if (guideOpen != null || selectedVideoPath != null) return@launch
+            // Where the tile is in the grid (after a Continue Watching row, and the Unmatched heading)
+            libraryListing?.takeIf { it.libraryId == libraryId }?.let { l ->
+                val top = if (hasTopRows) 1 else 0
+                val t = l.titles.indexOfFirst { "${it.kind}:${it.tmdbId}" == tileKey }
+                val u = l.unmatched.indexOfFirst { "file:${it.path}" == tileKey }
+                val index = when {
+                    t >= 0 -> top + t
+                    u >= 0 -> top + l.titles.size + 1 + u
+                    else -> 0
+                }
+                libraryReturn = LibraryReturn(libraryId, tileKey, index, 0)
+            }
+            val file = files?.firstOrNull { it.path == clientPath }
+            playbackQueue = if (file != null) files.map { repo.fileItemFor(it) }
+                else listOf(FileItem(name = clientPath.substringAfterLast('/'), path = repo.getStreamUrl(clientPath),
+                    isDirectory = false, type = "video", originalPath = clientPath))
+            startJump(playbackQueue.first { it.originalPath == clientPath }.path, atMs, inFolder = false)
+        }
+    }
+
+    private fun startJump(path: String, atMs: Long, inFolder: Boolean) {
+        startedInFolder = inFolder
+        localPlaybackOf = null
+        playbackStartMs = atMs
+        selectedVideoPath = path
+    }
 
     /** False while the Continue Watching row is being asked for, so the TV can start focus on it. */
     var continueReady by mutableStateOf(true)

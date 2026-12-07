@@ -216,11 +216,12 @@ fun ToolbarButton(
     currentTranscodeModeName: String,
     currentAspectRatioName: String,
     onFocused: () -> Unit,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    width: androidx.compose.ui.unit.Dp = 92.dp, // nine buttons (with Disc) fit across a TV screen
 ) {
     Column(
         modifier = Modifier
-            .width(92.dp) // nine buttons (with Disc) fit across a TV screen
+            .width(width)
             .clip(AppButtonShape)
             .background(
                 if (isFocused) Color.White.copy(alpha = 0.2f) else Color.Gray.copy(alpha = 0.3f)
@@ -241,6 +242,7 @@ fun ToolbarButton(
             7 -> Icons.AutoMirrored.Filled.RotateRight
             8 -> Icons.Default.Album
             9 -> Icons.Default.Audiotrack
+            10 -> Icons.Default.OpenInNew // the Guide's Jump to Original
             else -> Icons.Default.QuestionMark
         }
 
@@ -255,6 +257,7 @@ fun ToolbarButton(
             7 -> "Rotate"
             8 -> "Disc"
             9 -> "Audio"
+            10 -> "Jump to Original"
             else -> ""
         }
 

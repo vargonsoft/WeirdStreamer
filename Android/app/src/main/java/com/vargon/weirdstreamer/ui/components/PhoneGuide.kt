@@ -34,6 +34,9 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Fullscreen
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.OpenInNew
+import androidx.compose.ui.unit.sp
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -66,7 +69,8 @@ import kotlinx.coroutines.launch
 
 /**
  * Phone: the Guide. The channel plays at the top (a tap makes it full screen, where a swipe up or
- * down changes channel and a tap comes back), the program's details under it, and the grid below,
+ * down changes channel and a tap shows the controls: Close, Jump to Original and mute), the program's
+ * details under it, and the grid below,
  * its half hours scrolling sideways past the channels. A tap on a program shows its details, and
  * on one on now tunes to its channel. Live TV doesn't pause: the speaker button mutes.
  */
@@ -96,17 +100,41 @@ fun PhoneGuideScreen(viewModel: MediaViewModel) {
             onDispose { if (before != null) activity.requestedOrientation = before }
         }
         val density = LocalDensity.current
+        // a tap shows the controls (and hides them); they hide by themselves after a few seconds
+        var controls by remember { mutableStateOf(false) }
+        var touched by remember { mutableStateOf(0L) }
+        LaunchedEffect(controls, touched) {
+            if (controls) { kotlinx.coroutines.delay(4000); controls = false }
+        }
         Box(Modifier.fillMaxSize().background(Color.Black)) {
             GuidePlayer(model, player, Modifier.fillMaxSize()
-                .pointerInput(Unit) { detectTapGestures { model.fullscreen = false } }
+                .pointerInput(Unit) { detectTapGestures { controls = !controls; touched = System.currentTimeMillis() } }
                 .pointerInput(Unit) {
                     var dragged = 0f
                     detectVerticalDragGestures(onDragStart = { dragged = 0f }, onDragEnd = {
                         val step = with(density) { 60.dp.toPx() }
                         if (dragged < -step) model.surf(1) else if (dragged > step) model.surf(-1)
                     }) { _, dy -> dragged += dy }
-                })
-            MuteButton(model, Modifier.align(Alignment.BottomEnd).padding(16.dp))
+                }, fullScreen = true, subtitleSize = 18.sp)
+            if (controls) {
+                Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f))) {
+                    RoundButton({ model.fullscreen = false }, Modifier.align(Alignment.TopStart).padding(16.dp)) {
+                        Icon(Icons.Filled.Close, contentDescription = "Close", tint = Color.White)
+                    }
+                    Row(Modifier.align(Alignment.BottomEnd).padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        model.originalAt()?.let {
+                            PhoneButton(onClick = {
+                                model.originalAt()?.let { (path, at) -> viewModel.jumpToOriginal(path, at, model.now?.program) }
+                            }) {
+                                Icon(Icons.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Text("Jump to Original", Modifier.padding(start = 8.dp))
+                            }
+                        }
+                        MuteButton(model)
+                    }
+                }
+            } else MuteButton(model, Modifier.align(Alignment.BottomEnd).padding(16.dp))
         }
         return
     }

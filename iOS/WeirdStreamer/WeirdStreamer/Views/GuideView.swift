@@ -2,8 +2,9 @@ import SwiftUI
 import AVFoundation
 
 // The Guide's screen, as Android's PhoneGuide: the channel plays at the top (a tap makes it full
-// screen, sideways, where a swipe up or down changes channel and a tap comes back), the program's
-// details under it, and the grid below, its half hours scrolling sideways past the channels. A tap
+// screen, sideways, where a swipe up or down changes channel and a tap shows Close, Jump to Original
+// and mute), the program's details under it, and the grid below, its half hours scrolling sideways
+// past the channels. A tap
 // on a program shows its details, and on one on now tunes to its channel. Live TV doesn't pause:
 // the speaker button mutes.
 
@@ -88,9 +89,13 @@ private struct GuideLayout: View {
     }
 }
 
-/// Full screen: the picture alone, sideways. A tap comes back; a swipe up or down changes channel.
+/// Full screen: the picture alone, sideways. A swipe up or down changes channel; a tap shows the controls (Close, Jump
+/// to Original and mute), which hide again after a few seconds.
 private struct GuideFullScreen: View {
+    @Environment(AppModel.self) private var model
     @Bindable var guide: GuideModel
+    @State private var controls = false
+    @State private var touched = 0
 
     var body: some View {
         GuidePicture(guide: guide)
@@ -98,13 +103,48 @@ private struct GuideFullScreen: View {
             .background(Color.black)
             .ignoresSafeArea()
             .contentShape(Rectangle())
-            .onTapGesture { back() }
+            .onTapGesture { controls.toggle(); touched += 1 }
             .gesture(DragGesture(minimumDistance: 30).onEnded { drag in
                 let dy = drag.translation.height
                 guard abs(dy) > abs(drag.translation.width), abs(dy) > 60 else { return }
                 guide.surf(dy < 0 ? 1 : -1)
             })
-            .overlay(alignment: .bottomTrailing) { MuteButton(guide: guide).padding(16) }
+            .overlay {
+                if controls {
+                    ZStack {
+                        Color.black.opacity(0.35).ignoresSafeArea().allowsHitTesting(false)
+                        VStack {
+                            HStack {
+                                RoundButton(system: "xmark", label: "Close") { back() }
+                                Spacer()
+                            }
+                            Spacer()
+                            HStack(spacing: 12) {
+                                Spacer()
+                                if guide.originalAt() != nil {
+                                    Button {
+                                        if let o = guide.originalAt() { model.jumpToOriginal(o.path, at: o.seconds, program: guide.now?.program) }
+                                    } label: {
+                                        Label("Jump to Original", systemImage: "arrow.up.forward.square")
+                                            .font(.subheadline.weight(.semibold))
+                                            .padding(.horizontal, 14).frame(height: 40)
+                                    }
+                                    .buttonStyle(.borderedProminent)
+                                }
+                                MuteButton(guide: guide)
+                            }
+                        }
+                        .padding(16)
+                    }
+                } else {
+                    VStack { Spacer(); HStack { Spacer(); MuteButton(guide: guide) } }.padding(16)
+                }
+            }
+            .task(id: touched) {
+                guard controls else { return }
+                try? await Task.sleep(for: .seconds(4))
+                if !Task.isCancelled { controls = false }
+            }
             .statusBarHidden()
             .persistentSystemOverlays(.hidden)
     }

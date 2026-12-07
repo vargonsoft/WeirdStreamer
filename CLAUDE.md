@@ -1059,12 +1059,27 @@ What's built (server):
     after a player error as a full transcode.
   - One ExoPlayer serves the small window and full screen.
   - TV: the D-pad grid. OK on a program on now on another channel tunes to it; OK on the picture goes
-    full screen, where Up and Down change channel. There OK shows the channel banner (`TvChannelBanner`,
-    `GuideModel.banner`): the channel's logo, number and name and its program on now (title, episode, times,
-    description, and the time at its lower right, which stays put as the banner's height changes); with it up, Up and Down show the other channels' without tuning, OK tunes to the one shown,
-    Back hides it, and it hides itself after 6 seconds untouched (`BANNER_MS`). Number keys tune, and Play/Pause mutes.
+    full screen. Back in the grid moves the selection to the program on now on the tuned channel; from there it
+    tunes back to the channel watched before (`GuideModel.previousChannel`, once), else closes the Guide.
+  - TV full screen (`TvGuideFullScreen`): Up and Down change channel. Right shows the channel banner
+    (`TvChannelBanner`, `GuideModel.banner`): the channel's logo, number and name and its program (title, episode,
+    times, description, and the time at its lower right, which stays put as the banner's height changes). With it
+    up, Right and Left step to the channel's next and later programs and back (`stepBanner`, `bannerAt`; NEXT or
+    LATER on the banner), Up and Down show the other channels' at the same time without tuning, OK tunes to the
+    one shown if it's on now (a later one: nothing), Back hides it, and it hides itself after 6 seconds untouched
+    (`BANNER_MS`). Without the banner, OK opens a toolbar like the player's (`guideMenuButtons`; none on the Guide
+    and Weather channels): Jump to Original (id 10, `JUMP_TO_ORIGINAL`), Audio, Subtitles (with online search
+    and timing), aspect ratio, Zoom, Fill and Rotate. Audio and subtitle choices are the item's
+    (`GuideModel.chooseAudio`, `chooseSubtitle`; a burned-in or other-track stream restarts from where the
+    channel is), not remembered, and so are the picture's. Number keys tune, and Play/Pause mutes.
+  - Jump to Original (`GuideModel.originalAt`, `MediaViewModel.jumpToOriginal`; phone too): leaves the Guide
+    and plays the program's file in the normal player from where it is, with what its library shows behind it, so
+    Back from the player lands there, not in the Guide. The library keeps its view: in Library view its posters
+    with the program's title (`ProgramInfo` kind and TMDB ID) or the unmatched file selected (`libraryReturn`; the
+    player's queue is the title's season or files); a movie library showing collections goes back to posters (kept);
+    in folder view the file's folder with the file selected.
   - Phone: the grid scrolls sideways. A tap on the picture goes full screen (sideways), where swipes
-    change channel; there's a mute button.
+    change channel; a tap there shows Close, Jump to Original and the mute button for 4 seconds.
   - Settings' Guide tab (`GuideSettingsModel` in `AdminSettings.kt`; the phone's `PhoneGuideSettings.kt`, the
     TV's `TvGuideTab` in `TvAdminSettings.kt`).
 - **Marking shows watched:** no button. Each device's setting "Mark Guide shows watched" (off by default; web
@@ -1172,7 +1187,9 @@ What's built (server):
     through `HLSRelay` from where the channel is (H.264 copied, the audio kept where it plays), and after a
     failure as a full transcode. A pause from outside mutes and plays on.
   - The grid's half hours follow the programs' sideways scroll (`onGeometryChange`), and one time line
-    runs over them. Full screen asks the window to turn sideways; swipes change channel.
+    runs over them. Full screen asks the window to turn sideways; swipes change channel, and a
+    tap shows Close, Jump to Original (`GuideModel.originalAt`, `AppModel.jumpToOriginal`: the library as it's
+    shown, posters scrolled to the title by `posterScrollTo`, or the folder; then the player) and mute.
   - Settings' Guide tab (`GuideSettingsTab.swift`), as the phone's.
   - Compiled and unit-tested (`GuideTests`) through `mac-ios`; not yet run on a simulator or phone.
 

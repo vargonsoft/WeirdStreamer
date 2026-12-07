@@ -12,6 +12,7 @@ import android.view.LayoutInflater
 import androidx.annotation.OptIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -26,6 +27,8 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -75,7 +78,8 @@ import java.util.Locale
  */
 
 /** What the player plays: a file from [seekMs] (the original) or a stream from where the channel is. */
-data class GuideStream(val url: String, val seekMs: Long, val key: String, val fileStartMs: Long = 0) // fileStartMs: where a stream starts in the file
+data class GuideStream(val url: String, val seekMs: Long, val key: String, val fileStartMs: Long = 0, // fileStartMs: where a stream starts in the file
+                       val original: Boolean = false, val audioTrack: Int = -1) // an original plays audioTrack itself (the server's index, -1 its default)
 
 /** How long the TV's full-screen channel banner stays without a key. */
 const val BANNER_MS = 6000L
@@ -118,7 +122,35 @@ class GuideModel(
      *  after [BANNER_MS] untouched. */
     var banner by mutableStateOf<Int?>(null)
         private set
+    /** The time whose program the banner shows (null: the one on now). Right and Left step it through the channel's
+     *  programs; Up and Down keep it, showing the next channel's program at that time. */
+    var bannerAt by mutableStateOf<Long?>(null)
+        private set
     private var bannerJob: Job? = null
+    /** The channel tuned before this one, for the TV grid's Back (null: none, or Back already went to it). */
+    var previousChannel by mutableStateOf<Int?>(null)
+        private set
+
+    /** The item playing's tracks (the codecs report), its audio track chosen (the server's index; -1 the default) and
+     *  its subtitles (the server's, drawn over the picture): chosen in the TV's menu, for this item only. */
+    var codecs by mutableStateOf<com.vargon.weirdstreamer.api.models.CodecsInfo?>(null)
+        private set
+    var audioTrack by mutableIntStateOf(-1)
+        private set
+    var subtitles by mutableStateOf<ServerSubtitles?>(null)
+        private set
+    private var codecsPath: String? = null
+    private var itemKey: String? = null
+
+    /** Full screen's picture on the TV, as its menu sets it (the normal player's): the aspect ratio and fill, kept while
+     *  the Guide is open; zoom, pan and rotation, for the item playing. */
+    var aspectIndex by mutableIntStateOf(0)
+    var fillSteps by mutableIntStateOf(0)
+    var zoom by mutableFloatStateOf(1f)
+    var panX by mutableFloatStateOf(0f)
+    var panY by mutableFloatStateOf(0f)
+    var rotation by mutableFloatStateOf(0f)
+    var zoomMode by mutableStateOf(false)
     /** Bumped each second, for the time line. */
     var clock by mutableStateOf(0L)
         private set
@@ -206,9 +238,11 @@ class GuideModel(
 
     fun posterUrl(poster: String?) = repo.absoluteUrl(poster)
 
-    /** Tunes to a channel: plays what it airs now, from where it is. */
-    fun tune(number: Int) {
+    /** Tunes to a channel: plays what it airs now, from where it is. The channel left is kept for the TV grid's Back,
+     *  unless this is that Back ([back]): then there's none, and the next Back leaves. */
+    fun tune(number: Int, back: Boolean = false) {
         val changed = channel != number
+        if (back) previousChannel = null else if (changed && channel != null) previousChannel = channel
         channel = number
         prefs.edit().putInt(lastKey, number).apply()
         if (changed) showOsd("$number", data?.channels?.firstOrNull { it.number == number })
@@ -231,7 +265,35 @@ class GuideModel(
         bannerJob = scope.launch {
             delay(BANNER_MS)
             banner = null
+            bannerAt = null
         }
+    }
+
+    /** The program the banner shows on [c]: the one at [bannerAt], else on now. */
+    fun bannerListing(c: GuideChannel): GuideListing? = listingAt(c, bannerAt?.takeIf { it > serverNow() } ?: serverNow())
+
+    /** Whether the banner shows a program on now (OK tunes to it) rather than a later one (OK does nothing). */
+    val bannerOnNow: Boolean get() = bannerAt.let { it == null || it <= serverNow() }
+
+    /** Steps the banner through its channel's programs: [step] 1 the next, -1 back toward the one on now. */
+    fun stepBanner(step: Int) {
+        val n = banner ?: return
+        val c = data?.channels?.firstOrNull { it.number == n } ?: return
+        val now = serverNow()
+        val at = bannerAt?.takeIf { it > now } ?: now
+        val list = c.listings.orEmpty()
+        val shown = listingAt(c, at)
+        if (step > 0) {
+            val next = list.firstOrNull { it.start >= (shown?.end ?: at) && it.start > at }
+            if (next != null) {
+                bannerAt = next.start
+                if (next.end > (data?.to ?: 0L) - 2 * HALF_HOUR) extendGrid() // the next hours, as the grid loads them
+            } else extendGrid()
+        } else if (bannerAt != null) {
+            val prev = list.lastOrNull { it.end <= (shown?.start ?: at) && it.start < at }
+            bannerAt = if (prev == null || prev.start <= now) null else prev.start
+        }
+        showBanner(n)
     }
 
     /** Moves the banner to the next or previous channel in the grid's order, without tuning. */
@@ -245,12 +307,23 @@ class GuideModel(
     fun hideBanner() {
         bannerJob?.cancel()
         banner = null
+        bannerAt = null
     }
 
     /** What [c] airs now, from the grid. */
-    fun listingNow(c: GuideChannel): GuideListing? {
-        val t = serverNow()
-        return c.listings?.firstOrNull { it.start <= t && t < it.end }
+    fun listingNow(c: GuideChannel): GuideListing? = listingAt(c, serverNow())
+
+    /** What [c] airs at [t], from the grid. */
+    fun listingAt(c: GuideChannel, t: Long): GuideListing? = c.listings?.firstOrNull { it.start <= t && t < it.end }
+
+    /** The file playing and where in it (ms), when it's a library's program (not filler, a bumper or a channel of its
+     *  own's): what "Jump to Original" opens in the normal player. */
+    fun originalAt(): Pair<String, Long>? {
+        val n = now ?: return null
+        if (n.kind != "program" || n.channel.kind.isNotEmpty()) return null
+        val path = n.path ?: return null
+        val at = playerPosition?.invoke() ?: ((n.offset * 1000).toLong() + serverNow() - n.serverTime)
+        return path to at.coerceAtLeast(0)
     }
 
     /** A digit of a channel's number typed: tunes once the typing stops. */
@@ -312,6 +385,7 @@ class GuideModel(
                 playMusic(n)
             } else {
                 stopMusic()
+                newItem(n)
                 stream = n.path?.takeIf { n.kind != "bumper" }?.let { streamFor(n, it, transcode = false) }
             }
             scheduleVoiceOver(n)
@@ -319,28 +393,100 @@ class GuideModel(
         }
     }
 
-    /** How the item plays: the file itself, seeked, where this device plays it; else the server's
-     *  stream from where the channel is (the video copied when it can be, the audio as it plays). */
+    /** A new item on the channel: its tracks and choices start over, its subtitles as every player starts them (the
+     *  account's subtitle language when subtitles are on, else forced lines). Going on with the same item keeps them. */
+    private fun newItem(n: GuideNow) {
+        val key = "${n.channel.number}|${n.start}|${n.path}"
+        if (key == itemKey) return
+        itemKey = key
+        audioTrack = -1
+        zoom = 1f; panX = 0f; panY = 0f; rotation = 0f; zoomMode = false
+        val path = n.path?.takeIf { n.kind != "bumper" && n.channel.kind != "guide" }
+        if (path == null) { codecs = null; codecsPath = null } // a bumper has no tracks: no Audio button from the last item
+        val subs = path?.let { ServerSubtitles.forStream(repo.streamUrlFor(it)) }
+        subtitles = subs
+        if (subs != null) scope.launch {
+            subs.load()
+            if (subtitles !== subs) return@launch
+            val start = subs.preferred.takeIf { it >= 0 && subs.tracks.getOrNull(it)?.let { t -> t.text || drawnAsPgs(t) } == true }
+                ?: subs.tracks.indexOfFirst { it.forced && it.text }
+            if (start >= 0) subs.select(start)
+            val c = codecsFor(path)
+            subs.useForcedLanguage((c?.audio?.firstOrNull { it.isDefault } ?: c?.audio?.firstOrNull())?.language)
+        }
+    }
+
+    private suspend fun codecsFor(path: String): com.vargon.weirdstreamer.api.models.CodecsInfo? {
+        if (codecsPath == path && codecs != null) return codecs
+        val c = repo.codecs(path)
+        codecsPath = path
+        codecs = c
+        return c
+    }
+
+    /** How the item plays: the file itself, seeked, where this device plays it (and the audio track chosen); else the
+     *  server's stream from where the channel is (the video copied when it can be, the audio as it plays), with the
+     *  chosen audio track and a picture subtitle burned in. */
     private suspend fun streamFor(n: GuideNow, path: String, transcode: Boolean): GuideStream {
-        val key = "${n.channel.number}|${n.start}|$transcode"
         // where the server said it is in the file, plus the time since
         val offset = ((n.offset * 1000).toLong() + serverNow() - n.serverTime).coerceAtLeast(0)
-        val codecs = if (transcode) null else repo.codecs(path)
-        if (codecs != null && OfflinePlayback.of(context, codecs, 0, 0).plays) {
-            return GuideStream(repo.streamUrlFor(path), offset, key)
+        val codecs = codecsFor(path)
+        val burnIn = subtitles?.burnIn ?: -1
+        if (!transcode && burnIn < 0 && codecs != null && OfflinePlayback.of(context, codecs, 0, 0, audioTrack).plays) {
+            return GuideStream(repo.streamUrlFor(path), offset, "${n.channel.number}|${n.start}|original", original = true, audioTrack = audioTrack)
         }
         val video = codecs?.video
-        val copy = !transcode && video?.codec == "h264" && video.pixFmt in listOf("yuv420p", "yuvj420p")
-        val track = codecs?.audio?.let { list -> list.firstOrNull { it.isDefault } ?: list.firstOrNull() }
+        val copy = !transcode && burnIn < 0 && video?.codec == "h264" && video.pixFmt in listOf("yuv420p", "yuvj420p")
+        val track = codecs?.audio?.let { list -> list.firstOrNull { it.index == audioTrack } ?: list.firstOrNull { it.isDefault } ?: list.firstOrNull() }
         val audio = if (transcode) AudioStep.STEREO else audioLadder(track, AudioOutput.current(context), small = false).first()
         val start = offset
         val query = buildString {
             append(if (copy) "&transcode=audio" else "&transcode=1")
             append(audio.query)
+            if (audioTrack >= 0) append("&audio=$audioTrack")
+            if (burnIn >= 0) append("&subtitle=$burnIn")
             if (!copy) VideoDecoders.maxHeight?.let { append("&resolution=$it") }
             if (start > 1000) append("&start=" + String.format(Locale.US, "%.2f", start / 1000.0))
         }
+        val key = "${n.channel.number}|${n.start}|$transcode|$audioTrack|$burnIn"
         return GuideStream(repo.streamUrlFor(path, query), 0, key, fileStartMs = if (start > 1000) start else 0)
+    }
+
+    /** The audio tracks of the item playing, for the menu's Audio (more than one). */
+    val audioTracks: List<com.vargon.weirdstreamer.api.models.AudioTrackInfo> get() = codecs?.audio.orEmpty()
+
+    /** The audio track playing (the server's index): the one chosen, else the file's default. */
+    val shownAudioTrack: Int get() = audioTrack.takeIf { it >= 0 } ?: (audioTracks.firstOrNull { it.isDefault } ?: audioTracks.firstOrNull())?.index ?: -1
+
+    /** Plays audio track [index] (the server's) of the item: an original plays it itself where the device decodes it,
+     *  else the server's stream from where the channel is. */
+    fun chooseAudio(index: Int) {
+        val n = now ?: return
+        val path = n.path ?: return
+        if (index == shownAudioTrack && audioTrack >= 0) return
+        audioTrack = index
+        subtitles?.useForcedLanguage(audioTracks.firstOrNull { it.index == index }?.language)
+        scope.launch { stream = streamFor(n, path, transcode = fellBack) }
+    }
+
+    /** Shows subtitle track [index] (a place in the subtitles' tracks; -1 none). Drawn over the picture, so only a
+     *  picture track that can't be drawn (burned into a stream) restarts it. */
+    fun chooseSubtitle(index: Int) {
+        val subs = subtitles ?: return
+        val before = subs.burnIn
+        subs.select(index)
+        if (subs.burnIn != before) restartStream()
+    }
+
+    /** A downloaded subtitle selected itself: a burned-in track before it ends. */
+    fun subtitleDownloaded(burnedBefore: Int) {
+        if (burnedBefore >= 0) restartStream()
+    }
+
+    private fun restartStream() {
+        val n = now ?: return
+        val path = n.path ?: return
+        scope.launch { stream = streamFor(n, path, transcode = fellBack) }
     }
 
     /** The player failed on what it was given: a full transcode from where the channel is, once. */
@@ -443,6 +589,7 @@ class GuideModel(
 
     fun stop() {
         endVoiceOver()
+        subtitles = null
         nowJob?.cancel()
         stream = null
         now = null
@@ -504,9 +651,14 @@ fun guideTimeOrDay(context: Context, ms: Long): String {
  * The Guide's player: what the channel airs, or the card between programs. One [player] for the
  * small window and full screen alike, so switching keeps playing.
  */
+/** Full screen's aspect ratios (TV menu): its own, then those the normal player offers. */
+val GUIDE_ASPECTS = listOf<Pair<String, Float?>>("Original" to null, "16:9" to 16f / 9f, "21:9" to 21f / 9f, "4:3" to 4f / 3f, "5:4" to 5f / 4f, "1:1" to 1f)
+
 @OptIn(UnstableApi::class)
 @Composable
-fun GuidePlayer(model: GuideModel, player: ExoPlayer, modifier: Modifier = Modifier) {
+fun GuidePlayer(model: GuideModel, player: ExoPlayer, modifier: Modifier = Modifier,
+                /** Full screen: the picture as the TV menu sets it (aspect, fill, zoom, rotation), and the subtitles at this size. */
+                fullScreen: Boolean = false, subtitleSize: TextUnit = 26.sp) {
     val stream = model.stream
     LaunchedEffect(stream?.key, stream?.url) {
         if (stream == null) {
@@ -559,8 +711,17 @@ fun GuidePlayer(model: GuideModel, player: ExoPlayer, modifier: Modifier = Modif
         }
         onDispose { }
     }
+    // An original plays the audio track chosen itself, once the player has the file's tracks.
+    val currentStream by androidx.compose.runtime.rememberUpdatedState(stream)
+    fun applyAudio() {
+        val s = currentStream ?: return
+        if (!s.original || player.currentMediaItem?.mediaId != s.key) return
+        selectAudioTrack(player, s.audioTrack, model.audioTracks.size)
+    }
+    LaunchedEffect(stream) { applyAudio() }
     DisposableEffect(player) {
         val listener = object : Player.Listener {
+            override fun onTracksChanged(tracks: androidx.media3.common.Tracks) = applyAudio()
             override fun onPlayerError(error: PlaybackException) = model.playerFailed()
             // Live TV doesn't pause: a pause from outside (a headset's button) mutes instead.
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
@@ -588,18 +749,46 @@ fun GuidePlayer(model: GuideModel, player: ExoPlayer, modifier: Modifier = Modif
                 .padding(start = (16 * squeeze).dp, top = (12 * squeeze).dp)
             else -> Modifier.fillMaxSize()
         }) {
-            AndroidView(
-                factory = { ctx ->
-                    (LayoutInflater.from(ctx).inflate(R.layout.texture_video_view, null) as PlayerView).apply {
-                        useController = false
-                        this.player = player
+            val videoShape = { player.videoSize.let { if (it.height > 0) it.width * it.pixelWidthHeightRatio / it.height else 0f } }
+            // the picture's transform, as the normal player's: rotation, the aspect's stretch, fill, zoom and pan
+            val aspect = if (fullScreen) GUIDE_ASPECTS.getOrNull(model.aspectIndex)?.second else null
+            val transform: androidx.compose.ui.graphics.GraphicsLayerScope.() -> Unit = {
+                if (fullScreen) {
+                    rotationZ = model.rotation
+                    val turned = (model.rotation / 90f).toInt() % 2 != 0
+                    val turnScale = if (turned && size.width != 0f && size.height != 0f) minOf(size.width / size.height, size.height / size.width) else 1f
+                    val shape = videoShape().takeIf { it > 0f } ?: (16f / 9f)
+                    val stretchX = if (aspect != null && aspect > shape) aspect / shape else 1f
+                    val stretchY = if (aspect != null && aspect <= shape) shape / aspect else 1f
+                    val common = (1f + model.fillSteps * 0.005f) * model.zoom * turnScale
+                    scaleX = common * stretchX; scaleY = common * stretchY
+                    translationX = model.panX; translationY = model.panY
+                }
+            }
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Box(if (aspect != null) Modifier.aspectRatio(aspect) else Modifier.fillMaxSize()) {
+                    AndroidView(
+                        factory = { ctx ->
+                            (LayoutInflater.from(ctx).inflate(R.layout.texture_video_view, null) as PlayerView).apply {
+                                useController = false
+                                this.player = player
+                            }
+                        },
+                        update = { it.player = player },
+                        // the view going (to full screen or back) lets go of the picture, so the new one gets it
+                        onRelease = { it.player = null },
+                        modifier = Modifier.fillMaxSize().graphicsLayer { alpha = fade.value }.graphicsLayer(transform)
+                    )
+                    // ASS subtitles are placed on the picture, moved with it
+                    model.subtitles?.takeIf { fullScreen && stream != null && it.styled }?.let { subs ->
+                        AssSubtitle(subs, position = { model.playerPosition?.invoke() ?: 0L }, videoAspect = videoShape,
+                            modifier = Modifier.fillMaxSize().graphicsLayer(transform))
                     }
-                },
-                update = { it.player = player },
-                // the view going (to full screen or back) lets go of the picture, so the new one gets it
-                onRelease = { it.player = null },
-                modifier = Modifier.fillMaxSize().graphicsLayer { alpha = fade.value }
-            )
+                }
+            }
+            if (fullScreen && stream != null && !model.squeezed)
+                SubtitleOverlay(model.subtitles, position = { model.playerPosition?.invoke() ?: 0L }, fontSize = subtitleSize,
+                    bottomPadding = 48.dp, videoAspect = videoShape, drawsStyled = false)
             when {
                 kind == "weather" -> {}
                 kind == "guide" && stream == null -> GuidePromo(model, now)

@@ -328,7 +328,8 @@ fun LibraryScreen(viewModel: MediaViewModel, toolbarFocusRequester: FocusRequest
                                     last = listing.unmatched.lastIndex, bar = barRequester.takeIf { showBar })
                                 .onFocusChanged { if (it.isFocused) focusedPosition[0] = listing.titles.size + index }
                                 .registered("file:${f.path}", requesters)
-                                .then(if (listing.titles.isEmpty() && index == 0) Modifier.focusRequester(firstRequester) else Modifier),
+                                .then(if (listing.titles.isEmpty() && index == 0) Modifier.focusRequester(firstRequester) else Modifier)
+                                .then(if ("file:${f.path}" == returnTo?.titleKey) Modifier.focusRequester(lastRequester) else Modifier),
                             // Holding OK: Fix (admins)
                             onHold = if (viewModel.canFixMatches) ({ viewModel.openMatch(f.path, false, f.name) }) else null,
                             onClick = { if (playable) viewModel.playLibraryFile(f, listOf(f)) }

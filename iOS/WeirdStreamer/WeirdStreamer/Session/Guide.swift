@@ -352,6 +352,17 @@ final class GuideModel {
     }
 
     /// Marks the program that started at start on a channel watched: it played to its end.
+    /// The file playing and where in it (seconds), when it's a library's program (not filler, a bumper or a channel of
+    /// its own's): what Jump to Original opens in the normal player.
+    func originalAt() -> (path: String, seconds: Double)? {
+        guard let n = now, n.kind == "program", (n.channel.kind ?? "").isEmpty, let path = n.path else { return nil }
+        if player.currentItem?.status == .readyToPlay {
+            let t = player.currentTime().seconds
+            if t.isFinite { return (path, fileStart + t) }
+        }
+        return (path, max((n.offset ?? 0) + Double(serverNow() - n.serverTime) / 1000, 0))
+    }
+
     private func markWatched(channel: Int, start: Int64) {
         let query = [("channel", "\(channel)"), ("start", "\(start)")] + libQuery
         Task { try? await client.execute("POST", "/api/guide/watched", query: query) }
