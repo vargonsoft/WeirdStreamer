@@ -2,8 +2,9 @@ import SwiftUI
 import AVFoundation
 import PDFKit
 
-// Photos and PDFs, as Android's PhoneImageViewer and PhonePdfViewer: on black, with a bar (Back
-// and the name) that a tap hides. Photos swipe through the folder's photos, pinch to zoom and pan,
+// Photos and PDFs, as Android's PhoneImageViewer and PhonePdfViewer: on black, with a bar (Back,
+// the name and Rotate) that a tap hides. Rotate turns a photo a quarter clockwise (each photo starts
+// unturned) and a PDF's every page. Photos swipe through the folder's photos, pinch to zoom and pan,
 // and a motion photo plays its clip in a loop (Samsung's and Google's inside the photo, an Apple
 // Live Photo's .MOV beside it), muted, with three seconds of the still between; a tap pauses it.
 
@@ -14,6 +15,7 @@ struct ImageViewer: View {
     @State private var index = 0
     @State private var immersive = false
     @State private var zoomed = false
+    @State private var rotation: Double = 0
 
     private var images: [FileEntry] {
         let list = model.filteredEntries.filter(\.isImage)
@@ -26,7 +28,8 @@ struct ImageViewer: View {
             Color.black.ignoresSafeArea()
             TabView(selection: $index) {
                 ForEach(Array(images.enumerated()), id: \.element.path) { i, entry in
-                    ZoomablePhoto(entry: entry, active: i == index, zoomed: i == index ? $zoomed : .constant(false)) {
+                    ZoomablePhoto(entry: entry, active: i == index, rotation: i == index ? rotation : 0,
+                                  zoomed: i == index ? $zoomed : .constant(false)) {
                         immersive.toggle()
                     }
                     .tag(i)
@@ -34,7 +37,7 @@ struct ImageViewer: View {
             }
             .tabViewStyle(.page(indexDisplayMode: .never))
             .ignoresSafeArea()
-            .onChange(of: index) { zoomed = false }
+            .onChange(of: index) { zoomed = false; rotation = 0 }
 
             if !immersive {
                 HStack(spacing: 4) {
@@ -42,6 +45,9 @@ struct ImageViewer: View {
                     Text(images.indices.contains(index) ? images[index].name : start.name)
                         .font(.headline).foregroundStyle(.white).lineLimit(1)
                     Spacer()
+                    PlayerIcon(system: "rotate.right", label: "Rotate") {
+                        rotation = (rotation + 90).truncatingRemainder(dividingBy: 360)
+                    }
                 }
                 .padding(.horizontal, 4)
                 .frame(height: 56)
@@ -63,6 +69,7 @@ struct ZoomablePhoto: View {
     @Environment(AppModel.self) private var model
     let entry: FileEntry
     let active: Bool
+    let rotation: Double
     @Binding var zoomed: Bool
     let onTap: () -> Void
 
@@ -79,23 +86,17 @@ struct ZoomablePhoto: View {
     @State private var clipFile: URL?
 
     var body: some View {
-        ZStack {
-            if let image {
-                Image(uiImage: image).resizable().scaledToFit()
-            } else if failed {
-                Text("Can't show this photo").foregroundStyle(.white.opacity(0.7))
-            } else {
-                ProgressView().tint(.white)
-            }
-            if let clip {
-                ClipLayer(player: clip).opacity(showClip ? 1 : 0)
-            }
-            if showPausedIcon {
-                Image(systemName: "pause.fill").font(.system(size: 56)).foregroundStyle(.white.opacity(0.5))
-            }
+        // A quarter turn lays the photo out in the swapped size, so it fits once turned (as the player).
+        GeometryReader { geo in
+            let turned = rotation.truncatingRemainder(dividingBy: 180) != 0
+            let size = turned ? CGSize(width: geo.size.height, height: geo.size.width) : geo.size
+            photo
+                .frame(width: size.width, height: size.height)
+                .rotationEffect(.degrees(rotation))
+                .scaleEffect(scale)
+                .offset(offset)
+                .position(x: geo.size.width / 2, y: geo.size.height / 2)
         }
-        .scaleEffect(scale)
-        .offset(offset)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .contentShape(Rectangle())
         .onTapGesture {
@@ -128,6 +129,25 @@ struct ZoomablePhoto: View {
         .onDisappear {
             clip?.pause()
             if let clipFile { try? FileManager.default.removeItem(at: clipFile) }
+        }
+    }
+
+    /// The photo, its motion clip over it and the paused sign.
+    private var photo: some View {
+        ZStack {
+            if let image {
+                Image(uiImage: image).resizable().scaledToFit()
+            } else if failed {
+                Text("Can't show this photo").foregroundStyle(.white.opacity(0.7))
+            } else {
+                ProgressView().tint(.white)
+            }
+            if let clip {
+                ClipLayer(player: clip).opacity(showClip ? 1 : 0)
+            }
+            if showPausedIcon {
+                Image(systemName: "pause.fill").font(.system(size: 56)).foregroundStyle(.white.opacity(0.5))
+            }
         }
     }
 
@@ -223,6 +243,7 @@ struct PdfViewer: View {
     @State private var thumbnails = false
     @State private var immersive = false
     @State private var failed = false
+    @State private var turns = 0
 
     var body: some View {
         VStack(spacing: 0) {
@@ -233,6 +254,9 @@ struct PdfViewer: View {
                     }
                     Text(entry.name).font(.headline).lineLimit(1)
                     Spacer()
+                    if !thumbnails, document != nil {
+                        BarButton(system: "rotate.right", label: "Rotate") { rotate() }
+                    }
                     BarButton(system: "square.grid.2x2", label: "Thumbnails") { thumbnails.toggle() }
                 }
                 .frame(height: 56)
@@ -246,7 +270,7 @@ struct PdfViewer: View {
                             thumbnails = false
                         }
                     } else {
-                        PdfPages(document: document, page: $page)
+                        PdfPages(document: document, page: $page, turns: turns)
                             .onTapGesture { immersive.toggle() }
                     }
                 } else if failed {
@@ -279,12 +303,23 @@ struct PdfViewer: View {
             failed = document == nil
         }
     }
+
+    /// Turns every page a quarter clockwise (PDFKit's page rotation, so its zoom and the thumbnails
+    /// follow), as the TV's PDF viewer turns the whole document.
+    private func rotate() {
+        guard let document else { return }
+        for i in 0..<document.pageCount {
+            if let p = document.page(at: i) { p.rotation = (p.rotation + 90) % 360 }
+        }
+        turns += 1
+    }
 }
 
 /// PDFKit's view, one page at a time, swiped sideways; pinch zooms.
 private struct PdfPages: UIViewRepresentable {
     let document: PDFDocument
     @Binding var page: Int
+    let turns: Int
 
     func makeUIView(context: Context) -> PDFView {
         let view = PDFView()
@@ -300,6 +335,12 @@ private struct PdfPages: UIViewRepresentable {
     }
 
     func updateUIView(_ view: PDFView, context: Context) {
+        if context.coordinator.turns != turns { // pages turned: lay them out again, fitted
+            context.coordinator.turns = turns
+            view.layoutDocumentView()
+            view.autoScales = true
+            view.scaleFactor = view.scaleFactorForSizeToFit
+        }
         if let target = document.page(at: page), view.currentPage != target { view.go(to: target) }
     }
 
@@ -307,6 +348,7 @@ private struct PdfPages: UIViewRepresentable {
 
     final class Coordinator: NSObject {
         var page: Binding<Int>
+        var turns = 0
         init(page: Binding<Int>) { self.page = page }
         @objc func changed(_ note: Notification) {
             guard let view = note.object as? PDFView, let current = view.currentPage,

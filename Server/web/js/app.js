@@ -990,7 +990,147 @@ function openPlayer(title) {
     videoPlayer.controls = false;
     document.getElementById('player-controls').hidden = false;
     playerModal.classList.add('active');
+    resetPicture();
     updatePlayerButtons();
+}
+
+// Zoom and rotation for the video player and the photo viewer, as the TV and phone have. `picture`
+// is what's zoomed, moved and turned (the player's: the video and the subtitles drawn over it, so
+// they stay on the picture), inside `stage`, which clips it. Each video or photo starts unturned at
+// its normal size. With Zoom on, the mouse wheel zooms at the pointer and dragging moves a zoomed
+// picture; turning Zoom off puts it back to its normal size. A quarter turn shrinks it to fit.
+// shown() is the picture's size as laid out (inside any bars around it), before turning or zooming.
+const PICTURE_MAX_ZOOM = 5;
+
+function pictureControls({ stage, picture, zoomButton, rotateLeft, rotateRight, shown }) {
+    const state = { zoomOn: false, zoom: 1, rotation: 0, x: 0, y: 0 };
+    const scale = () => {
+        let fit = 1;
+        if (state.rotation % 180 !== 0) {
+            const p = shown();
+            if (p.w && p.h) fit = Math.min(stage.clientWidth / p.h, stage.clientHeight / p.w);
+        }
+        return fit * state.zoom;
+    };
+    const apply = () => {
+        const k = scale();
+        // A zoomed picture moves only as far as its edges reach past the stage's.
+        const p = shown(), turned = state.rotation % 180 !== 0;
+        const w = (turned ? p.h : p.w) * k, h = (turned ? p.w : p.h) * k;
+        const maxX = Math.max(0, (w - stage.clientWidth) / 2), maxY = Math.max(0, (h - stage.clientHeight) / 2);
+        state.x = Math.min(maxX, Math.max(-maxX, state.x));
+        state.y = Math.min(maxY, Math.max(-maxY, state.y));
+        picture.style.transform = k === 1 && state.rotation === 0 && !state.x && !state.y ? ''
+            : `translate(${state.x}px, ${state.y}px) rotate(${state.rotation}deg) scale(${k})`;
+        stage.classList.toggle('zooming', state.zoomOn);
+        zoomButton.setAttribute('aria-pressed', String(state.zoomOn));
+        zoomButton.title = state.zoomOn
+            ? `Zoom ${Math.round(state.zoom * 100)}% (Z): the mouse wheel zooms, dragging moves the picture; press again for the normal size`
+            : 'Zoom (Z): the mouse wheel zooms, dragging moves the picture';
+    };
+    const controls = {
+        apply,
+        reset() { Object.assign(state, { zoomOn: false, zoom: 1, rotation: 0, x: 0, y: 0 }); apply(); },
+        rotate(degrees) {
+            state.rotation = (state.rotation + degrees + 360) % 360;
+            state.x = state.y = 0;
+            apply();
+        },
+        toggleZoom() {
+            state.zoomOn = !state.zoomOn;
+            if (!state.zoomOn) { state.zoom = 1; state.x = state.y = 0; }
+            apply();
+        },
+    };
+    rotateLeft.addEventListener('click', () => controls.rotate(-90));
+    rotateRight.addEventListener('click', () => controls.rotate(90));
+    zoomButton.addEventListener('click', controls.toggleZoom);
+    [[rotateLeft, 'rotateLeft'], [rotateRight, 'rotateRight'], [zoomButton, 'zoomIn']].forEach(([b, icon]) => {
+        b.innerHTML = iconSvg(icon);
+    });
+    // The wheel zooms at the pointer: the point under it stays there.
+    stage.addEventListener('wheel', (e) => {
+        if (!state.zoomOn) return;
+        e.preventDefault();
+        const before = state.zoom;
+        state.zoom = Math.min(PICTURE_MAX_ZOOM, Math.max(1, before * Math.exp(-e.deltaY * 0.002)));
+        const r = stage.getBoundingClientRect();
+        const px = e.clientX - (r.left + r.width / 2), py = e.clientY - (r.top + r.height / 2);
+        const k = state.zoom / before;
+        state.x = px - (px - state.x) * k;
+        state.y = py - (py - state.y) * k;
+        apply();
+    }, { passive: false });
+    // Dragging moves a zoomed picture; a drag isn't a click (which plays or pauses a video).
+    let drag = null;
+    stage.addEventListener('mousedown', (e) => {
+        if (e.button !== 0 || state.zoom <= 1) return;
+        drag = { x: e.clientX, y: e.clientY, fromX: state.x, fromY: state.y, moved: false };
+        e.preventDefault();
+    });
+    document.addEventListener('mousemove', (e) => {
+        if (!drag) return;
+        const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+        if (!drag.moved && Math.hypot(dx, dy) < 4) return;
+        drag.moved = true;
+        stage.classList.add('panning');
+        state.x = drag.fromX + dx;
+        state.y = drag.fromY + dy;
+        apply();
+    });
+    document.addEventListener('mouseup', () => {
+        if (!drag) return;
+        stage.classList.remove('panning');
+        if (drag.moved) stage.addEventListener('click', (e) => e.stopPropagation(), { capture: true, once: true });
+        drag = null;
+    });
+    // The fit and the limits change with the stage's size and the picture's shape.
+    new ResizeObserver(apply).observe(stage);
+    return controls;
+}
+
+let playerPicture = null, photoPicture = null;
+
+function resetPicture() {
+    if (playerPicture) playerPicture.reset();
+}
+
+// The video as the element shows it: inside any bars around it.
+function shownVideo(v) {
+    const w = v.offsetWidth, h = v.offsetHeight;
+    if (!v.videoWidth || !v.videoHeight) return { w, h };
+    const width = Math.min(w, h * v.videoWidth / v.videoHeight);
+    return { w: width, h: width * v.videoHeight / v.videoWidth };
+}
+
+function setupPictureControls() {
+    playerPicture = pictureControls({
+        stage: document.getElementById('player-stage'),
+        picture: document.getElementById('player-picture'),
+        zoomButton: document.getElementById('player-zoom'),
+        rotateLeft: document.getElementById('player-rotate-left'),
+        rotateRight: document.getElementById('player-rotate-right'),
+        shown: () => shownVideo(videoPlayer),
+    });
+    videoPlayer.addEventListener('loadedmetadata', playerPicture.apply);
+    photoPicture = pictureControls({
+        stage: document.getElementById('image-stage'),
+        picture: document.getElementById('image-picture'),
+        zoomButton: document.getElementById('image-zoom'),
+        rotateLeft: document.getElementById('image-rotate-left'),
+        rotateRight: document.getElementById('image-rotate-right'),
+        shown: () => ({ w: imageViewer.offsetWidth, h: imageViewer.offsetHeight }),
+    });
+    imageViewer.addEventListener('load', photoPicture.apply);
+    document.addEventListener('keydown', (e) => {
+        if (!imageModal.classList.contains('active') || e.ctrlKey || e.metaKey || e.altKey) return;
+        if (e.target instanceof Element && e.target.matches('input, select, textarea')) return;
+        const key = e.key.toLowerCase();
+        if (key === 'r') photoPicture.rotate(e.shiftKey ? -90 : 90);
+        else if (key === 'z') photoPicture.toggleZoom();
+        else return;
+        e.preventDefault();
+    });
 }
 
 function audioTrack(p) {
@@ -2435,6 +2575,9 @@ const MATERIAL_ICONS = {
     volumeOff: 'M16.5 12c0-1.77-1.02-3.29-2.5-4.03v2.21l2.45 2.45c.03-.2.05-.41.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51C20.63 14.91 21 13.5 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3L3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06c1.38-.31 2.63-.95 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4L9.91 6.09 12 8.18V4z',
     fullscreen: 'M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z',
     fullscreenExit: 'M5 16h3v3h2v-5H5v2zm3-8H5v2h5V5H8v3zm6 11h2v-3h3v-2h-5v5zm2-11V5h-2v5h5V8h-3z',
+    rotateLeft: 'M7.11 8.53L5.7 7.11C4.8 8.27 4.24 9.61 4.07 11h2.02c.14-.87.49-1.72 1.02-2.47zM6.09 13H4.07c.17 1.39.72 2.73 1.62 3.89l1.41-1.42c-.52-.75-.87-1.59-1.01-2.47zm1.01 5.32c1.16.9 2.51 1.44 3.9 1.61V17.9c-.87-.15-1.71-.49-2.46-1.03L7.1 18.32zM13 4.07V1L8.45 5.55 13 10V6.09c2.84.48 5 2.94 5 5.91s-2.16 5.43-5 5.91v2.02c3.95-.49 7-3.85 7-7.93s-3.05-7.44-7-7.93z',
+    rotateRight: 'M15.55 5.55L11 1v3.07C7.06 4.56 4 7.92 4 12s3.05 7.44 7 7.93v-2.02c-2.84-.48-5-2.94-5-5.91s2.16-5.43 5-5.91V10l4.55-4.45zM19.93 11c-.17-1.39-.72-2.73-1.62-3.89l-1.42 1.42c.54.75.88 1.6 1.02 2.47h2.02zM13 17.9v2.02c1.39-.17 2.74-.71 3.9-1.61l-1.44-1.44c-.75.54-1.59.89-2.46 1.03zm3.89-2.42l1.42 1.41c.9-1.16 1.45-2.5 1.62-3.89h-2.02c-.14.87-.48 1.72-1.02 2.48z',
+    zoomIn: 'M15.5 14h-.79l-.28-.27C15.41 12.59 16 11.11 16 9.5 16 5.91 13.09 3 9.5 3S3 5.91 3 9.5 5.91 16 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14zm2.5-4h-2v2H9v-2H7V9h2V7h1v2h2v1z',
     replay: 'M12 5V1L7 6l5 5V7c3.31 0 6 2.69 6 6s-2.69 6-6 6-6-2.69-6-6H4c0 4.42 3.58 8 8 8s8-3.58 8-8-3.58-8-8-8z',
     settings: 'M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58c.18-.14.23-.41.12-.61l-1.92-3.32c-.12-.22-.37-.29-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54c-.04-.24-.24-.41-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58c-.18.14-.23.41-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z',
     liveTv: 'M21 6h-7.59l3.29-3.29L16 2l-4 4-4-4-.71.71L10.59 6H3c-1.1 0-2 .89-2 2v12c0 1.1.9 2 2 2h18c1.1 0 2-.9 2-2V8c0-1.11-.9-2-2-2zm0 14H3V8h18v12zM9 10v8l7-4z',
@@ -2810,6 +2953,7 @@ function setupPlayerControls() {
         videoPlayer.muted = videoPlayer.volume === 0;
     });
     document.getElementById('player-fullscreen').addEventListener('click', togglePlayerFullscreen);
+    setupPictureControls();
     document.addEventListener('keydown', (e) => {
         if (!(player || (disc && disc.info)) || !playerModal.classList.contains('active')) return;
         // Sliders keep their arrow keys, lists and buttons their own keys (Space clicks a button).
@@ -2822,6 +2966,8 @@ function setupPlayerControls() {
         else if (key === 'arrowright') seekTo(playerPosition() + 30);
         else if (key === 'm') videoPlayer.muted = !videoPlayer.muted;
         else if (key === 'f') togglePlayerFullscreen();
+        else if (key === 'r') playerPicture.rotate(e.shiftKey ? -90 : 90);
+        else if (key === 'z') playerPicture.toggleZoom();
         else return;
         e.preventDefault();
     });
@@ -2872,6 +3018,7 @@ function viewImage(item) {
     stopLivePhoto();
     imageViewer.src = '';
     imageViewer.alt = item.name;
+    if (photoPicture) photoPicture.reset();
     imageViewer.onload = () => {
         imageModal.classList.add('active');
         if (item.live_video) startLivePhoto(item.live_video);

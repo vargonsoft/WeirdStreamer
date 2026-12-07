@@ -23,7 +23,7 @@ To get started, see [INSTALL.md](INSTALL.md). For development, see the READMEs f
 - All subtitles are streamed in a side-channel and rendered on the client (except DVB and XSUB which are burned-in)
 - Multiple subtitle fonts, sizes, colors, backgrounds/outline, and opacity
 - Easily auto-enable subtitles and preferred language for all content
-- TV support for rotate and zoom on all photos, videos, and PDFs
+- Rotate, zoom, and pan on photos, videos, and PDFs
 - Optional auto-skip for intros and credits
 - Can attempt to fix corrupt or damaged videos, allowing optional replacement of the original
 - Bring Your Own keys for TMDB and OpenSubtitles.com
@@ -31,7 +31,7 @@ To get started, see [INSTALL.md](INSTALL.md). For development, see the READMEs f
 - Guide mode takes your content and constructs an old-school Programming Guide, complete with Guide and Weather channels. Supply your own content for fillers between time slots
 - Almost all settings are available in all apps so you don't have to run to the web client to change things
 - In Folder view, video playback automatically moves on to the next video
-- Specify individual storage locations for thumbnails, trickplay images, logs, etc. 
+- Specify individual storage locations for thumbnails, trickplay images, logs, etc.
 
 ### Libraries
 
@@ -40,7 +40,7 @@ To get started, see [INSTALL.md](INSTALL.md). For development, see the READMEs f
 - Several folders merged into one library
 - Library view with posters and progress, or browse by folder
 - Format details per video (4K · HEVC · Dolby Vision · TrueHD Atmos 7.1)
-- Collections: your own, and TMDB's film series with the ones you're missing
+- Collections: create your own or use TMDB's film series with the ones you're missing indicated
 - Cast pages with biography and filmography
 - Theme music on title pages
 - Continue Watching and Recently Added, per user and across devices

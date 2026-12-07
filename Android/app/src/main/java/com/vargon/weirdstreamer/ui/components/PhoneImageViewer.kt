@@ -7,6 +7,7 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.RotateRight
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -92,10 +93,13 @@ fun PhoneImageViewer(viewModel: MediaViewModel, initialPath: String, onBack: (St
     var isZoomed by remember { mutableStateOf(false) }
     var zoomLevel by remember { mutableFloatStateOf(1f) }
     var resetZoomTrigger by remember { mutableIntStateOf(0) }
+    // The photo showing's turn (Rotate, clockwise): each photo starts unturned.
+    var rotation by remember { mutableFloatStateOf(0f) }
 
     LaunchedEffect(pagerState.currentPage) {
         isZoomed = false
         zoomLevel = 1f
+        rotation = 0f
     }
 
     val handleBack = {
@@ -118,10 +122,16 @@ fun PhoneImageViewer(viewModel: MediaViewModel, initialPath: String, onBack: (St
                             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                         }
                     },
+                    actions = {
+                        IconButton(onClick = { rotation = (rotation + 90f) % 360f }) {
+                            Icon(Icons.AutoMirrored.Filled.RotateRight, contentDescription = "Rotate")
+                        }
+                    },
                     colors = TopAppBarDefaults.topAppBarColors(
                         containerColor = Color.Black.copy(alpha = 0.5f),
                         titleContentColor = Color.White,
-                        navigationIconContentColor = Color.White
+                        navigationIconContentColor = Color.White,
+                        actionIconContentColor = Color.White
                     )
                 )
             }
@@ -139,6 +149,7 @@ fun PhoneImageViewer(viewModel: MediaViewModel, initialPath: String, onBack: (St
             ZoomableImage(
                 viewModel = viewModel,
                 path = images[pageIndex],
+                rotation = if (pageIndex == pagerState.currentPage) rotation else 0f,
                 resetTrigger = if (pageIndex == pagerState.currentPage) resetZoomTrigger else 0,
                 onZoomChanged = { zoomed, level ->
                     if (pageIndex == pagerState.currentPage) {
@@ -159,6 +170,7 @@ fun PhoneImageViewer(viewModel: MediaViewModel, initialPath: String, onBack: (St
 fun ZoomableImage(
     viewModel: MediaViewModel,
     path: String,
+    rotation: Float,
     resetTrigger: Int,
     onZoomChanged: (Boolean, Float) -> Unit,
     onTap: () -> Unit
@@ -166,6 +178,8 @@ fun ZoomableImage(
     val context = LocalContext.current
     var scale by remember { mutableFloatStateOf(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
+    // The photo's width over its height, once loaded: a quarter turn shrinks it to fit.
+    var aspect by remember { mutableFloatStateOf(0f) }
     
     var localImagePath by remember { mutableStateOf<String?>(null) }
     var photo by remember { mutableStateOf<LoadedPhoto?>(null) }
@@ -335,12 +349,14 @@ fun ZoomableImage(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .graphicsLayer(
-                    scaleX = scale,
-                    scaleY = scale,
-                    translationX = offset.x,
+                .graphicsLayer {
+                    val fit = rotationFit(size, aspect, rotation)
+                    scaleX = scale * fit
+                    scaleY = scale * fit
+                    translationX = offset.x
                     translationY = offset.y
-                )
+                    rotationZ = rotation
+                }
         ) {
             localImagePath?.let { p ->
                 AsyncImage(
@@ -350,6 +366,10 @@ fun ZoomableImage(
                         .build(),
                     contentDescription = null,
                     contentScale = ContentScale.Fit,
+                    onSuccess = { state ->
+                        val size = state.painter.intrinsicSize
+                        if (size.width > 0f && size.height > 0f) aspect = size.width / size.height
+                    },
                     modifier = Modifier.fillMaxSize()
                 )
             }

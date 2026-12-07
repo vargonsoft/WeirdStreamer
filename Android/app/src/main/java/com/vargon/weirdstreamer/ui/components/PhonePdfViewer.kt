@@ -17,6 +17,7 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.RotateRight
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -95,6 +96,8 @@ fun PhonePdfViewer(viewModel: MediaViewModel, initialPath: String, onBack: (Stri
     val rendererMutex = remember { Mutex() }
     val pagerState = rememberPagerState { pageCount }
     var isZoomed by remember { mutableStateOf(false) }
+    // The document's turn (Rotate, clockwise), for every page, as the TV's PDF viewer.
+    var rotation by remember { mutableFloatStateOf(0f) }
 
     LaunchedEffect(initialPath) {
         val file = viewModel.downloadToTempFile(initialPath, context)
@@ -141,6 +144,11 @@ fun PhonePdfViewer(viewModel: MediaViewModel, initialPath: String, onBack: (Stri
                         }
                     },
                     actions = {
+                        if (!isThumbnailView) {
+                            IconButton(onClick = { rotation = (rotation + 90f) % 360f }) {
+                                Icon(Icons.AutoMirrored.Filled.RotateRight, contentDescription = "Rotate")
+                            }
+                        }
                         IconButton(onClick = { isThumbnailView = !isThumbnailView }) {
                             Icon(Icons.Default.GridView, contentDescription = "Thumbnails")
                         }
@@ -217,6 +225,7 @@ fun PhonePdfViewer(viewModel: MediaViewModel, initialPath: String, onBack: (Stri
                     ZoomablePdfPage(
                         pdfRenderer = pdfRenderer,
                         pageIndex = pageIndex,
+                        rotation = rotation,
                         rendererMutex = rendererMutex,
                         onZoomChanged = { zoomed ->
                             if (pageIndex == pagerState.currentPage) {
@@ -238,6 +247,7 @@ fun PhonePdfViewer(viewModel: MediaViewModel, initialPath: String, onBack: (Stri
 fun ZoomablePdfPage(
     pdfRenderer: PdfRenderer?,
     pageIndex: Int,
+    rotation: Float,
     rendererMutex: Mutex,
     onZoomChanged: (Boolean) -> Unit
 ) {
@@ -308,12 +318,14 @@ fun ZoomablePdfPage(
                 contentDescription = null,
                 modifier = Modifier
                     .fillMaxSize()
-                    .graphicsLayer(
-                        scaleX = scale,
-                        scaleY = scale,
-                        translationX = offset.x,
+                    .graphicsLayer {
+                        val fit = rotationFit(size, bitmap.width.toFloat() / bitmap.height, rotation)
+                        scaleX = scale * fit
+                        scaleY = scale * fit
+                        translationX = offset.x
                         translationY = offset.y
-                    ),
+                        rotationZ = rotation
+                    },
                 contentScale = ContentScale.Fit
             )
         }

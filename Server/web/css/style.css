@@ -1267,9 +1267,44 @@ header h1 {
 }
 
 #video-player {
+    display: block;
     width: 100%;
     max-height: 70vh;
+}
+
+/* The player's picture: the stage keeps it inside the player when it's zoomed or turned, and the
+   picture (the video and its subtitle layers) is what's zoomed, moved and turned */
+.player-stage {
+    position: relative;
+    overflow: hidden;
+    flex-shrink: 0; /* in the dialog's flex column: clipping would let it shrink, cutting off the picture */
     margin-top: 20px;
+}
+.player-picture {
+    position: relative;
+    transform-origin: 50% 50%;
+}
+.player-stage.zooming, .image-stage.zooming { cursor: zoom-in; }
+.player-stage.panning, .player-stage.panning #video-player, .image-stage.panning { cursor: grabbing; }
+
+/* The photo viewer: LIVE on the left, rotate and zoom on the right, the photo below */
+.image-tools {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+.image-tools-spacer { flex: 1; }
+.image-stage {
+    position: relative;
+    overflow: hidden;
+    flex-shrink: 0;
+    margin-top: 12px;
+}
+#image-picture { transform-origin: 50% 50%; }
+#image-viewer { -webkit-user-drag: none; user-select: none; }
+.player-icon-btn[aria-pressed="true"] {
+    background: var(--button-focus, var(--primary-color));
+    color: var(--button-focus-text, inherit);
 }
 
 #image-viewer {
@@ -1281,7 +1316,6 @@ header h1 {
 /* An Apple Live Photo: its video plays over the still, then the still shows again */
 .live-photo {
     position: relative;
-    margin-top: 20px;
 }
 
 #live-photo-video {
@@ -2879,9 +2913,14 @@ header h1 {
     justify-content: center;
 }
 
-#player-modal .modal-content:fullscreen #video-player {
+#player-modal .modal-content:fullscreen .player-stage {
     flex: 1;
     min-height: 0;
+    margin-top: 0;
+}
+
+#player-modal .modal-content:fullscreen .player-picture,
+#player-modal .modal-content:fullscreen #video-player {
     width: 100%;
     height: 100%;
     max-height: none;

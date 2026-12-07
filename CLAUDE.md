@@ -88,6 +88,10 @@ for each TODO item are at the end of this file.
     moov box has `com.apple.quicktime.content.identifier`), giving the photo `live_video` and
     leaving the .MOV out; on SMB shares `SmbRepository` does the same. The web plays it in the image
     viewer (`startLivePhoto`, as Compatibility (Auto) for iPhones' HEVC).
+    The phone viewers' top bars have Rotate (a quarter clockwise, shrunk to fit: `rotationFit` in
+    `PictureRotation.kt`). A photo's turn is its own and each photo starts unturned. A PDF's turn applies to every
+    page, as on the TV. The iPhone's `ImageViewer` lays a turned photo out in the swapped size, as its player does,
+    and its `PdfViewer` turns PDFKit's pages (`PDFPage.rotation`).
   - `ui/components/UiUtils.kt`: transcode modes, `VideoDecoders` (hardware decoder limits),
     `subtitlesOffByDefault`, `subtitleLabels`, `SubtitleMemory`.
 - `iOS/`: the iPhone app (SwiftUI, iOS 17, SwiftData), a port of the Android phone app for
@@ -452,6 +456,12 @@ destination that isn't connected, or a failed install, makes it exit non-zero.
     Track choices are kept per video in `localStorage`. Subtitles are off unless
     the file has forced ones, as on Android.
   - The seek bar shows trickplay frames (made by `cmd/cli trickplay`) on hover.
+  - Zoom and rotation (`pictureControls`, set up by `setupPictureControls` for the player and the photo
+    viewer): the video and its subtitle layers sit in `#player-picture`, one transform for all (so PGS, ASS and
+    cut-out lines stay on the picture), inside `#player-stage`, which clips it; the photo viewer's are
+    `#image-picture` (the photo and a Live Photo's video) and `#image-stage`. Rotate buttons (R, Shift+R) turn it
+    a quarter, shrunk to fit; Zoom (Z) makes the mouse wheel zoom at the pointer (1 to 5 times) and a drag move it
+    (a drag isn't a click); Zoom off is the normal size again. Each video and photo starts unturned.
   - `startPlaybackReports` sends progress to `POST /api/streams/progress`. Resume and
     "Play from start" go through `playVideo`'s `startAt`.
   - Icons come from `MATERIAL_ICONS`, `iconSvg(name)` and `decorateIconButtons`.

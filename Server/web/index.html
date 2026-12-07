@@ -412,11 +412,17 @@
                 <h2 id="player-title"></h2>
                 <div id="player-filename" class="player-filename" hidden></div>
                 <!-- disableremoteplayback: else Chromium keeps its own Cast button over the picture -->
-                <video id="video-player" disableremoteplayback></video>
-                <div id="player-cutout-subs" class="player-cutout-subs" hidden></div>
-                <div id="player-pgs-box" class="player-pgs-box" hidden><canvas id="player-pgs"></canvas></div>
-                <!-- ASS/SSA subtitles: libass (JASSUB) draws into a canvas made here when they're on -->
-                <div id="player-ass-box" class="player-pgs-box" hidden></div>
+                <!-- The picture and the subtitles drawn over it, zoomed and turned together (setupPictureControls);
+                     the stage keeps a zoomed picture inside the player -->
+                <div id="player-stage" class="player-stage">
+                    <div id="player-picture" class="player-picture">
+                        <video id="video-player" disableremoteplayback></video>
+                        <div id="player-cutout-subs" class="player-cutout-subs" hidden></div>
+                        <div id="player-pgs-box" class="player-pgs-box" hidden><canvas id="player-pgs"></canvas></div>
+                        <!-- ASS/SSA subtitles: libass (JASSUB) draws into a canvas made here when they're on -->
+                        <div id="player-ass-box" class="player-pgs-box" hidden></div>
+                    </div>
+                </div>
                 <!-- A rewind when resuming: "−0:05 / 0:41", as the phone shows a seek -->
                 <div id="player-seek-indicator" class="player-seek-indicator" hidden></div>
                 <div id="player-failed" class="player-failed" hidden>Can't play this video<span id="player-failed-reason" class="player-failed-reason"></span></div>
@@ -434,6 +440,9 @@
                         <div id="player-preview" class="player-preview" hidden><img alt=""><span></span></div>
                         <button type="button" id="player-forward" class="btn btn-small player-icon-btn player-skip-btn" title="Forward 30 seconds (→)" aria-label="Forward 30 seconds"></button>
                         <span id="player-position" class="player-position"></span>
+                        <button type="button" id="player-rotate-left" class="btn btn-small player-icon-btn" title="Rotate counterclockwise (Shift+R)" aria-label="Rotate counterclockwise"></button>
+                        <button type="button" id="player-rotate-right" class="btn btn-small player-icon-btn" title="Rotate clockwise (R)" aria-label="Rotate clockwise"></button>
+                        <button type="button" id="player-zoom" class="btn btn-small player-icon-btn" title="Zoom (Z): the mouse wheel zooms, dragging moves the picture" aria-label="Zoom" aria-pressed="false"></button>
                         <button type="button" id="player-fullscreen" class="btn btn-small player-icon-btn" title="Fullscreen (F)" aria-label="Fullscreen"></button>
                     </div>
                     <label id="player-stream-label" title="Original: the video as it is. Compatibility (Auto): converts only what this browser can't play. The others: H.264 at a lower quality or size. The audio is converted whenever this browser can't play it.">Transcode <select id="player-stream"></select></label>
@@ -485,10 +494,19 @@
             <div class="modal-content">
                 <span class="close">&times;</span>
                 <h2 id="image-title"></h2>
-                <button id="live-photo-button" class="live-photo-button" type="button" hidden title="Play the Live Photo">LIVE</button>
-                <div class="live-photo">
-                    <img id="image-viewer" src="" alt="">
-                    <video id="live-photo-video" playsinline hidden></video>
+                <div class="image-tools">
+                    <button id="live-photo-button" class="live-photo-button" type="button" hidden title="Play the Live Photo">LIVE</button>
+                    <span class="image-tools-spacer"></span>
+                    <button type="button" id="image-rotate-left" class="btn btn-small player-icon-btn" title="Rotate counterclockwise (Shift+R)" aria-label="Rotate counterclockwise"></button>
+                    <button type="button" id="image-rotate-right" class="btn btn-small player-icon-btn" title="Rotate clockwise (R)" aria-label="Rotate clockwise"></button>
+                    <button type="button" id="image-zoom" class="btn btn-small player-icon-btn" title="Zoom (Z): the mouse wheel zooms, dragging moves the picture" aria-label="Zoom" aria-pressed="false"></button>
+                </div>
+                <!-- The photo (and a Live Photo's video over it), zoomed and turned together (pictureControls) -->
+                <div id="image-stage" class="image-stage">
+                    <div id="image-picture" class="live-photo">
+                        <img id="image-viewer" src="" alt="">
+                        <video id="live-photo-video" playsinline hidden></video>
+                    </div>
                 </div>
             </div>
         </div>
