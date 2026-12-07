@@ -256,7 +256,13 @@ GitHub release over the package (`release_repo`, `WEIRDSTREAMER_REPO`): the tag 
 redirects, this platform's tarball checked against SHA256SUMS, unpacked in `.upgrade/` and moved into place
 by renames (a running program, setup.sh included, keeps its old file), what it replaced kept in `.previous/`;
 config.yml, `var/`, `ffmpeg/` and the service stay. A service of this folder is restarted, asking first while
-`/local/streams` (with local.key) says someone is watching. Libraries and the TMDB token are set in Settings: while there are no libraries,
+`/local/streams` (with local.key) says someone is watching. Windows has the same, `setup.cmd upgrade [-Check]`
+(`Step-Upgrade` in setup.ps1): the zip checked with `Get-FileHash`, moved in file by file (Windows renames a running
+program but not a folder holding one; files the new release's folders lack go to `.previous` too), and the service
+restarted through `cli server restart` (no administrator needed: its recovery actions start the new server.exe).
+`setup.cmd restore [<file>] [-WithConfig]` (`Step-Restore`) stops and starts a running service around `cli backup
+restore`, which needs an administrator PowerShell. Both tried on the test VM, with and without the service.
+Libraries and the TMDB token are set in Settings: while there are no libraries,
 an admin's sign-in opens Settings' library dialog for a new one (`openLibrarySettings` in `app.js`). Its Browse… button picks a folder on the server (`openFolderPicker`, from `GET /api/config/folders?path=`, admins only: folders without hidden ones, and how many videos are in it); the apps have it too (Android `FolderPickerModel`: the phone's Browse… in the library dialog fills the folder field, the TV's "Browse for a library's folder" row adds a library and the dialog's "Browse for a folder" a folder; iPhone `FolderPickerSheet`).
 
 ## Deploying the Android app
@@ -319,7 +325,7 @@ destination that isn't connected, or a failed install, makes it exit non-zero.
   it>` (`ClientPathIn`, `diskPathsIn`; a merged folder's subfolder of that name merges with it), the library's
   top-level listing adds those folders (`withShownFolders`), and a library whose every folder is shown as one has
   no disk path of its own (`DiskPaths(<lib>)` is empty). New folders default to shown as a folder in every client
-  (all but a library's first); the switch reads "A folder at the library's top level" / "Its contents at the
+  (all but a library's first); the switch reads "Show as a folder at the library's top level" / "Merge into the
   library's top level". Changing a folder's mode or name (`PUT /api/admin/libraries`, `shownChanged`) moves what's
   stored by its files' client paths (`database.MoveClientPaths`: playback, segments, subtitle timing, discs,
   title folders, episode matches, the Guide's slots) and their thumbnails and trickplay frames to the new cache

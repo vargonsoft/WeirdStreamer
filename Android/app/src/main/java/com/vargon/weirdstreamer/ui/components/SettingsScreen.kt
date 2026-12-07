@@ -192,7 +192,7 @@ fun SettingsScreen(viewModel: MediaViewModel, onBack: () -> Unit, onThemeChanged
                         Switch(checked = viewModel.rewindOnResume, onCheckedChange = null, colors = tvSwitchColors())
                     }
                     TvSettingsRow("Match the display to the video",
-                        "Its frame rate, as this device's Match content frame rate setting allows, and a display reset after HDR",
+                        "Switches to the video's frame rate and resets the display after HDR. The device's Match content frame rate setting still decides.",
                         focus = matchDisplayFocus, up = rewindFocus, down = switchDelayFocus,
                         onClick = { viewModel.updateMatchDisplay(!viewModel.matchDisplay) }) {
                         Switch(checked = viewModel.matchDisplay, onCheckedChange = null, colors = tvSwitchColors())
@@ -206,7 +206,7 @@ fun SettingsScreen(viewModel: MediaViewModel, onBack: () -> Unit, onThemeChanged
                         if (i + by < 0) update(false, s) else update(true, START_DELAYS[(i + by).coerceAtMost(START_DELAYS.lastIndex)])
                     }
                     TvSettingsRow("Start delay when the display switches",
-                        "A video waits, paused, while the TV changes its refresh rate for it",
+                        "Videos stay paused while the TV switches refresh rate",
                         focus = switchDelayFocus, up = matchDisplayFocus, down = hdrDelayFocus,
                         stepValue = delayLabel(viewModel.switchStartDelayOn, viewModel.switchStartDelaySeconds),
                         onStep = { by -> stepDelay(viewModel.switchStartDelayOn, viewModel.switchStartDelaySeconds, by, viewModel::updateSwitchStartDelay) },
@@ -230,7 +230,7 @@ fun SettingsScreen(viewModel: MediaViewModel, onBack: () -> Unit, onThemeChanged
                         stepValue = themeChoices[themeChoice],
                         onStep = { by -> pickTheme((themeChoice + by).coerceIn(0, themeChoices.lastIndex)) },
                         onClick = { pickTheme((themeChoice + 1) % themeChoices.size) }) {}
-                    TvSettingsRow("Mark Guide shows watched", "When a show plays to its end on the channel you're watching",
+                    TvSettingsRow("Mark Guide shows watched", "When a show plays to the end on the channel you're watching",
                         focus = guideWatchedFocus, up = themeMusicFocus, down = subtitleStyleFocus,
                         onClick = { viewModel.updateGuideMarksWatched(!viewModel.guideMarksWatched) }) {
                         Switch(checked = viewModel.guideMarksWatched, onCheckedChange = null, colors = tvSwitchColors())

@@ -17,11 +17,11 @@ import java.util.Locale
 class OfflinePlayback(val video: Boolean, val audio: Boolean, private val videoName: String?, private val audioName: String?) {
     val plays get() = video && audio
 
-    /** "its video (HEVC 10-bit)", "its audio (E-AC-3 5.1)" or both, for "This phone can't play …". */
+    /** "the video (HEVC 10-bit)", "the audio (E-AC-3 5.1)" or both, for "This phone can't play …". */
     val problem: String?
         get() = listOfNotNull(
-            if (!video) "its video" + (videoName?.let { " ($it)" } ?: "") else null,
-            if (!audio) "its audio" + (audioName?.let { " ($it)" } ?: "") else null
+            if (!video) "the video" + (videoName?.let { " ($it)" } ?: "") else null,
+            if (!audio) "the audio" + (audioName?.let { " ($it)" } ?: "") else null
         ).joinToString(" or ").ifEmpty { null }
 
     companion object {

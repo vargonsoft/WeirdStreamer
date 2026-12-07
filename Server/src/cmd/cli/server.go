@@ -40,7 +40,7 @@ func handleServerCommand(args []string, configPath string) {
 	keyFile := filepath.Join(filepath.Dir(configPath), "local.key")
 	key, err := os.ReadFile(keyFile)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "Can't read %s (written by the server at each start, for its account only): %v\n", keyFile, err)
+		fmt.Fprintf(os.Stderr, "Can't read %s (written by the server at each start, readable only by the server's account): %v\n", keyFile, err)
 		os.Exit(1)
 	}
 	query := ""
@@ -70,7 +70,7 @@ func handleServerCommand(args []string, configPath string) {
 		}
 		os.Exit(2)
 	case http.StatusNotFound:
-		fmt.Fprintln(os.Stderr, "The server refused: its local.key doesn't match (another config?), or it's too old to stop this way.")
+		fmt.Fprintln(os.Stderr, "The server refused: the server's local.key doesn't match (another config?), or it's too old to stop this way.")
 		os.Exit(1)
 	default:
 		fmt.Fprintf(os.Stderr, "The server answered %d: %s\n", status, strings.TrimSpace(string(body)))

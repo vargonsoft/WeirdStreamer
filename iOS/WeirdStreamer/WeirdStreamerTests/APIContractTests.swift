@@ -154,7 +154,7 @@ struct APIContractTests {
         #expect(table.rows == [TrickplayRow(what: "4K", frames: "1 × 20", needs: "4.5 GB", has: "4.0 GB + 2.0 GB swap", note: "Uses swap", warn: true),
                                TrickplayRow(what: "1080p", frames: "1 × 20", needs: "1.7 GB", has: "4.0 GB + 2.0 GB swap", note: "Fits", warn: false)])
         #expect(trickplayMemoryTable(3, [25, 25], tiers, m).rows.first?.note == "Too much: frames are made one at a time")
-        #expect(table.summary == "1 runner, decoded on the CPU; a runner's frames depend on its video's size.")
+        #expect(table.summary == "1 runner, decoded on the CPU; frames per runner depend on the video's size.")
 
         // An NVIDIA card: the server's memory, and the card's own.
         let gpu = try decode(TrickplayMemory.self, #"""
@@ -163,7 +163,7 @@ struct APIContractTests {
         """#)
         #expect(gpu.decoder == "cuda" && gpu.cardFrameBytes4K == 566_231_040 && gpu.cardBytes == 6_442_450_944)
         let cardTable = trickplayMemoryTable(1, [20], [tiers[0]], gpu)
-        #expect(cardTable.summary == "1 runner, decoded on the graphics card; a runner's frames depend on its video's size.")
+        #expect(cardTable.summary == "1 runner, decoded on the graphics card; frames per runner depend on the video's size.")
         #expect(cardTable.rows == [TrickplayRow(what: "4K", frames: "1 × 20", needs: "2.6 GB", has: "46.0 GB", note: "Fits", warn: false),
                                    TrickplayRow(what: "4K, graphics card", frames: "1 × 20", needs: "10.6 GB", has: "6.0 GB", note: "Too much: batches are made smaller", warn: true)])
     }
@@ -179,12 +179,12 @@ struct APIContractTests {
 
     @Test func damagedList() throws {
         // As the server writes it (snake case; error only for one that couldn't be fixed)
-        let list = try decode(DamagedList.self, #"{"videos":[{"path":"01c6653f/Movies/Film.avi","name":"Film.avi","library":"Movies","folder":"","reason":"Its seek index is broken: players can't jump in it","state":"fixed","size":316013903,"fixed_size":312475648,"claimed":7672.419,"duration":4472.12}]}"#)
+        let list = try decode(DamagedList.self, #"{"videos":[{"path":"01c6653f/Movies/Film.avi","name":"Film.avi","library":"Movies","folder":"","reason":"Broken seek index: players can't skip around in this video","state":"fixed","size":316013903,"fixed_size":312475648,"claimed":7672.419,"duration":4472.12}]}"#)
         let v = try #require(list.videos?.first)
         #expect(v.fixed && v.fixedSize == 312475648 && v.claimed == 7672.419)
         #expect(DamagedVideos.clock(v.duration) == "1:14:32" && DamagedVideos.clock(v.claimed) == "2:07:52")
         #expect(DamagedVideos.replacedName("Film.avi") == "Film.mkv" && DamagedVideos.replacedName("Melissa P.flv") == "Melissa P.mkv")
-        #expect(DamagedVideos.whereText(v).hasPrefix("Movies · Its seek index"))
+        #expect(DamagedVideos.whereText(v).hasPrefix("Movies · Broken seek index"))
         let trash = try decode(TrashReport.self, #"{"items":[{"id":"1795550429-1","name":"Film.avi","library":"Movies","folder":"Old","size":316013903,"trashed_at":"2026-11-24T15:00:29Z","deletes_at":"2026-12-24T15:00:29Z","reason":"Jumping into it finds no video","replacement":"Film.mkv","restorable":true,"thumbnail_url":"/api/admin/trash/thumbnail?id=1795550429-1"},{"id":"1795550000-1","name":"Old.avi","folder":"","size":10,"trashed_at":"2026-11-24T14:53:20Z","deletes_at":"2026-12-24T14:53:20Z","restorable":false}],"files":2,"bytes":316013913,"days":30}"#)
         #expect(DamagedVideos.trashText(trash).hasPrefix("The trash holds 2 replaced originals ("))
         let t = try #require(trash.items?.first)
@@ -194,7 +194,7 @@ struct APIContractTests {
         #expect(DamagedVideos.restoreText(t).contains("Film.mkv goes back to the fixed copies"))
         #expect(DamagedVideos.trashText(TrashReport(files: 0, bytes: 0, days: 30)) == "The trash is empty. Replaced originals are kept there 30 days.")
         let waiting = try decode(DamagedVideo.self, #"{"path":"01c6653f/Movies/Clip.avi","name":"Clip.avi","state":"damaged","size":1048576}"#)
-        #expect(waiting.fixable && !waiting.fixed && DamagedVideos.sizes(waiting).hasSuffix("Fix makes a copy of about its size"))
+        #expect(waiting.fixable && !waiting.fixed && DamagedVideos.sizes(waiting).hasSuffix("Fix makes a copy about the same size"))
     }
 
     @Test func hardwareReportWithNothingFound() throws {

@@ -7,7 +7,7 @@ import (
 // topIsDrives: Windows has no one root: the top lists its drives.
 const topIsDrives = true
 
-const absoluteExample = `starting with its drive, as C:\Videos (or a share, as \\server\videos)`
+const absoluteExample = `starting with a drive letter, as C:\Videos (or a share, as \\server\videos)`
 
 // drives are the drives with a letter that answer (an empty card reader doesn't).
 func drives() []folderEntry {

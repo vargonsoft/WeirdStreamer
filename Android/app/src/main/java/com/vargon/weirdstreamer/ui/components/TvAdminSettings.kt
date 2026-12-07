@@ -329,8 +329,8 @@ fun TvServerTab(server: ServerRepository, first: FocusRequester, up: FocusReques
     }
 
     TvSectionTitle("Libraries")
-    TvNote("The home screen shows them in this order, TV Shows and Movies first. A library can have several folders: " +
-        "each shown as a folder of its own, or merged with the others.")
+    TvNote("The home screen shows them in this order, TV Shows and Movies first. A library can have several folders, and " +
+        "each one shows as a separate folder or merges with the others.")
     libs.list.forEachIndexed { i, l ->
         val groups = if (l.groups.isEmpty()) "No groups (no one sees it)" else "Groups: ${l.groups.joinToString(", ")}"
         val problems = libraryProblems(l)
@@ -345,7 +345,7 @@ fun TvServerTab(server: ServerRepository, first: FocusRequester, up: FocusReques
         val e = LibraryEdit(null, m.groupNames.toList())
         if (libs.addFolder(e, path)) libs.save(e) { saved -> if (saved != null) libs.open(saved, m.groupNames) }
     }
-    TvSettingsRow("Add a library", "Its first folder on the server; more can be added after", focus = if (libs.list.isEmpty()) first else null,
+    TvSettingsRow("Add a library", "Pick a folder on the server. You can add more later.", focus = if (libs.list.isEmpty()) first else null,
         up = if (libs.list.isEmpty()) up else null, onClick = {
             entry = TextEntry("Add a library", "", TvEntryKind.Address, "The folder's path on the server, such as /srv/media/Movies.") { addLibrary(it) }
         }) { Icon(Icons.Default.Add, contentDescription = null) }
@@ -518,7 +518,7 @@ private fun TvDamagedDialog(v: com.vargon.weirdstreamer.api.models.DamagedVideo,
     }
     if (confirming) {
         TvConfirmDialog("Replace ${v.name}?",
-            "The fixed copy goes into its folder as ${replacedName(v.name)}, with its watch progress, and the original goes to the trash (deleted after 30 days).",
+            "The fixed copy is saved beside it as ${replacedName(v.name)} and keeps the watch progress. The original goes to the trash, which is emptied after 30 days.",
             "Replace", onDismiss = { confirming = false }) { onReplace() }
     }
 }
@@ -546,11 +546,12 @@ private fun TvLibraryDialog(libs: LibrariesModel, e: LibraryEdit, groupNames: Li
         }
         Text("Folders", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 8.dp))
-        if (e.folders.size > 1) TvNote("Each folder is a folder at the library's top level, or its contents are there, merged with the " +
-            "others' (a file in two of them is the first folder's). Left and Right move a folder, OK changes it.")
+        if (e.folders.size > 1) TvNote("Each folder either shows as a folder at the library's top level or merges its contents into the top level " +
+            "with the other merged folders. When two merged folders have a file at the same place, the first folder's is shown. " +
+            "Left and Right move a folder, OK changes it.")
         e.folders.forEachIndexed { i, f ->
             val problem = now?.missing?.firstOrNull { it.folder == f.path }?.reason
-            val shown = if (f.asFolder) "A folder, \u201c${f.shownName}\u201d" else "Its contents"
+            val shown = if (f.asFolder) "A folder, \u201c${f.shownName}\u201d" else "Merged into the top level"
             TvValueRow(f.path, problem?.let { "\u26A0 $it" } ?: shown, destructive = problem != null,
                 onStep = { by -> e.moveFolder(i, by); libs.saveSoon(e) }) {
                 val options = buildList {
@@ -561,8 +562,8 @@ private fun TvLibraryDialog(libs: LibrariesModel, e: LibraryEdit, groupNames: Li
                 onChoose(ChoiceEntry(f.path, options, if (f.asFolder) "folder" else "merge") { key ->
                     when (key) {
                         "folder", "merge" -> { e.setAsFolder(i, key == "folder"); libs.save(e) }
-                        "name" -> onEdit(TextEntry("Its name in the library", f.name, TvEntryKind.Plain,
-                            "Empty: its own name, ${f.baseName}.") { e.setFolderName(i, it); e.setAsFolder(i, true); libs.save(e) })
+                        "name" -> onEdit(TextEntry("Folder name in the library", f.name, TvEntryKind.Plain,
+                            "Leave empty to use the folder's name, ${f.baseName}.") { e.setFolderName(i, it); e.setAsFolder(i, true); libs.save(e) })
                         "remove" -> removingFolder = f
                     }
                 })
@@ -596,7 +597,7 @@ private fun TvLibraryDialog(libs: LibrariesModel, e: LibraryEdit, groupNames: Li
         TvValueRow("Use for Guide Filler", if (e.guideFiller) "On" else "Off", onStep = { e.guideFiller = !e.guideFiller; libs.saveSoon(e) }) {
             e.guideFiller = !e.guideFiller; libs.saveSoon(e)
         }
-        TvNote("Guide Filler lends its videos of 15 minutes or less to the gaps between the Guide's programs.")
+        TvNote("Use for Guide Filler: this library's videos of 15 minutes or less fill the gaps between the Guide's programs.")
         Text("Groups that can see it", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 8.dp))
         if (groupNames.isEmpty()) TvNote("None defined: add one under Groups.")
@@ -618,7 +619,7 @@ private fun TvLibraryDialog(libs: LibrariesModel, e: LibraryEdit, groupNames: Li
         if (libs.addFolder(e, path)) libs.save(e)
     }
     removingFolder?.let { f ->
-        TvConfirmDialog("Remove this folder?", "${f.path} leaves ${e.name.ifEmpty { "the library" }}. Its files aren't touched.", "Remove",
+        TvConfirmDialog("Remove this folder?", "${f.path} leaves ${e.name.ifEmpty { "the library" }}. No files are deleted.", "Remove",
             onDismiss = { removingFolder = null }) { e.folders.remove(f); libs.save(e) }
     }
     if (removing) {
@@ -649,7 +650,7 @@ fun TvGuideTab(server: ServerRepository, first: FocusRequester, up: FocusRequest
 
     TvSectionTitle("Typed channels")
     TvNote("Channels made only from the libraries you pick, of one type, numbered from 100. Only the groups that can open every " +
-        "one of their libraries see them, and those libraries are in no other channel. Late Night airs everything in its " +
+        "one of their libraries see them, and those libraries are in no other channel. Late Night airs everything in the chosen " +
         "libraries, all day; the other types take their TMDB titles of that genre.")
     m.typed.forEachIndexed { i, t ->
         val (seen, numbers) = typedSummary(m, t)
@@ -661,7 +662,7 @@ fun TvGuideTab(server: ServerRepository, first: FocusRequester, up: FocusRequest
         focus = if (m.typed.isEmpty()) first else null, up = if (m.typed.isEmpty()) up else null,
         onClick = { if (m.addTyped() != null) typedOpen = m.typed.lastIndex }) { Icon(Icons.Default.Add, contentDescription = null) }
 
-    TvNote("A library's Show in Guide and Use for Guide Filler are in its dialog (Server, Libraries).")
+    TvNote("Show in Guide and Use for Guide Filler are set for each library, under Server › Libraries.")
 
     TvSectionTitle("Schedule")
     TvSettingsRow("Prime time", "Then the news hour", stepValue = optionLabel(primeTimes, m.primeTime),
@@ -673,8 +674,8 @@ fun TvGuideTab(server: ServerRepository, first: FocusRequester, up: FocusRequest
     TvNote(guideExtras(data.musicTracks, data.voiceOvers))
 
     TvSectionTitle("Plan again")
-    TvNote("The Guide plans by itself every hour and never changes the next 6 hours. This plans every channel again from " +
-        "its next program, the next 6 hours too: what's on now stays. Only when you press it.")
+    TvNote("The Guide plans by itself every hour and never changes the next 6 hours. This replans every channel from " +
+        "the next program on, including the next 6 hours. What's on now stays. Only when you press it.")
     TvSettingsRow("Plan again from now", if (m.replanning) "Planning…" else null, onClick = { if (!m.replanning) replanAsk = true }) {
         Icon(Icons.Default.Refresh, contentDescription = null)
     }

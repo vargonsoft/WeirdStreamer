@@ -695,7 +695,7 @@ func trickplayMemoryTable(_ r: Int, _ frames: [Int], _ tiers: [TrickplayTier], _
     default: ", decoded on the CPU"
     }
     let on = m == nil ? "" : decodedOn
-    let summary = "\(r) runner\(r == 1 ? "" : "s")\(on); a runner's frames depend on its video's size."
+    let summary = "\(r) runner\(r == 1 ? "" : "s")\(on); frames per runner depend on the video's size."
     guard let m, let process = m.processBytes4K, let frame = m.frameBytes4K, frame > 0 else { return TrickplayTable(summary: summary, rows: []) }
     var rows: [TrickplayRow] = []
     let swap = Double(m.swapBytes ?? 0)
@@ -1115,8 +1115,8 @@ struct AdminLibrary: Decodable, Hashable, Identifiable {
 
     /// What's wrong with it, as lines for its card and dialog: folders that can't be read, files hidden.
     var problems: [String] {
-        var out = missing.map { "The folder \($0.folder) can\u{2019}t be used. \($0.reason). The library shows what its other folders have." }
-        if hidden > 0 { out.append("\(hidden) file\(hidden == 1 ? " is" : "s are") in more than one of its folders: the first folder\u{2019}s is shown.") }
+        var out = missing.map { "The folder \($0.folder) can\u{2019}t be used. \($0.reason). The library still shows the other folders." }
+        if hidden > 0 { out.append("\(hidden) file\(hidden == 1 ? " is" : "s are") in more than one of the library\u{2019}s folders. The first folder\u{2019}s copy is shown.") }
         return out
     }
 }

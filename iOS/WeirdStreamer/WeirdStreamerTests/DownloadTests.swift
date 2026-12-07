@@ -74,17 +74,17 @@ struct DownloadTests {
         #expect(mp4.plays && mp4.problem == nil)
 
         let mkv = OfflinePlayback.of(c, path: "lib/Film.mkv")
-        #expect(!mkv.plays && mkv.video && mkv.audio && mkv.problem == "its MKV file")
+        #expect(!mkv.plays && mkv.video && mkv.audio && mkv.problem == "the MKV file")
 
         let dts = try ServerClient.decode(CodecsInfo.self, from: Data("""
         {"video":{"codec":"hevc"},"audio":[{"index":0,"codec":"aac","default":true},{"index":1,"codec":"dts"}]}
         """.utf8))
         #expect(OfflinePlayback.of(dts, path: "a.mp4").plays)                  // the default track: AAC
         let chosen = OfflinePlayback.of(dts, path: "a.mp4", audioTrack: 1)       // downloaded with the DTS one
-        #expect(!chosen.plays && !chosen.audio && chosen.problem == "its DTS audio")
+        #expect(!chosen.plays && !chosen.audio && chosen.problem == "the DTS audio")
 
         let vc1 = try ServerClient.decode(CodecsInfo.self, from: Data(#"{"video":{"codec":"vc1"}}"#.utf8))
-        #expect(OfflinePlayback.of(vc1, path: "a.mp4").problem == "its VC1 video")
+        #expect(OfflinePlayback.of(vc1, path: "a.mp4").problem == "the VC1 video")
     }
 
     @Test func hardwareEncoderChoices() throws {

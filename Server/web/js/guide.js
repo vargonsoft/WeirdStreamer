@@ -1385,12 +1385,12 @@ function renderTypedChannels() {
             const g = l ? (l.groups || []) : [];
             groups = groups === null ? [...g] : groups.filter(x => g.includes(x));
         });
-        const seen = !t.libraries.length ? 'Choose its libraries.'
+        const seen = !t.libraries.length ? 'Choose the libraries for these channels.'
             : groups.length ? `Seen by: ${groups.join(', ')}.` : 'No group can open all of these libraries: no one will see it.';
         card.appendChild(el('p', groups && groups.length ? 'settings-hint' : 'hardware-status', seen));
         const numbers = t.number ? `Numbers ${t.number}–${t.number + 9}. ` : 'Numbered when saved. ';
         const chans = (t.channels || []).map(c => `${c.number} ${c.name}`).join(', ');
-        card.appendChild(el('p', 'settings-hint', numbers + (chans ? `Now: ${chans}.` : 'Its channels are made at the next planning, as its content allows.')));
+        card.appendChild(el('p', 'settings-hint', numbers + (chans ? `Now: ${chans}.` : 'Channels appear at the next Guide planning, once there\'s enough content.')));
         box.appendChild(card);
     });
     const add = document.getElementById('typed-add');
@@ -1428,7 +1428,7 @@ document.getElementById('guide-save')?.addEventListener('click', saveGuideSettin
 // Plan again from now: every channel from its next program, the next 6 hours too (asked first).
 async function replanGuide() {
     const message = document.getElementById('guide-replan-message');
-    if (!confirm('Plan every channel again from its next program?\n\nWhat each channel airs now stays. Everything after it, the next 6 hours too, is planned anew, so the Guide everyone sees changes.')) return;
+    if (!confirm('Replan every channel from the next program on?\n\nWhat each channel airs now stays. Everything after it, the next 6 hours too, is planned anew, so the Guide everyone sees changes.')) return;
     message.textContent = 'Planning…';
     try {
         const r = await api.replanGuide();

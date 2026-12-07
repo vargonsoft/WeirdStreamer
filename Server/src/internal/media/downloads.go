@@ -139,7 +139,7 @@ func (m *DownloadManager) Create(owner int64, path string, sizePct, scale int, k
 	full := sizePct == 100 && scale == 100
 	disc := IsDiscImage(path)
 	if (keepVideo || keepAudio) && (!full || disc) {
-		return nil, errors.New("only a full-quality copy of a file keeps its video or audio")
+		return nil, errors.New("only a full-quality copy can keep the original video or audio")
 	}
 	// Keeping both is a copy into MP4, for players that can't open the file's container (MKV on
 	// an iPhone); a file already in MP4 is downloaded as it is.

@@ -154,7 +154,7 @@ func printUsage() {
 	fmt.Println("                                                           --force even while someone is watching)")
 	fmt.Println("  cli server stop [--force]                              - Stop it (a service starts it again only when told)")
 	fmt.Println("  cli service install [--user <DOMAIN\\name>]             - Windows: run the server as a service, as this")
-	fmt.Println("                                                           user (asks for its password), at boot")
+	fmt.Println("                                                           user (asks for the account's password), at boot")
 	fmt.Println("  cli service remove | start | stop | status             - Windows: remove, start, stop or show it")
 	fmt.Println("  cli backup now                                         - Back up the databases and config.yml now")
 	fmt.Println("  cli backup list                                        - List the backups (database.backupPath)")
@@ -649,6 +649,6 @@ func tidyConfig(args []string, configPath string) {
 		fmt.Printf("%s has settings written on one line; cli config tidy rewrites them.\n", configPath)
 		os.Exit(1)
 	default:
-		fmt.Printf("Tidied %s (the original is %s.before-tidy). A running server reads it at its next start.\n", configPath, configPath)
+		fmt.Printf("Tidied %s (the original is %s.before-tidy). A running server reads it when it next starts.\n", configPath, configPath)
 	}
 }

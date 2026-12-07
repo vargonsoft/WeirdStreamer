@@ -152,7 +152,7 @@ struct UserCollectionScreen: View {
             Button("Cancel", role: .cancel) {}
             Button("Delete", role: .destructive) { model.deleteUserCollection(id: collection.id) }
         } message: {
-            Text("The collection goes; its movies stay in the library.")
+            Text("The movies stay in the library.")
         }
         .alert(removing.map { "Take \($0.title) out?" } ?? "", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } })) {
             Button("Cancel", role: .cancel) { removing = nil }

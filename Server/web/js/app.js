@@ -1601,7 +1601,7 @@ async function runSubtitleSearch() {
     const what = [q.title, q.year, q.season || q.episode ? `S${String(q.season).padStart(2, '0')}E${String(q.episode).padStart(2, '0')}` : '']
         .filter(Boolean).join(' ');
     note.textContent = found.results.length
-        ? `${found.results.length} found for ${what}${q.tmdb ? ' (by its TMDB match)' : ''}. Best matches first.`
+        ? `${found.results.length} found for ${what}${q.tmdb ? ' (by the current TMDB match)' : ''}. Best matches first.`
         : `Nothing found for ${what} in ${(q.languages || []).join(', ')}.`;
     found.results.forEach(r => list.appendChild(subtitleResultButton(p, r)));
 }
@@ -3334,7 +3334,7 @@ async function handleRenameGroup(name) {
         const groups = await api.renameGroup(name, newName);
         setGroups(groups);
         loadLibraries(); // its libraries follow, as on the server
-        groupsMessage(`Renamed ${name} to ${newName}, for its users and libraries`);
+        groupsMessage(`Renamed ${name} to ${newName}. Users and libraries now use the new name.`);
         if (document.getElementById('users-tab').classList.contains('active')) loadUsers();
     } catch (error) {
         groupsMessage(error.message, true);
@@ -3422,9 +3422,9 @@ async function loadLibraries() {
 // by an earlier folder's.
 function libraryProblems(lib) {
     const out = [];
-    (lib.missing || []).forEach(m => out.push(`The folder ${m.folder} can’t be used. ${m.reason}. The library shows what its other folders have.`));
+    (lib.missing || []).forEach(m => out.push(`The folder ${m.folder} can’t be used. ${m.reason}. The library still shows the other folders.`));
     if (lib.hidden) {
-        out.push(`${lib.hidden} file${lib.hidden === 1 ? ' is' : 's are'} in more than one of its folders: the first folder’s is shown.`);
+        out.push(`${lib.hidden} file${lib.hidden === 1 ? ' is' : 's are'} in more than one of the library’s folders. The first folder’s copy is shown.`);
     }
     return out;
 }
@@ -3599,7 +3599,7 @@ function renderLibraryFolders() {
         const mode = document.createElement('select');
         mode.className = 'settings-input';
         mode.setAttribute('aria-label', 'In the library');
-        mode.append(new Option('A folder at the library’s top level', 'folder'), new Option('Its contents at the library’s top level', 'merge'));
+        mode.append(new Option('Show as a folder at the library’s top level', 'folder'), new Option('Merge into the library’s top level', 'merge'));
         mode.value = folder.asFolder ? 'folder' : 'merge';
         const named = el('input', 'settings-input');
         named.type = 'text';
@@ -3686,7 +3686,7 @@ async function saveLibraryDialog() {
 
 async function deleteLibraryDialog() {
     const lib = libraries.editing;
-    if (!lib || !confirm(`Remove the library “${lib.name}”? Its files stay where they are on disk.`)) return;
+    if (!lib || !confirm(`Remove the library “${lib.name}”? No files are deleted from disk.`)) return;
     try {
         libraries.list = (await api.deleteLibrary(lib.id)).libraries;
         renderLibraries();
@@ -3892,7 +3892,7 @@ async function loadDamagedVideos() {
             fixed: `Original: ${formatSize(v.size)}, says ${clockText(v.claimed)} long · Fixed copy: ${formatSize(v.fixed_size)}, ${clockText(v.duration)}`,
             fixing: `${formatSize(v.size)} · Making the fixed copy…`,
             failed: `${formatSize(v.size)} · Couldn't be fixed: ${v.error || 'unknown'}`,
-        }[v.state] || `${formatSize(v.size)} · Not fixed: Fix makes a copy of about its size`;
+        }[v.state] || `${formatSize(v.size)} · Not fixed. Fix makes a copy about the same size`;
         const buttons = document.createElement('div');
         buttons.className = 'damaged-buttons';
         const button = (label, icon, secondary, onClick) => {
@@ -3995,8 +3995,8 @@ async function loadTrash(t) {
 }
 
 async function restoreTrash(item) {
-    const replaced = item.replacement ? `"${item.replacement}" goes back to the fixed copies, ` : '';
-    if (!confirm(`Restore "${item.name}"?\n\nIt goes back to its folder, ${replaced}and its watch progress goes back to it. It's listed with the damaged videos again.`)) return;
+    const replaced = item.replacement ? `"${item.replacement}" goes back to the fixed copies. ` : '';
+    if (!confirm(`Restore "${item.name}"?\n\nThe video goes back to its folder and gets its watch progress back. ${replaced}It's listed with the damaged videos again.`)) return;
     const message = document.getElementById('damaged-message');
     try {
         await api.request('/api/admin/trash/restore', { method: 'POST', body: JSON.stringify({ id: item.id }) });
@@ -4033,11 +4033,11 @@ async function fixDamaged(v) {
 
 async function replaceDamaged(v) {
     const newName = v.name.replace(/\.[^.]*$/, '') + '.mkv';
-    if (!confirm(`Replace "${v.name}" with its fixed copy?\n\nThe fixed copy goes into its folder as "${newName}", with its watch progress, and the original goes to the trash (deleted after 30 days).`)) return;
+    if (!confirm(`Replace "${v.name}" with its fixed copy?\n\nThe fixed copy is saved beside it as "${newName}" and keeps the watch progress. The original goes to the trash, which is emptied after 30 days.`)) return;
     const message = document.getElementById('damaged-message');
     try {
         await api.request('/api/admin/damaged/replace', { method: 'POST', body: JSON.stringify({ path: api.encodePath(v.path) }) });
-        message.textContent = `Replaced: "${newName}" is in its place, and the original is in the trash.`;
+        message.textContent = `Replaced: "${newName}" is in the folder now, and the original is in the trash.`;
     } catch (e) {
         message.textContent = e.message;
     }
@@ -4109,7 +4109,7 @@ async function showHardwareSettings(streaming) {
         note.textContent = !select.value ? 'Transcodes and downloads are encoded by the CPU, and trickplay frames decoded by it.' :
             'The GPU encodes the video; decoding, scaling and burned-in subtitles stay on the CPU. ' +
             'A transcode the GPU fails to start is encoded by the CPU, as are those past the limit. ' +
-            (sessions > 0 ? `Its driver allows ${sessions} encodes at once, so the limit is never more than that. ` : '') +
+            (sessions > 0 ? `The GPU driver allows ${sessions} encodes at once. The limit can't go higher. ` : '') +
             'Downloads are encoded the same way and count toward the limit. ' +
             'The GPU also decodes the videos for trickplay frames (the seek bar\'s pictures), outside the limit; ' +
             'a video it can\'t decode is done by the CPU.';
@@ -5437,7 +5437,7 @@ async function showCollection(libId, id, push = true, keepScroll = false) {
         del.className = 'btn btn-danger';
         del.textContent = 'Delete collection';
         del.onclick = async () => {
-            if (!confirm(`Delete the collection “${c.name}”? Its movies stay in the library.`)) return;
+            if (!confirm(`Delete the collection “${c.name}”? The movies stay in the library.`)) return;
             try {
                 await api.deleteUserCollection(libId, c.id);
                 showCollections(libId);
@@ -6743,8 +6743,8 @@ function renderWaitLimits(load) {
         if (box.dataset.edited !== '1') input.value = load.limits && load.limits[key] ? load.limits[key] : '';
     });
     document.getElementById('wl-hint').textContent = 'Disks 5 to 99%, shares (network shares and mergerfs pools) 5 to 10000 ms; ' +
-        'the limit where no one plays can\'t be lower. A job already reading stops further up: a disk at four fifths of the way ' +
-        'from its limit to 100%, a share at twice its time or 90 ms more. Empty is the default.';
+        'the limit where no one plays can\'t be lower. A job that\'s already reading stops only at a higher ' +
+        'level: for a disk, four fifths of the way from the limit to 100%; for a share, twice the limit or 90 ms more. Empty is the default.';
 }
 
 async function saveWaitLimits() {
@@ -6854,7 +6854,7 @@ function trickplayHint() {
 function trickplayMemoryTable(r, frames, tiers, m) {
     const gb = bytes => `${(bytes / 2 ** 30).toFixed(1)} GB`;
     const on = !m ? '' : { vaapi: ', decoded on the GPU', cuda: ', decoded on the graphics card' }[m.decoder] || ', decoded on the CPU';
-    const summary = `${r} runner${r === 1 ? '' : 's'}${on}; a runner's frames depend on its video's size.`;
+    const summary = `${r} runner${r === 1 ? '' : 's'}${on}; frames per runner depend on the video's size.`;
     if (!m || !m.frame_bytes_4k) return { summary, rows: [] };
     const rows = [];
     const swap = m.swap_bytes || 0;

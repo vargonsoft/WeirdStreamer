@@ -394,7 +394,7 @@ func (h *ConfigHandler) RenameGroup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := h.db.RenameGroup(from, req.Name); err != nil {
-		respondError(w, http.StatusInternalServerError, "Renamed the group, but not for its users")
+		respondError(w, http.StatusInternalServerError, "Renamed the group, but couldn't update its users")
 		return
 	}
 	respondJSON(w, http.StatusOK, config.GlobalConfig.Groups)

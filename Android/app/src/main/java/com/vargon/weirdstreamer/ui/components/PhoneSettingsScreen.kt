@@ -127,7 +127,7 @@ fun PhoneSettingsScreen(viewModel: MediaViewModel, onBack: () -> Unit, onThemeCh
             item {
                 ListItem(
                     headlineContent = { Text("Mark Guide shows watched") },
-                    supportingContent = { Text("A show the Guide plays to its end while you're on its channel is marked watched") },
+                    supportingContent = { Text("Shows the Guide plays to the end while you're on that channel are marked watched") },
                     trailingContent = {
                         Switch(
                             checked = viewModel.guideMarksWatched,
@@ -141,7 +141,7 @@ fun PhoneSettingsScreen(viewModel: MediaViewModel, onBack: () -> Unit, onThemeCh
             item {
                 ListItem(
                     headlineContent = { Text("Play theme music on title pages") },
-                    supportingContent = { Text("A show's or movie's theme plays quietly while its page is open") },
+                    supportingContent = { Text("Shows and movies play their theme quietly on their title pages") },
                     trailingContent = {
                         Switch(checked = viewModel.themeMusic, onCheckedChange = { viewModel.updateThemeMusic(it) })
                     },

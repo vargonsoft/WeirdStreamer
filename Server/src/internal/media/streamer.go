@@ -386,7 +386,7 @@ func CheckReadable(filePath string) *UnreadableFile {
 	case errors.Is(err, os.ErrPermission):
 		return &UnreadableFile{http.StatusServiceUnavailable, "The server isn't allowed to read this file (the disk or share refused it)", err}
 	default:
-		return &UnreadableFile{http.StatusServiceUnavailable, "The server can't read this file from its disk or share", err}
+		return &UnreadableFile{http.StatusServiceUnavailable, "The server can't read this file from the disk or share", err}
 	}
 }
 

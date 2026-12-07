@@ -110,8 +110,8 @@ class LibraryEdit(val source: AdminLibrary?, allGroups: List<String>) {
 
 /** What's wrong with a library, as lines for its row and dialog: folders that can't be read, files hidden. */
 internal fun libraryProblems(lib: AdminLibrary): List<String> = buildList {
-    lib.missing.forEach { add("The folder ${it.folder} can’t be used. ${it.reason}. The library shows what its other folders have.") }
-    if (lib.hidden > 0) add("${lib.hidden} file${if (lib.hidden == 1) " is" else "s are"} in more than one of its folders: the first folder’s is shown.")
+    lib.missing.forEach { add("The folder ${it.folder} can’t be used. ${it.reason}. The library still shows the other folders.") }
+    if (lib.hidden > 0) add("${lib.hidden} file${if (lib.hidden == 1) " is" else "s are"} in more than one of the library’s folders. The first folder’s copy is shown.")
 }
 
 /** The Guide note under a library's Show in Guide, or null when it has the choice. */
@@ -232,7 +232,7 @@ class LibrariesModel(val server: ServerRepository, private val scope: CoroutineS
 internal fun jsonNames(names: List<String>) = JsonArray().apply { names.forEach { add(it) } }
 
 // How one of a library's folders is shown: a folder at its top level, or its contents there (merged)
-internal val folderShownOptions = listOf("folder" to "A folder at the library\u2019s top level", "merge" to "Its contents at the library\u2019s top level")
+internal val folderShownOptions = listOf("folder" to "Show as a folder at the library\u2019s top level", "merge" to "Merge into the library\u2019s top level")
 
 internal val libraryTypes = listOf("" to "No type", "movie" to "Movies", "tv" to "TV Shows")
 
@@ -438,7 +438,7 @@ class ServerSettingsModel(val server: ServerRepository, private val scope: Corou
             if (list != null && err == null) {
                 applyGroups(list)
                 libraries.reload() // its libraries follow, as on the server
-                groupMessage = "Renamed $old to $new, for its users and libraries." to false
+                groupMessage = "Renamed $old to $new. Users and libraries now use the new name." to false
             } else groupMessage = (err ?: "Couldn't rename $old") to true
         }
     }
@@ -870,7 +870,7 @@ internal fun trickplayMemoryTable(r: Int, frames: List<Int>, tiers: List<com.var
         "cuda" -> ", decoded on the graphics card"
         else -> ", decoded on the CPU"
     }
-    val summary = "$r runner${if (r == 1) "" else "s"}$on; a runner's frames depend on its video's size."
+    val summary = "$r runner${if (r == 1) "" else "s"}$on; frames per runner depend on the video's size."
     if (m == null || m.frameBytes4k <= 0) return TrickplayTable(summary, emptyList())
     val rows = mutableListOf<TrickplayRow>()
     val swap = m.swapBytes
@@ -925,9 +925,10 @@ internal fun waitLimitsFrom(values: List<String>): com.vargon.weirdstreamer.api.
     return com.vargon.weirdstreamer.api.models.WaitLimits(n[0], n[1], n[2], n[3])
 }
 
-internal const val WAIT_LIMITS_ABOUT = "Every job waits while the disk or share its file is on is busier than these. Disks 5 to 99%, " +
-    "shares (network shares and mergerfs pools) 5 to 10000 ms; the limit where no one plays can't be lower. A job already " +
-    "reading stops further up: a disk at four fifths of the way from its limit to 100%, a share at twice its time or 90 ms more. " +
+internal const val WAIT_LIMITS_ABOUT = "Jobs wait while the disk or share they read from is busier than these limits. Disks 5 to 99%, " +
+    "shares (network shares and mergerfs pools) 5 to 10000 ms; the limit where no one plays can't be lower. A job that's " +
+    "already reading stops only at a higher level: for a disk, four fifths of the way from the limit to 100%; for a share, " +
+    "twice the limit or 90 ms more. " +
     "Empty is the default."
 
 internal fun loadText(l: JobLoad): String {
@@ -1042,7 +1043,7 @@ class DamagedVideosModel(val server: ServerRepository, private val scope: Corout
         scope.launch {
             val (reply, err) = attempt { server.api.replaceDamaged(body(video.path)) }
             message = if (err != null) err to true
-                else "Replaced: ${replacedName(video.name)} is in its place, and the original is in the trash." to false
+                else "Replaced: ${replacedName(video.name)} is in the folder now, and the original is in the trash." to false
             load()
         }
     }
@@ -1085,16 +1086,16 @@ fun rememberDamagedVideos(server: ServerRepository): DamagedVideosModel {
 internal fun replacedName(name: String) = name.substringBeforeLast('.', name) + ".mkv"
 
 internal const val DAMAGED_ABOUT = "Videos players can't jump in (a broken seek index), found by scans. Fix makes a fixed copy (the " +
-    "same video and audio, copied untouched into an indexed file, about as big as the video), which the server then plays in its " +
-    "place. Play each to compare, then replace the original with the fixed copy (as .mkv, keeping its watch progress); the " +
-    "original goes to the trash, where Restore puts it back."
+    "same video and audio, copied untouched into an indexed file, about as big as the video), which the server then plays " +
+    "instead. Play each to compare, then replace the original with the fixed copy. The copy is saved as .mkv and keeps the " +
+    "watch progress. The original goes to the trash, where Restore puts it back."
 
 /** "Original: 316 MB, says 2:07:52 long · Fixed copy: 298 MB, 1:14:32", or why it couldn't be fixed. */
 internal fun damagedSizes(v: com.vargon.weirdstreamer.api.models.DamagedVideo) = when (v.state) {
     "fixed" -> "Original: ${formatBytes(v.size)}, says ${streamClock(v.claimed)} long · Fixed copy: ${formatBytes(v.fixedSize)}, ${streamClock(v.duration)}"
     "fixing" -> "${formatBytes(v.size)} · Making the fixed copy…"
     "failed" -> "${formatBytes(v.size)} · Couldn't be fixed: ${v.error ?: "unknown"}"
-    else -> "${formatBytes(v.size)} · Not fixed: Fix makes a copy of about its size"
+    else -> "${formatBytes(v.size)} · Not fixed. Fix makes a copy about the same size"
 }
 
 internal fun damagedWhere(v: com.vargon.weirdstreamer.api.models.DamagedVideo) =
@@ -1119,8 +1120,9 @@ internal fun trashDates(t: com.vargon.weirdstreamer.api.models.TrashItem): Strin
 
 /** What Restore does, for its confirmation. */
 internal fun restoreText(t: com.vargon.weirdstreamer.api.models.TrashItem) =
-    "It goes back to its folder, " + (if (t.replacement.isNotEmpty()) "${t.replacement} goes back to the fixed copies, " else "") +
-        "and its watch progress goes back to it. It's listed with the damaged videos again."
+    "The video goes back to its folder and gets its watch progress back. " +
+        (if (t.replacement.isNotEmpty()) "${t.replacement} goes back to the fixed copies. " else "") +
+        "It's listed with the damaged videos again."
 
 
 // ---------------------------------------------------------------------------------------------

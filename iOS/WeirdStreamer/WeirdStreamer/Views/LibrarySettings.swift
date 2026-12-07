@@ -77,7 +77,7 @@ struct LibrariesSection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             SectionTitle(text: "Libraries")
-            Text("The home screen shows the libraries in this order, TV Shows and Movies first; the arrows move one. A library can have several folders: each shown as a folder of its own, or merged with the others.")
+            Text("The home screen shows the libraries in this order, TV Shows and Movies first; the arrows move one. A library can have several folders. Each one shows as a separate folder or merges with the others.")
                 .font(.caption).foregroundStyle(Palette.muted)
             MessageLine(message: message)
             ForEach(Array(list.enumerated()), id: \.element.id) { i, l in card(l, index: i) }
@@ -116,7 +116,7 @@ struct LibrariesSection: View {
             summaryRow("Continue Watching", label(libraryRowModes, l.continueWatchingMode, "on"))
             summaryRow("Recently Added", label(libraryRowModes, l.showNewAdditions, "off"))
             if l.type == "movie" || l.type == "tv" {
-                summaryRow("Guide", l.typed ? "Its typed channels" : label(libraryRowModes, l.showInGuide, "off"))
+                summaryRow("Guide", l.typed ? "In Typed channels" : label(libraryRowModes, l.showInGuide, "off"))
             }
             if l.guideFiller == true { summaryRow("Guide Filler", "On") }
         }
@@ -207,7 +207,7 @@ private struct LibraryEditorSheet: View {
                     Toggle(isOn: $draft.guideFiller) {
                         VStack(alignment: .leading) {
                             Text("Use for Guide Filler")
-                            Text("Lends its videos of 15 minutes or less to the gaps between the Guide's programs")
+                            Text("Uses this library's videos of 15 minutes or less as filler between the Guide's programs")
                                 .font(.caption).foregroundStyle(Palette.muted)
                         }
                     }
@@ -249,7 +249,7 @@ private struct LibraryEditorSheet: View {
     @ViewBuilder private var folders: some View {
         Text("Folders").font(.subheadline.weight(.semibold)).padding(.top, 6)
         if draft.folders.count > 1 {
-            Text("Each folder is a folder at the library\u{2019}s top level, or its contents are there, merged with the others\u{2019} (a file in two of them is the first folder\u{2019}s).")
+            Text("Each folder either shows as a folder at the library\u{2019}s top level or merges its contents into the top level with the other merged folders. When two merged folders have a file at the same place, the first folder\u{2019}s is shown.")
                 .font(.caption).foregroundStyle(Palette.muted)
         }
         if draft.folders.isEmpty { Text("No folders yet: add one below.").font(.caption).foregroundStyle(Palette.muted) }
@@ -270,12 +270,12 @@ private struct LibraryEditorSheet: View {
             }
             // how it's shown: a folder at the library's top level, or its contents merged into it
             Picker("In the library", selection: $draft.folders[i].asFolder) {
-                Text("A folder at the library\u{2019}s top level").tag(true)
-                Text("Its contents at the library\u{2019}s top level").tag(false)
+                Text("Show as a folder at the library\u{2019}s top level").tag(true)
+                Text("Merge into the library\u{2019}s top level").tag(false)
             }
             .pickerStyle(.menu).font(.subheadline)
             if f.asFolder {
-                PhoneTextField(label: "Its name in the library", text: $draft.folders[i].name, placeholder: f.baseName)
+                PhoneTextField(label: "Folder name in the library", text: $draft.folders[i].name, placeholder: f.baseName)
             }
         }
         PhoneTextField(label: "A folder on the server", text: $newFolder, placeholder: "/path/to/media")

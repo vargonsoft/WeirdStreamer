@@ -124,7 +124,7 @@ fun PhonePinSettings(address: String, username: String) {
     var done by remember { mutableStateOf<String?>(null) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         androidx.compose.material3.Text(
-            if (has) "Opening ${accountLabel(username)} on this phone asks for its PIN."
+            if (has) "Opening ${accountLabel(username)} on this phone asks for the PIN."
             else "Anyone using this phone can open ${accountLabel(username)}. A PIN of ${AccountPins.MIN_LENGTH} or more digits keeps it to you.",
             style = androidx.compose.material3.MaterialTheme.typography.bodyMedium)
         done?.let { androidx.compose.material3.Text(it, color = androidx.compose.material3.MaterialTheme.colorScheme.primary) }
@@ -303,7 +303,7 @@ fun TvPinSettingsRow(address: String, username: String) {
     var menu by remember { mutableStateOf(false) }
     var flow by remember { mutableStateOf<Boolean?>(null) } // true: set or change, false: remove
     TvSettingsRow("Code to open ${accountLabel(username)}",
-        if (has) "On: opening ${accountLabel(username)} on this TV asks for its code" else "Off: anyone using this TV can open ${accountLabel(username)}",
+        if (has) "On: opening ${accountLabel(username)} on this TV asks for the code" else "Off: anyone using this TV can open ${accountLabel(username)}",
         onClick = { if (has) menu = true else flow = true }) {
         androidx.tv.material3.Icon(Icons.Default.Pin, contentDescription = null)
     }

@@ -18,7 +18,7 @@ enum ServerError: LocalizedError {
         case .transport(let detail): return "Couldn't reach the server (\(detail))."
         case .certificateChanged(let host):
             return "\(host)'s certificate has changed since it was added, so the app won't connect: someone may be "
-                + "posing as the server. If you replaced its certificate, remove the server and add it again."
+                + "posing as the server. If the server's certificate was replaced, remove the server and add it again."
         }
     }
 }

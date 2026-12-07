@@ -71,14 +71,14 @@ struct GuideSettingsTab: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 8) {
                 SectionTitle(text: "Typed channels")
-                Text("Channels made only from the libraries you pick, of one type, numbered from 100. Only the groups that can open every one of their libraries see them, and those libraries are in no other channel. Late Night airs everything in its libraries, all day; the other types take their TMDB titles of that genre.")
+                Text("Channels made only from the libraries you pick, of one type, numbered from 100. Only the groups that can open every one of their libraries see them, and those libraries are in no other channel. Late Night airs everything in the chosen libraries, all day; the other types take their TMDB titles of that genre.")
                     .font(.caption).foregroundStyle(Palette.muted)
                 ForEach($typed) { $t in typedCard($t, data) }
                 Button { addTyped(data) } label: { Label("Add typed channels", systemImage: "plus") }
                     .buttonStyle(PhoneSecondaryButtonStyle())
                     .disabled(typed.count >= data.maxTyped)
 
-                Text("A library's Show in Guide and Use for Guide Filler are in its settings (Server, Libraries).")
+                Text("Show in Guide and Use for Guide Filler are set for each library, under Server › Libraries.")
                     .font(.caption).foregroundStyle(Palette.muted).padding(.top, 10)
 
                 SectionTitle(text: "Schedule")
@@ -96,7 +96,7 @@ struct GuideSettingsTab: View {
                 .padding(.top, 8)
 
                 SectionTitle(text: "Plan again")
-                Text("The Guide plans by itself every hour and never changes the next 6 hours. This plans every channel again from its next program, the next 6 hours too: what's on now stays. Only when you press it.")
+                Text("The Guide plans by itself every hour and never changes the next 6 hours. This replans every channel from the next program on, including the next 6 hours. What's on now stays. Only when you press it.")
                     .font(.caption).foregroundStyle(Palette.muted)
                 Button { replanAsk = true } label: { Text(replanning ? "Planning…" : "Plan again from now") }
                     .buttonStyle(PhoneSecondaryButtonStyle())
@@ -131,11 +131,11 @@ struct GuideSettingsTab: View {
                 .disabled(other && !t.wrappedValue.libraries.contains(l.id))
             }
             let groups = groupsFor(t.wrappedValue, data)
-            Text(groups == nil ? "Choose its libraries." : groups!.isEmpty ? "No group can open all of these libraries: no one will see it." : "Seen by: \(groups!.joined(separator: ", ")).")
+            Text(groups == nil ? "Choose the libraries for these channels." : groups!.isEmpty ? "No group can open all of these libraries: no one will see it." : "Seen by: \(groups!.joined(separator: ", ")).")
                 .font(.caption).foregroundStyle(groups?.isEmpty == false ? Palette.muted : Palette.error)
             let chans = t.wrappedValue.channels.map { "\($0.number) \($0.name)" }.joined(separator: ", ")
             Text((t.wrappedValue.number > 0 ? "Numbers \(t.wrappedValue.number)–\(t.wrappedValue.number + 9). " : "Numbered when saved. ")
-                 + (chans.isEmpty ? "Its channels are made at the next planning, as its content allows." : "Now: \(chans)."))
+                 + (chans.isEmpty ? "Channels appear at the next Guide planning, once there's enough content." : "Now: \(chans)."))
                 .font(.caption).foregroundStyle(Palette.muted)
         }
     }

@@ -95,7 +95,7 @@ fun TvUserCollectionsScreen(viewModel: MediaViewModel, toolbarFocusRequester: Fo
         }
     }
     if (creating) {
-        TvTextEntryDialog("New collection's name", "", note = "Add its movies on its page, or from a movie's page.",
+        TvTextEntryDialog("New collection's name", "", note = "Add movies on the collection's page or from any movie's page.",
             onDismiss = { creating = false }) { name ->
             if (name.isNotBlank()) viewModel.createUserCollection(name.trim(), "", emptyList())
         }
@@ -205,7 +205,7 @@ private fun TvManageCollectionDialog(viewModel: MediaViewModel, collection: User
         }
     }
     if (deleting) {
-        TvConfirmDialog("Delete ${collection.name}?", "The collection goes; its movies stay in the library.", "Delete",
+        TvConfirmDialog("Delete ${collection.name}?", "The movies stay in the library.", "Delete",
             onDismiss = { deleting = false }) {
             onDismiss()
             viewModel.deleteUserCollection(collection.id)

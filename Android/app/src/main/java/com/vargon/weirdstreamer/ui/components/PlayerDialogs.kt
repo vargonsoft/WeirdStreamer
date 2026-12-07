@@ -544,7 +544,7 @@ fun SubtitleTimingDialog(show: Boolean, offsetMs: Int, onShift: (Int) -> Unit, o
             }
             Text("Each press: ${subtitleStepText(step)}   (▲ ▼ to change)", color = Color.White.copy(alpha = 0.8f),
                 style = MaterialTheme.typography.bodyMedium)
-            Text("Already said: the line was spoken before its subtitle showed. Not said yet: the subtitle showed first.",
+            Text("Already said: the line was spoken before the subtitle showed. Not said yet: the subtitle showed first.",
                 color = Color.White.copy(alpha = 0.6f), style = MaterialTheme.typography.bodySmall)
         }
     }

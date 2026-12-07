@@ -163,7 +163,7 @@ func (h *MediaHandler) RestoreTrash(w http.ResponseWriter, r *http.Request) {
 		respondError(w, http.StatusConflict, "Can't restore it: "+err.Error())
 		return
 	case errors.Is(err, media.ErrPathTaken):
-		respondError(w, http.StatusConflict, "Can't restore it: a file named "+item.Name+" is in its place")
+		respondError(w, http.StatusConflict, "Can't restore it: a file named "+item.Name+" is already there")
 		return
 	case errors.Is(err, media.ErrReplacementChanged):
 		respondError(w, http.StatusConflict, "Can't restore it: "+filepath.Base(item.Replacement)+" has changed since it replaced it")

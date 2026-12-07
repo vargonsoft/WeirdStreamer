@@ -153,7 +153,7 @@ func checkSeek(ctx context.Context, path string) (damaged bool, reason string, c
 	}
 	claimed, _ = strconv.ParseFloat(strings.TrimSpace(string(out)), 64)
 	if strings.Contains(stderr.String(), "invalid index") {
-		return true, "Its seek index is broken: players can't jump in it", claimed, nil
+		return true, "Broken seek index: players can't skip around in this video", claimed, nil
 	}
 	if claimed < 120 {
 		return false, "", claimed, nil // too short to matter, and to test
@@ -460,7 +460,7 @@ var fixing = struct {
 }{keys: map[string]bool{}}
 
 // ErrFixing: its fixed copy is being made already.
-var ErrFixing = errors.New("its fixed copy is being made already")
+var ErrFixing = errors.New("a fixed copy is already being made")
 
 // ErrNotDamaged: the video isn't listed as damaged (fine, gone, or changed since it was checked).
 var ErrNotDamaged = errors.New("it isn't listed as damaged (it may have changed: the next scan checks it again)")
@@ -929,7 +929,7 @@ func getTrashItem(id string) (TrashItem, error) {
 // Why a restore is refused
 var (
 	ErrNotRestorable      = errors.New("the trash has no note of where it was")
-	ErrPathTaken          = errors.New("a file is in its place")
+	ErrPathTaken          = errors.New("another file is already there")
 	ErrReplacementChanged = errors.New("the file that replaced it has changed since")
 	ErrNoLibrary          = errors.New("it isn't in a library any more")
 )

@@ -12,11 +12,15 @@
 #   setup.ps1 remove-service    stop and remove the service
 #   setup.ps1 guide [-Check]    set up the Guide's voice-overs (Piper and two voices) and music
 #                               (-Check: only report)
+#   setup.ps1 upgrade [-Check]  install the latest release over this one (-Check: only say whether
+#                               there's a newer one)
+#   setup.ps1 restore [<file>] [-WithConfig]
+#                               put a backup back (asks which one without <file>)
 #   setup.ps1 help              this text
 #
 # Without the service, run the server with .\bin\server.exe from this folder.
 
-param([string]$Command = '', [switch]$Check)
+param([string]$Command = '', [string]$File = '', [switch]$Check, [switch]$WithConfig)
 
 Set-Location $PSScriptRoot
 
@@ -52,6 +56,25 @@ function Test-Elevated {
     $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
     $principal = New-Object Security.Principal.WindowsPrincipal($identity)
     return $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+}
+
+# This folder's server's Windows service, or $null (another folder's service of that name isn't ours).
+function Get-OurService {
+    $svc = Get-CimInstance Win32_Service -Filter "Name='WeirdStreamer'" -ErrorAction SilentlyContinue
+    if ($svc -and $svc.PathName -and $svc.PathName.ToLower().Contains((Join-Path $PSScriptRoot 'bin\server.exe').ToLower())) { return $svc }
+    return $null
+}
+
+# Restarts a running service of this folder's server (cli server restart: no administrator needed,
+# the service's recovery actions start it again), asking first if someone is watching.
+function Restart-OurService($why) {
+    $svc = Get-OurService
+    if (-not $svc -or $svc.State -ne 'Running') { Write-Host "Restart the server $why."; return }
+    $status = Invoke-Cli server restart
+    if ($status -eq 2 -and (AskYes 'Restarting the server ends what''s being watched. Restart it now?' $false)) {
+        $status = Invoke-Cli server restart --force
+    }
+    if ($status -ne 0) { Write-Host "Restart the server when no one is watching (.\bin\cli.exe server restart) $why." }
 }
 
 function Step-FFmpeg {
@@ -292,20 +315,151 @@ function Step-Guide($Mode) {
     }
 
     # The server reads these settings at start
-    if ($changed -and $Mode -eq 'ask') {
-        # only a service of this folder's server
-        $svc = Get-CimInstance Win32_Service -Filter "Name='WeirdStreamer'" -ErrorAction SilentlyContinue
-        $ours = $svc -and $svc.PathName -and $svc.PathName.ToLower().Contains((Join-Path $PSScriptRoot 'bin\server.exe').ToLower())
-        if ($ours -and $svc.State -eq 'Running') {
-            $status = Invoke-Cli server restart
-            if ($status -eq 2 -and (AskYes 'Restarting the server ends what''s being watched. Restart it now?' $false)) {
-                $status = Invoke-Cli server restart --force
-            }
-            if ($status -ne 0) { Write-Host 'Restart the server when no one is watching (.\bin\cli.exe server restart) for these to take effect.' }
-        } else {
-            Write-Host 'Restart the server for these to take effect.'
+    if ($changed -and $Mode -eq 'ask') { Restart-OurService 'for these to take effect' }
+}
+
+# Installs the latest release over this one, as setup.sh's upgrade: the program, the web UI and the
+# scripts are replaced; config.yml, the data (var), ffmpeg and the service stay. The files replaced
+# are kept in .previous (one upgrade back). A running service is restarted (asking first if someone
+# is watching). $Mode: install, or check (only say whether there's a newer one).
+$ReleaseRepo = if ($env:WEIRDSTREAMER_REPO) { $env:WEIRDSTREAMER_REPO } else { 'vargonsoft/WeirdStreamer' }
+
+# The latest release's tag, from where GitHub's /releases/latest redirects (no API, no rate limit).
+function Get-LatestTag {
+    $r = Invoke-WebRequest -Uri "https://github.com/$ReleaseRepo/releases/latest" -Method Head -UseBasicParsing
+    if ($r.BaseResponse.ResponseUri) { $url = $r.BaseResponse.ResponseUri.AbsoluteUri }        # Windows PowerShell
+    else { $url = $r.BaseResponse.RequestMessage.RequestUri.AbsoluteUri }                       # PowerShell 7
+    if ($url -match '/tag/([^/]+)$') { return $matches[1] }
+    return $null
+}
+
+# Moves $new's files into $here, each file the old one replaced going to $previous: renames, which
+# Windows allows for a running program (not for a folder holding one, so folders are gone into).
+function Move-Release($new, $here, $previous) {
+    New-Item -ItemType Directory -Force -Path $here | Out-Null
+    foreach ($item in Get-ChildItem -LiteralPath $new -Force) {
+        $dest = Join-Path $here $item.Name
+        if ($item.PSIsContainer) {
+            Move-Release $item.FullName $dest (Join-Path $previous $item.Name)
+            continue
         }
+        if (Test-Path -LiteralPath $dest) {
+            New-Item -ItemType Directory -Force -Path $previous | Out-Null
+            Move-Item -LiteralPath $dest -Destination (Join-Path $previous $item.Name) -Force
+        }
+        Move-Item -LiteralPath $item.FullName -Destination $dest
     }
+}
+
+function Step-Upgrade($Mode) {
+    $current = ''
+    if (Test-Path 'VERSION') { $current = ((Get-Content 'VERSION' -Raw) -split '\s+')[0] }
+    try { $tag = Get-LatestTag } catch { $tag = $null }
+    if (-not $tag) { Fail "Can't find the latest release at https://github.com/$ReleaseRepo/releases." }
+    $latest = $tag -replace '^v', ''
+    $shown = if ($current) { $current } else { 'an unknown version' }
+    Write-Host "This is $shown; the latest release is $latest."
+    $base = $current -replace '-dirty$', ''
+    $have = $null; $want = $null
+    [void][version]::TryParse($base, [ref]$have); [void][version]::TryParse($latest, [ref]$want)
+    if ($have -and $want -and $have -ge $want) { Write-Host 'Nothing to upgrade.'; return }
+    if ($Mode -eq 'check') { Write-Host 'setup.cmd upgrade installs it.'; return }
+    if (-not (AskYes "Download and install $latest over this one?" $true)) { return }
+
+    $name = "weirdstreamer-server-$latest-windows-amd64.zip"
+    $work = Join-Path $PSScriptRoot '.upgrade' # here, so the files move into place by renaming
+    Remove-Item -Recurse -Force -ErrorAction SilentlyContinue $work
+    New-Item -ItemType Directory -Force -Path $work | Out-Null
+    Write-Host "== Downloading $name"
+    $ProgressPreference = 'SilentlyContinue' # Invoke-WebRequest is many times slower drawing its bar
+    try {
+        Invoke-WebRequest -Uri "https://github.com/$ReleaseRepo/releases/download/$tag/$name" -OutFile (Join-Path $work $name) -UseBasicParsing
+        Invoke-WebRequest -Uri "https://github.com/$ReleaseRepo/releases/download/$tag/SHA256SUMS" -OutFile (Join-Path $work 'SHA256SUMS') -UseBasicParsing
+    } catch {
+        Remove-Item -Recurse -Force -ErrorAction SilentlyContinue $work
+        Fail "The download failed: $($_.Exception.Message)"
+    }
+    $sum = Get-Content (Join-Path $work 'SHA256SUMS') | ForEach-Object { $f = $_ -split '\s+'; if ($f[1] -eq $name -or $f[1] -eq "*$name") { $f[0] } } | Select-Object -First 1
+    if (-not $sum -or (Get-FileHash (Join-Path $work $name) -Algorithm SHA256).Hash -ne $sum.ToUpper()) {
+        Remove-Item -Recurse -Force -ErrorAction SilentlyContinue $work
+        Fail "The download doesn't match the release's checksum: not installing it."
+    }
+    try { Expand-Archive -Path (Join-Path $work $name) -DestinationPath $work -Force } catch {
+        Remove-Item -Recurse -Force -ErrorAction SilentlyContinue $work
+        Fail "Can't unpack the download."
+    }
+    $new = Get-ChildItem -Path $work -Directory -Filter 'weirdstreamer-*' | Select-Object -First 1
+    if (-not $new -or -not (Test-Path (Join-Path $new.FullName 'bin\server.exe'))) {
+        Remove-Item -Recurse -Force -ErrorAction SilentlyContinue $work
+        Fail 'The download has no bin\server.exe.'
+    }
+
+    # The databases and config first, in case the new version isn't wanted after all.
+    Write-Host '== Backing up the databases'
+    if ((Invoke-Cli backup now) -ne 0) { Write-Host 'No backup made; installing anyway.' -ForegroundColor Yellow }
+
+    Write-Host "== Installing $latest"
+    $previous = Join-Path $PSScriptRoot '.previous'
+    Remove-Item -Recurse -Force -ErrorAction SilentlyContinue $previous
+    # The release's files, by their path in the package, and its folders (bin, web)
+    $release = @{}
+    Get-ChildItem -LiteralPath $new.FullName -Recurse -File -Force |
+        ForEach-Object { $release[$_.FullName.Substring($new.FullName.Length + 1).ToLower()] = $true }
+    $folders = @(Get-ChildItem -LiteralPath $new.FullName -Directory -Force | ForEach-Object { $_.Name })
+    try {
+        Move-Release $new.FullName $PSScriptRoot $previous
+        # a file the old version had in those folders that the new one doesn't goes to .previous too
+        foreach ($folder in $folders) {
+            Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot $folder) -Recurse -File -Force | ForEach-Object {
+                $rel = $_.FullName.Substring($PSScriptRoot.Length + 1)
+                if ($release.ContainsKey($rel.ToLower())) { return }
+                $to = Join-Path $previous $rel
+                New-Item -ItemType Directory -Force -Path (Split-Path $to) | Out-Null
+                Move-Item -LiteralPath $_.FullName -Destination $to -Force
+            }
+        }
+    } catch {
+        Fail "Installing stopped partway: $($_.Exception.Message). What was replaced is in .previous."
+    }
+    Remove-Item -Recurse -Force -ErrorAction SilentlyContinue $work
+    Write-Host "Installed $latest (what it replaced is in .previous). What's new: https://github.com/$ReleaseRepo/releases/tag/$tag"
+    Restart-OurService "to run $latest"
+}
+
+# Puts a backup back (cli backup restore), with the server stopped: a running service of this folder
+# is stopped first and started again after, which needs an administrator PowerShell.
+function Step-Restore($file, $withConfig) {
+    if (-not $file) {
+        $list = & (Join-Path $PSScriptRoot 'bin\cli.exe') backup list 2>&1
+        $list | ForEach-Object { Write-Host $_ }
+        $names = @($list | ForEach-Object { if ("$_" -match '^\s+(weirdstreamer-backup-\S+)') { $matches[1] } })
+        if ($names.Count -eq 0) { exit 1 }
+        for ($i = 0; $i -lt $names.Count; $i++) { Write-Host "  $($i + 1): $($names[$i])" }
+        $pick = Ask 'Which one (1 is the newest)?' '1'
+        $n = 0
+        if (-not [int]::TryParse($pick, [ref]$n) -or $n -lt 1 -or $n -gt $names.Count) { Fail "No backup $pick." }
+        $file = $names[$n - 1]
+    }
+    $what = $file
+    if ($withConfig) { $what += ' (with its config.yml)' }
+    if (-not (AskYes "Put $what back? The databases now are kept aside." $false)) { return }
+    $svc = Get-OurService
+    $wasRunning = $svc -and $svc.State -eq 'Running'
+    if ($wasRunning) {
+        if (-not (Test-Elevated)) {
+            Fail 'The service is running the server, and stopping it needs an administrator PowerShell: run setup.cmd restore from one.'
+        }
+        if (-not (AskYes 'The service runs the server: stop it for the restore, and start it again after?' $true)) { return }
+        Stop-Service -Name WeirdStreamer
+    }
+    $cliArgs = @('backup', 'restore', $file)
+    if ($withConfig) { $cliArgs += '--with-config' }
+    $status = Invoke-Cli @cliArgs
+    if ($wasRunning) {
+        Write-Host '== Starting the server again'
+        Start-Service -Name WeirdStreamer
+    }
+    if ($status -ne 0) { exit $status }
 }
 
 function Show-Help {
@@ -320,6 +474,9 @@ function Show-Help {
     Write-Host '  service           install the Windows service only (an administrator PowerShell)'
     Write-Host '  remove-service    stop and remove the service'
     Write-Host '  guide [-Check]    set up the Guide''s voice-overs (Piper and two voices) and music'
+    Write-Host '  upgrade [-Check]  install the latest release over this one (-Check: only say whether there''s one)'
+    Write-Host '  restore [<file>] [-WithConfig]'
+    Write-Host '                    put a backup back (asks which one without <file>)'
     Write-Host '  help              this text'
 }
 
@@ -348,6 +505,12 @@ switch ($Command) {
     }
     'guide' {
         if ($Check) { Step-Guide check } else { Step-Guide ask }
+    }
+    'upgrade' {
+        if ($Check) { Step-Upgrade check } else { Step-Upgrade install }
+    }
+    'restore' {
+        Step-Restore $File $WithConfig
     }
     'remove-service' {
         [void](Invoke-Cli service remove)

@@ -44,7 +44,7 @@ type fileStamp struct {
 }
 
 // ErrThumbnailFailedBefore is a file whose thumbnail already failed, unchanged since.
-var ErrThumbnailFailedBefore = errors.New("its thumbnail failed before")
+var ErrThumbnailFailedBefore = errors.New("the thumbnail failed before")
 
 func NewThumbnailGenerator() *ThumbnailGenerator {
 	return &ThumbnailGenerator{failed: map[string]fileStamp{}, unreadable: map[string]bool{}}

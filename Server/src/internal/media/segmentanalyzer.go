@@ -207,7 +207,7 @@ func busyFor(path string, streams *StreamTracker) (bool, string) {
 		return true, tool + " isn't installed (or not on the server's PATH)"
 	}
 	if !Answers(path) {
-		return true, "Its disk or share isn't answering"
+		return true, "The disk or share isn't answering"
 	}
 	if pauseWhileStreaming() && streaming(streams) {
 		return true, "Someone is streaming (paused while streaming)"

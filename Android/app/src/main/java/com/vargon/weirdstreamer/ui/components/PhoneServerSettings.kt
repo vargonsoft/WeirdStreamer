@@ -196,7 +196,7 @@ fun ServerSettingsTab(server: ServerRepository, onPlay: (path: String, name: Str
             item { SectionTitle("Libraries") }
             item {
                 Text("The home screen shows the libraries in this order, TV Shows and Movies first; the arrows move one. " +
-                    "A library can have several folders: each shown as a folder of its own, or merged with the others.",
+                    "A library can have several folders. Each one shows as a separate folder or merges with the others.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(bottom = 8.dp))
                 Message(libs.message?.first, libs.message?.second ?: false)
@@ -240,7 +240,7 @@ fun ServerSettingsTab(server: ServerRepository, onPlay: (path: String, name: Str
                         LibrarySummaryRow("Continue Watching") { Text(optionLabel(libraryRowModes, l.continueWatchingMode.ifEmpty { "on" }), style = MaterialTheme.typography.bodyMedium) }
                         LibrarySummaryRow("Recently Added") { Text(optionLabel(libraryRowModes, l.showNewAdditions.ifEmpty { "off" }), style = MaterialTheme.typography.bodyMedium) }
                         if (l.type == "movie" || l.type == "tv") LibrarySummaryRow("Guide") {
-                            Text(if (l.typed) "Its typed channels" else optionLabel(libraryRowModes, l.showInGuide.ifEmpty { "off" }), style = MaterialTheme.typography.bodyMedium)
+                            Text(if (l.typed) "In Typed channels" else optionLabel(libraryRowModes, l.showInGuide.ifEmpty { "off" }), style = MaterialTheme.typography.bodyMedium)
                         }
                         if (l.guideFiller) LibrarySummaryRow("Guide Filler") { Text("On", style = MaterialTheme.typography.bodyMedium) }
                     }
@@ -498,7 +498,7 @@ fun ServerSettingsTab(server: ServerRepository, onPlay: (path: String, name: Str
         AlertDialog(
             onDismissRequest = { replacing = null },
             title = { Text("Replace ${v.name}?") },
-            text = { Text("The fixed copy goes into its folder as ${replacedName(v.name)}, with its watch progress, and the original goes to the trash (deleted after ${damaged.trash.days} days).") },
+            text = { Text("The fixed copy is saved beside it as ${replacedName(v.name)} and keeps the watch progress. The original goes to the trash, which is emptied after ${damaged.trash.days} days.") },
             confirmButton = { PhoneButton(onClick = { damaged.replace(v); replacing = null }) { Text("Replace") } },
             dismissButton = { PhoneSecondaryButton(onClick = { replacing = null }) { Text("Cancel") } }
         )
@@ -1069,7 +1069,7 @@ private fun PhoneLibraryDialog(libs: LibrariesModel, e: LibraryEdit, groupNames:
                 OutlinedTextField(e.name, { e.name = it }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 LibraryOptionMenu("Library type", libraryTypes, e.type) { e.type = it }
                 Text("Folders", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 4.dp))
-                if (e.folders.size > 1) Text("Each folder is a folder at the library\u2019s top level, or its contents are there, merged with the others\u2019 (a file in two of them is the first folder\u2019s).",
+                if (e.folders.size > 1) Text("Each folder either shows as a folder at the library\u2019s top level or merges its contents into the top level with the other merged folders. When two merged folders have a file at the same place, the first folder\u2019s is shown.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (e.folders.isEmpty()) Text("No folders yet: add one below.", style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -1095,7 +1095,7 @@ private fun PhoneLibraryDialog(libs: LibrariesModel, e: LibraryEdit, groupNames:
                     LibraryOptionMenu("In the library", folderShownOptions, if (f.asFolder) "folder" else "merge") {
                         e.setAsFolder(i, it == "folder")
                     }
-                    if (f.asFolder) OutlinedTextField(f.name, { e.setFolderName(i, it) }, label = { Text("Its name in the library") },
+                    if (f.asFolder) OutlinedTextField(f.name, { e.setFolderName(i, it) }, label = { Text("Folder name in the library") },
                         placeholder = { Text(f.baseName) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 }
                 OutlinedTextField(newFolder, { newFolder = it }, label = { Text("A folder on the server") },
@@ -1128,7 +1128,7 @@ private fun PhoneLibraryDialog(libs: LibrariesModel, e: LibraryEdit, groupNames:
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("Use for Guide Filler")
-                        Text("Lends its videos of 15 minutes or less to the gaps between the Guide's programs",
+                        Text("Uses this library's videos of 15 minutes or less as filler between the Guide's programs",
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Switch(checked = e.guideFiller, onCheckedChange = { e.guideFiller = it })

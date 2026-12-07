@@ -439,7 +439,7 @@ fun VideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -> Uni
                 val what = listOfNotNull(q?.title, q?.year?.takeIf { it > 0 }?.toString(),
                     if ((q?.season ?: 0) > 0 || (q?.episode ?: 0) > 0) "S%02dE%02d".format(q?.season, q?.episode) else null).joinToString(" ")
                 subtitleSearchNote = if (found.results.isEmpty()) "Nothing found for $what in ${q?.languages?.joinToString(", ")}."
-                    else "${found.results.size} found for $what${if (q?.tmdb == true) " (by its TMDB match)" else ""}. Best matches first."
+                    else "${found.results.size} found for $what${if (q?.tmdb == true) " (by the current TMDB match)" else ""}. Best matches first."
             } catch (e: Exception) {
                 downloadStatus = e.message ?: "Search failed"
             } finally {

@@ -31,8 +31,8 @@ for each platform:
 
 `SHA256SUMS` in the release lists each file's checksum.
 
-Unpack the package where the server should live (it keeps its data in a `var` folder beside it) and
-run `setup.sh` in it (on Windows, `setup.cmd`: see [Windows](#windows)). Setup:
+Unpack the package where the server should live and run its setup. The server keeps its data in a
+`var` folder beside it. Setup:
 - on Debian and Ubuntu, offers to install ffmpeg, and the optional tools for HEIC photos and CJK
   subtitles, when they're missing;
 - can set up your graphics card for [hardware encoding](#hardware-encoding);
@@ -46,16 +46,18 @@ Sign in as the admin: Settings opens where you add your libraries (Browse… pic
 the server) and, for movie and TV libraries, a TMDB API token. Every setting is explained in
 `config.example.yml`.
 
-The server backs up its databases (accounts, watch progress, matches, marked intros and credits)
-and `config.yml` every night at 4:00 into `var/backups`, keeping the newest 7: Settings (Server ›
-Backups) changes when and how many, and has Back up now; `config.yml`'s `database.backupPath` moves
-the folder (another disk or a share keeps them off the machine). `./setup.sh restore` puts one back.
+Every night at 4:00, the server backs up its databases and `config.yml` into `var/backups`, keeping
+the newest 7. The databases hold accounts, watch progress, matches, and marked intros and credits.
+Settings (Server › Backups) changes when and how many, and has Back up now. To keep the backups off
+the machine, point `config.yml`'s `database.backupPath` at another disk or a share.
 
-To upgrade later, run `./setup.sh upgrade` in that folder: it downloads the latest release, checks it,
-installs it over this one (your `config.yml`, data and service stay; the files it replaced are kept in
-`.previous`) and restarts the service. `./setup.sh upgrade --check` only says whether there's a newer one.
+An upgrade installs the latest release over the one you have. Your `config.yml`, data and service
+stay. Before it installs, it backs up the databases. The files it replaces are kept in `.previous`,
+one upgrade back. If someone is watching, it asks before restarting the server.
 
 ### Linux
+
+#### Install
 
 ```bash
 tar xzf weirdstreamer-server-*-linux-amd64.tar.gz
@@ -63,11 +65,12 @@ cd weirdstreamer-*/
 ./setup.sh
 ```
 
-(`linux-arm64` on ARM.) The Linux packages need glibc 2.34 or later: Debian 12, Ubuntu 22.04,
-RHEL 9, Raspberry Pi OS 12 (64-bit) or newer. The service is a systemd one: `./setup.sh service` installs it later,
-`./setup.sh remove-service` removes it. Without it, run `./bin/server` from that folder. The server
-needs `ffmpeg` and `ffprobe` (see [ffmpeg](#ffmpeg) below), and HEIC photos need `heif-convert` (see
-[HEIC photos](#heic-photos)).
+On ARM, use the `linux-arm64` package. The Linux packages need glibc 2.34 or later: Debian 12, Ubuntu
+22.04, RHEL 9, Raspberry Pi OS 12 (64-bit) or newer. The server needs `ffmpeg` and `ffprobe` (see
+[ffmpeg](#ffmpeg)), and HEIC photos need `heif-convert` (see [HEIC photos](#heic-photos)).
+
+The service is a systemd one. `./setup.sh service` installs it later, and `./setup.sh
+remove-service` removes it. Without it, run `./bin/server` from the server's folder.
 
 Setup asks which user and group the service runs as. Each can be a name or a number, and the
 default is you. Another account needs the server's folder, so setup offers to give it the folder. If
@@ -134,7 +137,19 @@ Open it in a browser now and sign in as admin? [y]:
 
 </details>
 
+#### Upgrade
+
+In the server's folder:
+
+```bash
+./setup.sh upgrade
+```
+
+`./setup.sh upgrade --check` only says whether there's a newer release.
+
 ### macOS
+
+#### Install
 
 On a Mac with Apple Silicon, with [Homebrew](https://brew.sh) installed:
 
@@ -144,35 +159,74 @@ cd weirdstreamer-*/
 ./setup.sh
 ```
 
-Homebrew's ffmpeg lacks three things the server uses (the DVD reader, Chromaprint and libass; see
-[ffmpeg](#ffmpeg)), so setup offers to build the server's own into the package's `ffmpeg` folder
-with Homebrew's libraries (`build-ffmpeg.sh`, a few minutes). The server uses that one first.
-Hardware encoding needs nothing installed: VideoToolbox is part of macOS.
+Homebrew's ffmpeg lacks three things the server uses: the DVD reader, Chromaprint and libass (see
+[ffmpeg](#ffmpeg)). So setup offers to build the server's own into the package's `ffmpeg` folder,
+with Homebrew's libraries. It takes a few minutes, and the server uses that one first. Hardware
+encoding needs nothing installed: VideoToolbox is part of macOS. For HEIC photos, `brew install
+libheif`.
 
 The service is a launchd one (`/Library/LaunchDaemons/com.weirdstreamer.server.plist`), started at
-boot before anyone logs in. Setup asks which user and group it runs as, as on Linux. macOS
-doesn't let a service read Desktop, Documents, Downloads, or external and network drives until
-it's allowed: if a library is in one of those, add the package's `bin/server` to System Settings › Privacy & Security › Full Disk Access, then restart it. Shares
-mounted when you log in (in Finder) aren't there at boot, so their libraries are empty until
-they're mounted. For HEIC photos, `brew install libheif`.
+boot before anyone logs in. Setup asks which user and group it runs as, as on Linux.
+
+macOS doesn't let a service read Desktop, Documents, Downloads, or external and network drives until
+it's allowed. If a library is in one of those, add the package's `bin/server` to System Settings ›
+Privacy & Security › Full Disk Access, then restart the server. Shares you mount in Finder when you
+log in aren't there at boot, so their libraries stay empty until they're mounted.
+
+#### Upgrade
+
+In the server's folder:
+
+```bash
+./setup.sh upgrade
+```
+
+`./setup.sh upgrade --check` only says whether there's a newer release. The `ffmpeg` folder setup
+built stays.
 
 ### Windows
 
-Unzip `weirdstreamer-server-*-windows-amd64.zip` where the server should live and run `setup.cmd` in
-it (double-click it, or run it from PowerShell). It offers to install ffmpeg with winget (Gyan's
-"full" build, which has everything the server uses), asks for the name, port and HTTPS (with a
-self-signed certificate if you like), and creates the admin user. Then it offers the
-[Guide's extras](#the-guides-voice-overs-and-music) and the service.
+#### Install
 
-The service runs the server as your user, so it can reach your drives and shares. It starts at boot
-and is let through Windows Firewall. Installing it needs an administrator PowerShell. Setup run in one
-installs it; otherwise run `.\bin\cli.exe service install` there, in the server's folder. It asks
-for your password once and hands it to Windows. `.\bin\cli.exe service remove` takes it away. Without it, run `.\bin\server.exe` from
-that folder. `.\setup.cmd guide` sets up the [Guide's extras](#the-guides-voice-overs-and-music) later.
+Unzip `weirdstreamer-server-*-windows-amd64.zip` where the server should live, and run `setup.cmd`
+in it. Double-click it, or run it from PowerShell. Setup:
+- offers to install ffmpeg with winget (Gyan's "full" build, which has everything the server uses);
+- asks for the server's name, its port and whether to use HTTPS, with a self-signed certificate if
+  you like;
+- creates the admin user;
+- offers the [Guide's voice-overs and music](#the-guides-voice-overs-and-music);
+- offers the service.
 
-There's no `upgrade` or `restore` on Windows yet. To upgrade, stop the service, unzip the new release
-over the folder (your `config.yml` and `var` stay) and start it again. `.\bin\cli.exe backup restore`
-puts a backup back while the server is stopped.
+The Windows service starts the server at boot. It runs as your user, so the server can reach your
+drives and network shares, and Windows Firewall lets it through.
+
+Installing the service needs an administrator PowerShell. If you ran `setup.cmd` from one, setup has
+already installed it. Otherwise, open an administrator PowerShell in the server's folder and run:
+
+```powershell
+.\bin\cli.exe service install
+```
+
+It asks for your Windows password once, to give to the service. To remove the service:
+
+```powershell
+.\bin\cli.exe service remove
+```
+
+To run the server without the service, run `.\bin\server.exe` from the server's folder.
+
+To set up the Guide's voice-overs and music later, run `.\setup.cmd guide`.
+
+#### Upgrade
+
+In the server's folder:
+
+```powershell
+.\setup.cmd upgrade
+```
+
+`.\setup.cmd upgrade -Check` only says whether there's a newer release. The upgrade needs no
+administrator rights: the service restarts on the new version by itself.
 
 ### Hardware encoding
 

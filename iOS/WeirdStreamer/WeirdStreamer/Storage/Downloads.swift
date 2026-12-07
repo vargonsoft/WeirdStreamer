@@ -105,7 +105,7 @@ struct OfflinePlayback {
         let video = v == nil || ["h264", "hevc", "mpeg4"].contains(v!)
         let audio = a == nil || ["aac", "mp3", "ac3", "eac3", "alac", "flac"].contains(a!)
         let container = ["mp4", "m4v", "mov"].contains((path as NSString).pathExtension.lowercased())
-        let problem = !video ? "its \(v!.uppercased()) video" : !audio ? "its \(a!.uppercased()) audio" : !container ? "its \((path as NSString).pathExtension.uppercased()) file" : nil
+        let problem = !video ? "the \(v!.uppercased()) video" : !audio ? "the \(a!.uppercased()) audio" : !container ? "the \((path as NSString).pathExtension.uppercased()) file" : nil
         return OfflinePlayback(video: video, audio: audio, plays: video && audio && container, problem: problem)
     }
 }

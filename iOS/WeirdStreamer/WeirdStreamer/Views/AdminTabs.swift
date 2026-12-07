@@ -824,7 +824,7 @@ private struct WaitLimitsBox: View {
                                text: Binding(get: { values[i] }, set: { values[i] = $0.filter(\.isNumber); edited = true }),
                                placeholder: "Default: \(fields[i].def ?? 0)", keyboard: .numberPad)
             }
-            Text("Every job waits while the disk or share its file is on is busier than these. Disks 5 to 99%, shares (network shares and mergerfs pools) 5 to 10000 ms; the limit where no one plays can't be lower. A job already reading stops further up: a disk at four fifths of the way from its limit to 100%, a share at twice its time or 90 ms more. Empty is the default.")
+            Text("Jobs wait while the disk or share they read from is busier than these limits. Disks 5 to 99%, shares (network shares and mergerfs pools) 5 to 10000 ms; the limit where no one plays can't be lower. A job that's already reading stops only at a higher level: for a disk, four fifths of the way from the limit to 100%; for a share, twice the limit or 90 ms more. Empty is the default.")
                 .font(.caption).foregroundStyle(Palette.muted)
             HStack(spacing: 12) {
                 Button("Save") {

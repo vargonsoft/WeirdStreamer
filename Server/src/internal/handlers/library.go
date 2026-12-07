@@ -349,7 +349,7 @@ func (h *MediaHandler) ChangeUserCollection(w http.ResponseWriter, r *http.Reque
 		}
 		add, ok := titles(req.Titles)
 		if !ok {
-			respondError(w, http.StatusBadRequest, "Only the library's titles can be in its collections")
+			respondError(w, http.StatusBadRequest, "Collections can only hold this library's titles")
 			return
 		}
 		desc := ""
@@ -366,7 +366,7 @@ func (h *MediaHandler) ChangeUserCollection(w http.ResponseWriter, r *http.Reque
 	}
 	add, ok := titles(req.Add)
 	if !ok {
-		respondError(w, http.StatusBadRequest, "Only the library's titles can be in its collections")
+		respondError(w, http.StatusBadRequest, "Collections can only hold this library's titles")
 		return
 	}
 	remove := make([]database.CollectionTitle, 0, len(req.Remove))

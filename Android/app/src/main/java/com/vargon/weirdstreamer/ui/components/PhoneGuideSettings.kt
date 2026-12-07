@@ -50,13 +50,13 @@ internal fun libraryKind(type: String) = when (type) { "movie" -> "Movies"; "tv"
 internal fun typedSummary(m: GuideSettingsModel, t: TypedEdit): Pair<String, String> {
     val groups = m.groupsFor(t)
     val seen = when {
-        groups == null -> "Choose its libraries."
+        groups == null -> "Choose the libraries for these channels."
         groups.isEmpty() -> "No group can open all of these libraries: no one will see it."
         else -> "Seen by: ${groups.joinToString(", ")}."
     }
     val numbers = if (t.number > 0) "Numbers ${t.number}–${t.number + 9}. " else "Numbered when saved. "
     val chans = t.channels.joinToString(", ") { "${it.number} ${it.name}" }
-    return seen to numbers + if (chans.isNotEmpty()) "Now: $chans." else "Its channels are made at the next planning, as its content allows."
+    return seen to numbers + if (chans.isNotEmpty()) "Now: $chans." else "Channels appear at the next Guide planning, once there's enough content."
 }
 
 @Composable
@@ -78,7 +78,7 @@ fun GuideSettingsTab(server: ServerRepository) {
                 SectionTitle("Typed channels")
                 Text("Channels made only from the libraries you pick, of one type, numbered from 100. Only the groups that can open " +
                     "every one of their libraries see them, and those libraries are in no other channel. Late Night airs everything " +
-                    "in its libraries, all day; the other types take their TMDB titles of that genre.",
+                    "in the chosen libraries, all day; the other types take their TMDB titles of that genre.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             items(m.typed, key = { System.identityHashCode(it) }) { t ->
@@ -119,7 +119,7 @@ fun GuideSettingsTab(server: ServerRepository) {
                 }
             }
             item {
-                Text("A library's Show in Guide and Use for Guide Filler are in its settings (Server, Libraries).",
+                Text("Show in Guide and Use for Guide Filler are set for each library, under Server › Libraries.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 12.dp))
             }
@@ -144,8 +144,8 @@ fun GuideSettingsTab(server: ServerRepository) {
             }
             item {
                 SectionTitle("Plan again")
-                Text("The Guide plans by itself every hour and never changes the next 6 hours. This plans every channel again " +
-                    "from its next program, the next 6 hours too: what's on now stays. Only when you press it.",
+                Text("The Guide plans by itself every hour and never changes the next 6 hours. This replans every channel " +
+                    "from the next program on, including the next 6 hours. What's on now stays. Only when you press it.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 OutlinedButton(onClick = { replanAsk = true }, enabled = !m.replanning, shape = AppButtonShape,
                     modifier = Modifier.padding(top = 8.dp)) {

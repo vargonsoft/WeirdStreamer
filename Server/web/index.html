@@ -111,8 +111,8 @@
                 <div id="server-tab" class="settings-tab-content">
                     <div class="settings-group">
                         <h3>Libraries</h3>
-                        <p id="no-libraries-hint" class="settings-hint" hidden>No libraries yet. Add one: its folders of media and the groups that can see it.</p>
-                        <p class="settings-hint">The home screen shows the libraries in this order, TV Shows and Movies first; the arrows move one. A library can have several folders: each shown as a folder of its own, or merged with the others (a show on two disks, say), where a folder in more than one of them shows as one.</p>
+                        <p id="no-libraries-hint" class="settings-hint" hidden>No libraries yet. Add one, then choose the folders it shows and the groups that can see it.</p>
+                        <p class="settings-hint">The home screen shows the libraries in this order, TV Shows and Movies first; the arrows move one. A library can have several folders. Each one shows as a separate folder or merges with the others, such as a show split across two disks. A subfolder found in more than one merged folder shows once.</p>
                         <div id="libraries-list"></div>
                         <button type="button" id="add-library-btn" class="btn" data-icon="add"><span class="btn-label">Add library</span></button>
                     </div>
@@ -171,7 +171,7 @@
 
                     <div class="settings-group">
                         <h3>Damaged videos</h3>
-                        <p class="settings-hint">Videos players can't jump in (a broken seek index), found by scans. Fix makes a fixed copy (the same video and audio, copied untouched into an indexed file, about as big as the video), which the server then plays in its place. Play each to compare, then replace the original with the fixed copy (as .mkv, keeping its watch progress); the original goes to the trash, where Restore puts it back.</p>
+                        <p class="settings-hint">Videos players can't jump in (a broken seek index), found by scans. Fix makes a fixed copy (the same video and audio, copied untouched into an indexed file, about as big as the video), which the server then plays instead. Play each to compare, then replace the original with the fixed copy. The copy is saved as .mkv and keeps the watch progress. The original goes to the trash, where Restore puts it back.</p>
                         <ul id="damaged-list" class="damaged-list"></ul>
                         <p id="damaged-message" class="backup-message"></p>
                         <h4>Trash</h4>
@@ -237,7 +237,7 @@
                 <div id="guide-tab" class="settings-tab-content">
                     <div class="settings-group">
                         <h3>Typed Channels</h3>
-                        <p class="settings-hint">Channels made only from the libraries you pick, of one type, numbered from 100. Only the groups that can open every one of their libraries see them, and those libraries are in no other channel. Late Night airs everything in its libraries, all day (folder libraries too, read from their files); the other types take their libraries' TMDB titles of that genre.</p>
+                        <p class="settings-hint">Channels made only from the libraries you pick, of one type, numbered from 100. Only the groups that can open every one of their libraries see them, and those libraries are in no other channel. Late Night airs everything in the chosen libraries, all day (folder libraries too, read from their files); the other types take their libraries' TMDB titles of that genre.</p>
                         <div id="typed-channels" class="typed-channels"></div>
                         <button type="button" id="typed-add" class="btn btn-small">Add typed channels</button>
                     </div>
@@ -258,7 +258,7 @@
                     </div>
                     <div class="settings-group">
                         <h3>Plan Again</h3>
-                        <p class="settings-hint">The Guide plans by itself every hour, and never changes the next 6 hours, so a schedule doesn't shift under anyone watching. This plans every channel again from its next program, the next 6 hours too: what's on now stays, everything after it is new. Only when you press it.</p>
+                        <p class="settings-hint">The Guide plans by itself every hour, and never changes the next 6 hours, so a schedule doesn't shift under anyone watching. This replans every channel from the next program on, including the next 6 hours. What's on now stays, and everything after it is new. Only when you press it.</p>
                         <button type="button" id="guide-replan" class="btn btn-secondary">Plan again from now</button>
                         <span id="guide-replan-message" class="groups-message"></span>
                     </div>
@@ -382,7 +382,7 @@
                         <p class="settings-hint">Kept in this browser.</p>
                         <label class="settings-check"><input type="checkbox" id="rewind-on-resume"> Rewind 5 seconds when resuming</label>
                         <label class="settings-check"><input type="checkbox" id="theme-music"> Play theme music on title pages</label>
-                        <label class="settings-check" title="A show the Guide plays to its end while you're on its channel is marked watched"><input type="checkbox" id="guide-marks-watched"> Mark Guide shows watched when they play to the end</label>
+                        <label class="settings-check" title="Shows the Guide plays to the end while you're on that channel are marked watched"><input type="checkbox" id="guide-marks-watched"> Mark Guide shows watched when they play to the end</label>
                         <label class="settings-check theme-volume-row">Theme music volume <select id="theme-volume" class="settings-input"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label>
                     </div>
                     <div class="settings-group app-download-group" hidden>
@@ -455,10 +455,10 @@
                     <!-- Text subtitles out of sync: named by what's on screen, not by + or − -->
                     <span id="player-sync" class="player-sync" hidden>
                         <button type="button" id="sync-earlier" class="btn btn-small"
-                            title="The line was already said when its subtitle appeared: show subtitles earlier">Already said</button>
+                            title="The line was already said when the subtitle appeared: show subtitles earlier">Already said</button>
                         <span id="sync-value" class="sync-value"></span>
                         <button type="button" id="sync-later" class="btn btn-small"
-                            title="The line hasn't been said yet when its subtitle appears: show subtitles later">Not said yet</button>
+                            title="The line hasn't been said yet when the subtitle appears: show subtitles later">Not said yet</button>
                         <select id="sync-step" aria-label="How far each press moves the subtitles">
                             <option value="50">50 ms</option><option value="250" selected>250 ms</option>
                             <option value="500">0.5 s</option><option value="1000">1 s</option>
@@ -558,7 +558,7 @@
                         <button type="button" id="library-browse" class="btn" data-icon="folder"><span class="btn-label">Browse…</span></button>
                         <button type="button" id="library-add-folder" class="btn">Add folder</button>
                     </div>
-                    <p class="settings-hint">Each folder is a folder at the library's top level (its own name unless you give it one), or its contents are there, merged with the others' (a file in two of them at the same place shows the first folder's). The arrows set the order.</p>
+                    <p class="settings-hint">Each folder either shows as a folder at the library's top level or merges its contents into the top level with the other merged folders. When two merged folders have a file at the same place, the first folder's is shown. A folder shown at the top level keeps its name from disk unless you rename it. The arrows set the order.</p>
                 </div>
                 <span class="library-label">Groups</span>
                 <div id="library-groups" class="path-groups"></div>
@@ -572,7 +572,7 @@
                     <p id="library-guide-note" class="settings-hint"></p>
                 </div>
                 <span class="library-label">Guide filler</span>
-                <label class="library-check"><input type="checkbox" id="library-filler"> Lend its videos of 15 minutes or less to the gaps between the Guide's programs</label>
+                <label class="library-check"><input type="checkbox" id="library-filler"> Use this library's videos of 15 minutes or less as filler between the Guide's programs</label>
             </div>
             <div id="library-problems" class="library-problems"></div>
             <div class="match-actions">

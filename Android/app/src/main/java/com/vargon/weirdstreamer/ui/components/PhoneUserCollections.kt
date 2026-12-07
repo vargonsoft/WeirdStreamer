@@ -181,7 +181,7 @@ fun PhoneUserCollectionScreen(viewModel: MediaViewModel, collection: UserCollect
         AlertDialog(
             onDismissRequest = { deleting = false },
             title = { Text("Delete ${collection.name}?") },
-            text = { Text("The collection goes; its movies stay in the library.") },
+            text = { Text("The movies stay in the library.") },
             confirmButton = { PhoneButton(onClick = { deleting = false; viewModel.deleteUserCollection(collection.id) }, destructive = true) { Text("Delete") } },
             dismissButton = { PhoneSecondaryButton(onClick = { deleting = false }) { Text("Cancel") } },
         )

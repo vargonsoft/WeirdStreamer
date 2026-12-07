@@ -467,7 +467,7 @@ gpu_setup() {
                         want "linux-modules-nvidia-$driver-$(uname -r)"
                         notes+=("NVIDIA: the driver's module wasn't built for this kernel ($(uname -r)); after installing it, a reboot (or sudo modprobe nvidia) loads it.")
                     else
-                        notes+=("NVIDIA: the driver is installed but not loaded (nvidia-smi fails). Its kernel module may not be built for this kernel ($(uname -r)), or a reboot may be pending.")
+                        notes+=("NVIDIA: the driver is installed but not loaded (nvidia-smi fails). The kernel module may not be built for this kernel ($(uname -r)), or a reboot may be pending.")
                     fi
                 elif command -v ubuntu-drivers >/dev/null; then
                     notes+=("NVIDIA: install NVIDIA's driver with: sudo ubuntu-drivers install (then reboot).")

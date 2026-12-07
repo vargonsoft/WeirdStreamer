@@ -23,7 +23,7 @@ import (
 func init() { config.Answers = Answers }
 
 // ErrNotAnswering is the error for a file on a share that isn't answering.
-var ErrNotAnswering = errors.New("its disk or share isn't answering")
+var ErrNotAnswering = errors.New("the disk or share isn't answering")
 
 var (
 	answerWait  = 2 * time.Second  // how long a probe has

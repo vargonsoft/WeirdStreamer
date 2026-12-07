@@ -155,13 +155,13 @@ struct AppTab: View {
                         .labelsHidden()
                 }
                 SettingsRow(title: "Mark Guide shows watched",
-                            detail: "A show the Guide plays to its end while you're on its channel is marked watched") {
+                            detail: "Shows the Guide plays to the end while you're on that channel are marked watched") {
                     Toggle("", isOn: Binding(get: { model.guideMarksWatched },
                                              set: { model.setSetting("guide_marks_watched", $0 ? "true" : "false") }))
                         .labelsHidden()
                 }
                 SettingsRow(title: "Play theme music on title pages",
-                            detail: "A show's or movie's theme plays quietly while its page is open") {
+                            detail: "Shows and movies play their theme quietly on their title pages") {
                     Toggle("", isOn: Binding(get: { model.themeMusic },
                                              set: { model.setSetting("theme_music", $0 ? "true" : "false") }))
                         .labelsHidden()
@@ -579,7 +579,7 @@ struct PinSettings: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("PIN on this phone").font(.subheadline.weight(.medium)).foregroundStyle(Palette.accent)
-            Text(has ? "Opening \(username) on this phone asks for its PIN."
+            Text(has ? "Opening \(username) on this phone asks for the PIN."
                  : "Anyone using this phone can open \(username). A PIN of \(PinStore.minLength) or more digits keeps it to you.")
                 .font(.footnote).foregroundStyle(Palette.muted)
             if let editing {

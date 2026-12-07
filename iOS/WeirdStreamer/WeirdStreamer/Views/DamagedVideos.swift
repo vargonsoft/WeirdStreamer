@@ -52,7 +52,7 @@ struct DamagedList: Decodable {
 
 /// Texts for the damaged videos list, as Android's (AdminSettings.kt) and the web's.
 enum DamagedVideos {
-    static let about = "Videos players can't jump in (a broken seek index), found by scans. Fix makes a fixed copy (the same video and audio, copied untouched into an indexed file, about as big as the video), which the server then plays in its place. Play each to compare, then replace the original with the fixed copy (as .mkv, keeping its watch progress); the original goes to the trash, where Restore puts it back."
+    static let about = "Videos players can't jump in (a broken seek index), found by scans. Fix makes a fixed copy (the same video and audio, copied untouched into an indexed file, about as big as the video), which the server then plays instead. Play each to compare, then replace the original with the fixed copy. The copy is saved as .mkv and keeps the watch progress. The original goes to the trash, where Restore puts it back."
 
     /// "1:14:32"
     static func clock(_ seconds: Double?) -> String {
@@ -75,7 +75,7 @@ enum DamagedVideos {
         case "fixed": return "Original: \(formatBytes(v.size)), says \(clock(v.claimed)) long · Fixed copy: \(formatBytes(v.fixedSize)), \(clock(v.duration))"
         case "fixing": return "\(formatBytes(v.size)) · Making the fixed copy…"
         case "failed": return "\(formatBytes(v.size)) · Couldn't be fixed: \(v.error ?? "unknown")"
-        default: return "\(formatBytes(v.size)) · Not fixed: Fix makes a copy of about its size"
+        default: return "\(formatBytes(v.size)) · Not fixed. Fix makes a copy about the same size"
         }
     }
 
@@ -97,8 +97,8 @@ enum DamagedVideos {
 
     /// What Restore does, for its confirmation.
     static func restoreText(_ t: TrashItem) -> String {
-        let back = (t.replacement ?? "").isEmpty ? "" : "\(t.replacement ?? "") goes back to the fixed copies, "
-        return "It goes back to its folder, \(back)and its watch progress goes back to it. It's listed with the damaged videos again."
+        let back = (t.replacement ?? "").isEmpty ? "" : "\(t.replacement ?? "") goes back to the fixed copies. "
+        return "The video goes back to its folder and gets its watch progress back. \(back)It's listed with the damaged videos again."
     }
 
     static func trashText(_ t: TrashReport?) -> String {
@@ -189,7 +189,7 @@ struct DamagedVideosSection: View {
                 Button("Cancel", role: .cancel) { replacing = nil }
                 Button("Replace") { if let v = replacing { Task { await replace(v) } }; replacing = nil }
             } message: {
-                Text(replacing.map { "The fixed copy goes into its folder as \(DamagedVideos.replacedName($0.name)), with its watch progress, and the original goes to the trash (deleted after 30 days)." } ?? "")
+                Text(replacing.map { "The fixed copy is saved beside it as \(DamagedVideos.replacedName($0.name)) and keeps the watch progress. The original goes to the trash, which is emptied after 30 days." } ?? "")
             }
             .alert(restoring.map { "Restore \($0.name)?" } ?? "", isPresented: Binding(get: { restoring != nil }, set: { if !$0 { restoring = nil } })) {
                 Button("Cancel", role: .cancel) { restoring = nil }
@@ -258,7 +258,7 @@ struct DamagedVideosSection: View {
         guard let client = model.client else { return }
         do {
             _ = try await client.json("POST", "/api/admin/damaged/replace", body: ["path": ServerClient.encodePath(v.path)])
-            message = ("Replaced: \(DamagedVideos.replacedName(v.name)) is in its place, and the original is in the trash.", false)
+            message = ("Replaced: \(DamagedVideos.replacedName(v.name)) is in the folder now, and the original is in the trash.", false)
         } catch {
             message = (errorText(error), true)
         }
