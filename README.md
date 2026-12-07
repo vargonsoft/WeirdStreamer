@@ -28,7 +28,7 @@ To get started, see [INSTALL.md](INSTALL.md). For development, see the READMEs f
 - Can attempt to fix corrupt or damaged videos, allowing optional replacement of the original
 - Bring Your Own keys for TMDB and OpenSubtitles.com
 - Optionally delay the start of playback during frame-rate changes or entering HDR or Dolby Vision modes on TV, so you don't miss anything
-- Guide mode takes your content and constructs an old-school Programming Guide, complete with Guide and Weather channels. Supply your own content for fillers between time slots
+- Guide mode takes your content and constructs an old-school Programming Guide, complete with Guide and Weather channels and voice-overs on credits. Supply your own content for fillers between time slots
 - Almost all settings are available in all apps so you don't have to run to the web client to change things
 - In Folder view, video playback automatically moves on to the next video
 - Specify individual storage locations for thumbnails, trickplay images, logs, etc.

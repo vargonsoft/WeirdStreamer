@@ -45,7 +45,7 @@ if [ "$missing" = 0 ]; then
 fi
 
 # Not ffmpeg, and optional (it doesn't change the exit status): the CJK subtitle font and the
-# subsetter that makes its subsets (see the README's CJK subtitle font section).
+# subsetter that makes its subsets (see INSTALL.md's CJK subtitle font section).
 subset="${SUBSET:-pyftsubset}"
 if command -v "$subset" >/dev/null; then
     echo "pyftsubset is there ($subset): styled subtitles get Chinese, Japanese and Korean fonts"

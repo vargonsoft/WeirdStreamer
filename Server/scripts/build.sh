@@ -7,7 +7,7 @@ cd "$(dirname "$0")/.."
 
 # Check if Go is installed
 if ! command -v go &> /dev/null; then
-    echo "Error: Go is not installed. Please install Go 1.21 or higher."
+    echo "Error: Go is not installed. Please install Go 1.26 or higher."
     echo "Visit: https://golang.org/doc/install"
     exit 1
 fi

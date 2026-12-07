@@ -496,6 +496,7 @@ gpu_setup() {
 
 # The releases upgrade takes, on GitHub (owner/name).
 release_repo=${WEIRDSTREAMER_REPO:-vargonsoft/WeirdStreamer}
+INSTALL_URL="https://github.com/$release_repo/blob/main/INSTALL.md"
 
 # This machine's package: linux-amd64, linux-arm64 or darwin-arm64.
 platform() {
@@ -839,8 +840,8 @@ packages_setup() {
         echo "Note: the server won't play anything until ffmpeg and ffprobe are installed:"
         echo "$install_hint ffmpeg (or your system's package)."
     elif ! ./check-ffmpeg.sh; then
-        echo "Note: this ffmpeg lacks what's listed above (the README's ffmpeg section says how to get one"
-        echo "that has it). Setup goes on; ./check-ffmpeg.sh checks again later."
+        echo "Note: this ffmpeg lacks what's listed above. How to get one that has it: $INSTALL_URL#ffmpeg"
+        echo "Setup goes on; ./check-ffmpeg.sh checks again later."
     fi
 
     # Optional: HEIC/HEIF photos' thumbnails (and JPEG for browsers), and styled (ASS) subtitles in
@@ -868,7 +869,7 @@ packages_setup() {
             why+=("${cjk[*]}: styled subtitles in Chinese, Japanese or Korean show their characters, not boxes$size")
         else
             echo "Note: styled subtitles in Chinese, Japanese or Korean will show as boxes until fontTools"
-            echo "(pyftsubset) and the Noto Sans CJK font are installed: see the README's CJK subtitle font section."
+            echo "(pyftsubset) and the Noto Sans CJK font are installed: $INSTALL_URL#cjk-subtitle-font"
         fi
     fi
     if [ ${#optional[@]} -gt 0 ]; then
@@ -965,7 +966,7 @@ fi
 echo
 echo "The web UI: $local_url${lan:+ (from other devices: $scheme://$lan:$port)}"
 [ "$scheme" = https ] && echo "With a self-signed certificate, the browser asks you to accept it first."
-echo "Sign in as the admin user: Settings opens at Media Paths to add the libraries (and the TMDB token"
+echo "Sign in as the admin user: Settings opens to add a library (and the TMDB token"
 echo "for movie and TV libraries) while there are none."
 if [ "$service_running" = 1 ]; then
     offer_browser

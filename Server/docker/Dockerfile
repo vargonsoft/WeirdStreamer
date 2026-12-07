@@ -6,8 +6,8 @@ ARG FFMPEG_VERSION=8.1.3
 ARG FFMPEG_SHA256=7138d28c96d9d3e3af4ee3d8cad72741f8ffb40da90c1112235dea3ecd3178a3
 ARG ALPINE_VERSION=3.24.3
 
-# Go 1.24.4 matches src/go.mod
-FROM golang:1.24.4-alpine AS builder
+# Go 1.26, as src/go.mod asks
+FROM golang:1.26-alpine AS builder
 
 RUN apk add --no-cache gcc musl-dev
 
@@ -55,7 +55,7 @@ FROM alpine:${ALPINE_VERSION}
 RUN apk add --no-cache ca-certificates x264-libs libass chromaprint libdvdread libdvdnav zlib fontconfig font-dejavu
 
 # Styled subtitles in Chinese, Japanese and Korean: the server makes small subsets of Noto Sans CJK
-# with fontTools' pyftsubset (see the README's CJK subtitle font section). font-noto-cjk also holds
+# with fontTools' pyftsubset (see INSTALL.md's CJK subtitle font section). font-noto-cjk also holds
 # the bold and the serif fonts (67 MB more), which the server doesn't use: only the regular sans is
 # kept (19 MB), at /usr/share/fonts/noto/NotoSansCJK-Regular.ttc, where the server looks for it.
 RUN apk add --no-cache py3-fonttools py3-brotli font-noto-cjk \

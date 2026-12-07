@@ -6,7 +6,7 @@ and serves the web UI. The Android TV and phone app talks to the same API.
 
 ## Requirements
 
-- Go 1.24 with CGO (SQLite is `mattn/go-sqlite3`), so a C compiler too.
+- Go 1.26 with CGO (SQLite is `mattn/go-sqlite3`), so a C compiler too.
 - `ffmpeg` and `ffprobe` on `PATH`, for thumbnails, trickplay, transcoding and disc playback.
 - Python 3 with PyYAML (`python3-yaml`), for the scripts that read `config.yml`.
 - Optional: fontTools' `pyftsubset` and a CJK font (Noto Sans CJK), for styled subtitles in Chinese,

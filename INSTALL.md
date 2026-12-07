@@ -35,11 +35,11 @@ Unpack the package where the server should live (it keeps its data in a `var` fo
 run `setup.sh` in it (on Windows, `setup.cmd`: see [Windows](#windows)). Setup:
 - on Debian and Ubuntu, offers to install ffmpeg, and the optional tools for HEIC photos and CJK
   subtitles, when they're missing;
+- can set up your graphics card for [hardware encoding](#hardware-encoding);
 - asks for the server's name, its port (9000 unless you pick another) and whether to use HTTPS;
 - writes `config.yml` and creates the admin user;
-- can set up your graphics card for [hardware encoding](#hardware-encoding);
-- can install a service that starts the server at boot;
 - offers the [Guide's voice-overs and music](#the-guides-voice-overs-and-music);
+- can install a service that starts the server at boot;
 - then opens the web UI.
 
 Sign in as the admin: Settings opens where you add your libraries (Browse… picks each one's folder on
@@ -92,8 +92,8 @@ Hardware encoding needs nothing installed: VideoToolbox is part of macOS.
 
 The service is a launchd one (`/Library/LaunchDaemons/com.weirdstreamer.server.plist`), started at
 boot before anyone logs in. Setup asks which user and group it runs as, as on Linux. macOS
-doesn't let a service read Desktop, Documents, Downloads, or external and network drives until it's allowed: if a library is in one of those, add the package's
-`bin/server` to System Settings › Privacy & Security › Full Disk Access, then restart it. Shares
+doesn't let a service read Desktop, Documents, Downloads, or external and network drives until
+it's allowed: if a library is in one of those, add the package's `bin/server` to System Settings › Privacy & Security › Full Disk Access, then restart it. Shares
 mounted when you log in (in Finder) aren't there at boot, so their libraries are empty until
 they're mounted. For HEIC photos, `brew install libheif`.
 
@@ -102,12 +102,13 @@ they're mounted. For HEIC photos, `brew install libheif`.
 Unzip `weirdstreamer-server-*-windows-amd64.zip` where the server should live and run `setup.cmd` in
 it (double-click it, or run it from PowerShell). It offers to install ffmpeg with winget (Gyan's
 "full" build, which has everything the server uses), asks for the name, port and HTTPS (with a
-self-signed certificate if you like), and creates the admin user.
+self-signed certificate if you like), and creates the admin user. Then it offers the
+[Guide's extras](#the-guides-voice-overs-and-music) and the service.
 
-The service runs the server as your user, so it can reach your drives and shares; it starts at boot
-and is let through Windows Firewall. Installing it needs an administrator PowerShell: there, in the
-server's folder, `.\bin\cli.exe service install` (it asks for your password once and hands it to
-Windows), and `.\bin\cli.exe service remove` takes it away. Without it, run `.\bin\server.exe` from
+The service runs the server as your user, so it can reach your drives and shares. It starts at boot
+and is let through Windows Firewall. Installing it needs an administrator PowerShell. Setup run in one
+installs it; otherwise run `.\bin\cli.exe service install` there, in the server's folder. It asks
+for your password once and hands it to Windows. `.\bin\cli.exe service remove` takes it away. Without it, run `.\bin\server.exe` from
 that folder. `.\setup.cmd guide` sets up the [Guide's extras](#the-guides-voice-overs-and-music) later.
 
 There's no `upgrade` or `restore` on Windows yet. To upgrade, stop the service, unzip the new release
@@ -288,7 +289,7 @@ what it does and how to build it yourself.
 
 ## Build from source
 
-- **Server:** Go 1.24 with a C compiler (for SQLite), and [ffmpeg](#ffmpeg). `Server/start-server.sh` builds
+- **Server:** Go 1.26 with a C compiler (for SQLite), and [ffmpeg](#ffmpeg). `Server/start-server.sh` builds
   it, walks through the configuration and runs it. See [Server/README.md](Server/README.md),
   which also covers Docker.
 - **Android app:** a JDK 17 or later, the Android SDK and NDK r29 (`ANDROID_NDK_HOME`, or
@@ -299,9 +300,10 @@ what it does and how to build it yourself.
   `iOS/native/build-libass.sh` once, then open `iOS/WeirdStreamer/WeirdStreamer.xcodeproj`. Its
   README has the details and the simulator build.
 - **A release:** `./release.sh` checks the tools, runs the server tests and builds everything in
-  `dist/<version>/`: the server packages (the ARM64 one cross-compiled with `gcc-aarch64-linux-gnu`,
-  the Mac one and the iPhone app built on a Mac over SSH), the APK, the IPA with its AltStore source,
-  and their checksums. `--publish` puts them on GitHub as a release.
+  `dist/<version>/`: the server packages, the APK, the IPA with its AltStore source,
+  and their checksums. The ARM64 server is cross-compiled with `gcc-aarch64-linux-gnu`. The Mac's
+  server and the iPhone app are built on a Mac over SSH, and the Windows server on a Windows machine.
+  `--publish` puts them on GitHub as a release.
 
 Server tests run from `Server/src`:
 
