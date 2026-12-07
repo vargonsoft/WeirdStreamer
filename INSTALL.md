@@ -69,6 +69,12 @@ RHEL 9, Raspberry Pi OS 12 (64-bit) or newer. The service is a systemd one: `./s
 needs `ffmpeg` and `ffprobe` (see [ffmpeg](#ffmpeg) below), and HEIC photos need `heif-convert` (see
 [HEIC photos](#heic-photos)).
 
+Setup asks which user and group the service runs as. Each can be a name or a number, and the
+default is you. Another account needs the server's folder, so setup offers to give it the folder. If
+you're in the `video` and `render` groups for hardware encoding, setup offers to add that account
+too. That account also needs to read your libraries. From then on, run setup's other steps as that
+account, for example `sudo -u media ./setup.sh upgrade`.
+
 ### macOS
 
 On a Mac with Apple Silicon, with [Homebrew](https://brew.sh) installed:
@@ -85,8 +91,8 @@ with Homebrew's libraries (`build-ffmpeg.sh`, a few minutes). The server uses th
 Hardware encoding needs nothing installed: VideoToolbox is part of macOS.
 
 The service is a launchd one (`/Library/LaunchDaemons/com.weirdstreamer.server.plist`), started at
-boot before anyone logs in. macOS doesn't let a service read Desktop, Documents, Downloads, or
-external and network drives until it's allowed: if a library is in one of those, add the package's
+boot before anyone logs in. Setup asks which user and group it runs as, as on Linux. macOS
+doesn't let a service read Desktop, Documents, Downloads, or external and network drives until it's allowed: if a library is in one of those, add the package's
 `bin/server` to System Settings › Privacy & Security › Full Disk Access, then restart it. Shares
 mounted when you log in (in Finder) aren't there at boot, so their libraries are empty until
 they're mounted. For HEIC photos, `brew install libheif`.

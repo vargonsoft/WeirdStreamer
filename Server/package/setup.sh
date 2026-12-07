@@ -5,7 +5,7 @@
 # while there are none).
 #
 #   ./setup.sh                  all of it, asking as it goes
-#   ./setup.sh service          install (or update) the service only
+#   ./setup.sh service          install (or update) the service only (asks which user and group run it)
 #   ./setup.sh remove-service   stop and remove the service
 #   ./setup.sh gpu [--check]    set up the graphics card for hardware encoding (--check: only report)
 #   ./setup.sh guide [--check]  set up the Guide's voice-overs (Piper and two voices) and music
@@ -101,11 +101,9 @@ install_service() {
     fi
     [ -f config.yml ] || { echo "Write config.yml first: ./setup.sh" >&2; return 1; }
     local user group port caps=""
-    user=$(id -un)
-    group=$(id -gn)
-    if [ "$user" = root ]; then
-        echo "Note: the service will run as root. Run setup as the user who should own the server instead."
-    fi
+    service_account || return 1
+    user=$service_user
+    group=$service_group
     # Ports below 1024 need the right to bind them
     port=$(sed -n 's/^  port: *\([0-9]*\).*/\1/p' config.yml | head -1)
     if [ -n "$port" ] && [ "$port" -lt 1024 ]; then
@@ -165,15 +163,107 @@ EOF
     echo "Restart it (no sudo needed) with: bin/cli server restart"
 }
 
-# macOS: a launchd daemon in /Library/LaunchDaemons, run as this user, started at boot (before
-# anyone logs in) and again if it stops on an error.
+# Accounts by name or number, on Linux and macOS (which has no getent): user_ok and group_gid
+# check one, user_name and group_name give its name (launchd takes only names), owner_id is a
+# folder's owner's UID.
+user_ok() { if [ "$mac" = 1 ]; then id -u "$1" >/dev/null 2>&1; else getent passwd "$1" >/dev/null; fi; }
+user_name() { id -un "$1"; }
+group_gid() {
+    if [ "$mac" = 0 ]; then
+        getent group "$1" | cut -d: -f3
+    elif [[ $1 =~ ^[0-9]+$ ]]; then
+        dscl . -search /Groups PrimaryGroupID "$1" 2>/dev/null | grep -q . && echo "$1"
+    else
+        dscl . -read "/Groups/$1" PrimaryGroupID 2>/dev/null | awk '{print $2}'
+    fi
+}
+group_name() {
+    if [ "$mac" = 0 ]; then
+        getent group "$1" | cut -d: -f1
+    elif [[ $1 =~ ^[0-9]+$ ]]; then
+        dscl . -search /Groups PrimaryGroupID "$1" 2>/dev/null | awk 'NR == 1 {print $1}'
+    else
+        echo "$1"
+    fi
+}
+owner_id() { if [ "$mac" = 1 ]; then stat -f %u "$1"; else stat -c %u "$1"; fi; }
+
+# The user and group of the installed service, or nothing.
+installed_account() {
+    if [ "$mac" = 1 ]; then
+        [ -f "$plist_file" ] || return 0
+        echo "$(/usr/libexec/PlistBuddy -c 'Print :UserName' "$plist_file" 2>/dev/null) $(/usr/libexec/PlistBuddy -c 'Print :GroupName' "$plist_file" 2>/dev/null)"
+    elif [ -f "$unit_file" ]; then
+        echo "$(sed -n 's/^User=//p' "$unit_file" | head -1) $(sed -n 's/^Group=//p' "$unit_file" | head -1)"
+    fi
+    return 0
+}
+
+# Asks which user and group the service runs as (a name or a number; the user running setup by
+# default, or the one it runs as now), into service_user and service_group, as names. Another
+# account gets the package's folder, which holds config.yml (owner-only), its data (var/) and
+# local.key, and on Linux the GPU groups this user has.
+service_account() {
+    local current_user current_group answer installed
+    current_user=$(id -un)
+    current_group=""
+    installed=$(installed_account)
+    if [ -n "${installed// /}" ]; then
+        current_user=${installed%% *}
+        current_group=${installed#* }
+    fi
+    while :; do
+        answer=$(ask "Run the server as user (a name or a UID)" "$current_user")
+        user_ok "$answer" && break
+        echo "There's no user $answer on this machine." >&2
+    done
+    service_user=$(user_name "$answer")
+    [ "$service_user" = "$current_user" ] && [ -n "$current_group" ] || current_group=$(id -gn "$service_user")
+    while :; do
+        answer=$(ask "And group (a name or a GID)" "$current_group")
+        [ -n "$(group_gid "$answer")" ] && break
+        echo "There's no group $answer on this machine." >&2
+    done
+    service_group=$(group_name "$answer")
+    local uid gid
+    uid=$(id -u "$service_user")
+    gid=$(group_gid "$service_group")
+    [ "$uid" = 0 ] && echo "Note: the service will run as root. An account of its own is safer."
+    # Its files are owner-only: the folder's group doesn't matter.
+    if [ "$(owner_id "$dir")" != "$uid" ]; then
+        echo "The server writes in $dir (config.yml, var/, local.key): $service_user needs to own it."
+        if ask_yes "Give $dir to $service_user:$service_group (asks for sudo)?" y; then
+            as_root chown -R "$uid:$gid" "$dir" || return 1
+            echo "Run setup's other steps as $service_user from now on, for example: sudo -u $service_user ./setup.sh upgrade"
+        else
+            echo "Then the service may not start: $service_user can't read config.yml." >&2
+        fi
+    fi
+    echo "$service_user also needs to read your libraries' folders."
+    [ "$mac" = 1 ] && return 0
+    # The GPU groups (setup.sh gpu adds them to the user running setup)
+    local g missing=()
+    for g in video render; do
+        getent group "$g" >/dev/null || continue
+        id -nG "$(id -un)" | tr ' ' '\n' | grep -qx "$g" || continue
+        id -nG "$service_user" | tr ' ' '\n' | grep -qx "$g" || missing+=("$g")
+    done
+    if [ ${#missing[@]} -gt 0 ] && ask_yes "Add $service_user to ${missing[*]}, for hardware encoding (asks for sudo)?" y; then
+        as_root usermod -aG "$(IFS=,; echo "${missing[*]}")" "$service_user"
+    fi
+    return 0
+}
+
+# macOS: a launchd daemon in /Library/LaunchDaemons, run as the user and group asked for. It starts
+# at boot (before anyone logs in) and again if it stops on an error.
 install_launchd() {
     [ -f config.yml ] || { echo "Write config.yml first: ./setup.sh" >&2; return 1; }
     local user group home
-    user=$(id -un)
-    group=$(id -gn)
+    mkdir -p var # before the account question, which may give the folder to another account
+    service_account || return 1
+    user=$service_user
+    group=$service_group
     home=$(eval echo "~$user")
-    mkdir -p var
     # Kept beside the server too, to see what was installed
     cat >"$label.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>

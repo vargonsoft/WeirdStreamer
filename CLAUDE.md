@@ -225,7 +225,7 @@ release, nor moves a tag that's on another commit).
 
 The package's `setup.sh` (`Server/package/setup.sh`) asks only for the name, port and HTTPS and
 writes config.yml through `cli config init`, can create the admin user and install a systemd service
-(Windows: `setup.ps1`, see More server platforms) (`setup.sh service`, `setup.sh remove-service`: `bin/server` as the user who ran setup, from the
+(Windows: `setup.ps1`, see More server platforms) (`setup.sh service`, `setup.sh remove-service`: `bin/server` as the user and group it asks for, `service_account`: a name or a number, the user running setup by default; another account is offered the package's folder, `chown -R`, and the `video` and `render` groups the setup user has; from the
 package's folder, after network mounts), then prints the web UI's address and offers to start the
 server and open it. On macOS (`mac=1`) it offers to build ffmpeg into the package
 (`FFMPEG_PREFIX=<package>/ffmpeg ./build-ffmpeg.sh`) when there's none with what check-ffmpeg.sh
