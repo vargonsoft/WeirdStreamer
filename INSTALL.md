@@ -75,6 +75,65 @@ you're in the `video` and `render` groups for hardware encoding, setup offers to
 too. That account also needs to read your libraries. From then on, run setup's other steps as that
 account, for example `sudo -u media ./setup.sh upgrade`.
 
+<details>
+<summary>A sample run of setup</summary>
+
+This run is on Ubuntu with an NVIDIA card. The answers are typed after each `:`, and an empty answer
+takes the default in brackets.
+
+```
+== Programs the server uses
+ffmpeg has everything Weird Streamer needs: ffmpeg version 8.0.1-3ubuntu2 Copyright (c) 2000-2025 the FFmpeg developers
+Optional: pyftsubset (fontTools) isn't installed; styled subtitles in Chinese, Japanese or Korean show as boxes
+Noto Sans CJK is there (/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc)
+Optional, everything else works without them:
+  fonttools: styled subtitles in Chinese, Japanese or Korean show their characters, not boxes
+Install fonttools (asks for sudo)? [y]: n
+== Hardware encoding
+Found NVIDIA graphics: NVENC can encode with NVIDIA's driver (not nouveau).
+  Nothing to change: choose the encoder in Settings (Server › Streaming).
+== Settings (written to config.yml; config.example.yml explains them all)
+Server name, which the apps show [mediabox]: Home Media
+Port to listen on [9000]:
+Use HTTPS (with HTTP/2)? [n]: y
+Folder for the certificate and key [var/config]:
+Generate a self-signed certificate and key there? [y]:
+Wrote var/config/cert.pem and var/config/key.pem (valid for a year).
+Wrote ./config.yml
+config.yml is owner-only: it holds the JWT secret.
+== Admin user
+Create an admin user now? [y]:
+Admin username [admin]:
+Enter password:
+Confirm password:
+User created: admin (ID: 1, Admin: true, Group: parents)
+== The Guide's voice-overs and music (optional)
+Set up the Guide's voice-overs ("Stay tuned for…" over the credits): Piper and two voices, about 180 MB? [y]: n
+Download the Guide's music (Kevin MacLeod's smooth jazz, CC BY: 20 tracks, about 140 MB)? [y]: n
+== Starting
+Install a systemd service, so the server starts at boot? [n]: y
+Run the server as user (a name or a UID) [media]:
+And group (a name or a GID) [media]:
+media also needs to read your libraries' folders.
+== Installing /etc/systemd/system/weirdstreamer.service (asks for sudo)
+[sudo] password for media:
+Created symlink /etc/systemd/system/multi-user.target.wants/weirdstreamer.service → /etc/systemd/system/weirdstreamer.service.
+The server is now running and will auto-start at boot.
+Read server logs with: journalctl -u weirdstreamer -f
+Auth and access logs are in the folder server.logsPath names in config.yml
+Stop the server with: sudo systemctl stop weirdstreamer
+Remove the service with: ./setup.sh remove-service
+Restart the server (no sudo needed) with: bin/cli server restart
+
+The web UI: https://localhost:9000 (from other devices: https://192.168.1.20:9000)
+With a self-signed certificate, the browser asks you to accept it first.
+Sign in as the admin user: Settings opens to add a library (and the TMDB token
+for movie and TV libraries) while there are none.
+Open it in a browser now and sign in as admin? [y]:
+```
+
+</details>
+
 ### macOS
 
 On a Mac with Apple Silicon, with [Homebrew](https://brew.sh) installed:

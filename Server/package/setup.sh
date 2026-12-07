@@ -152,15 +152,17 @@ EOF
     as_root systemctl restart "$service"
     sleep 2
     if systemctl is-active --quiet "$service"; then
-        echo "The server is running, and starts at boot."
+        echo "The server is now running and will auto-start at boot."
     else
         echo "The service didn't start: see journalctl -u $service" >&2
         return 1
     fi
-    echo "Its output: journalctl -u $service -f. Its auth and access logs are in config.yml's server.logsPath."
+    echo "Read server logs with: journalctl -u $service -f"
+    echo "Auth and access logs are in the folder server.logsPath names in config.yml"
     service_running=1
-    echo "Stop it with: sudo systemctl stop $service. Remove it with: ./setup.sh remove-service"
-    echo "Restart it (no sudo needed) with: bin/cli server restart"
+    echo "Stop the server with: sudo systemctl stop $service"
+    echo "Remove the service with: ./setup.sh remove-service"
+    echo "Restart the server (no sudo needed) with: bin/cli server restart"
 }
 
 # Accounts by name or number, on Linux and macOS (which has no getent): user_ok and group_gid
@@ -316,19 +318,21 @@ PLIST
     as_root launchctl bootstrap system "$plist_file"
     sleep 2
     if as_root launchctl print "system/$label" 2>/dev/null | grep "state = running" >/dev/null; then
-        echo "The server is running, and starts at boot."
+        echo "The server is now running and will auto-start at boot."
     else
         echo "The service didn't start: see $dir/var/server.out" >&2
         return 1
     fi
-    echo "Its output: $dir/var/server.out. Its auth and access logs are in config.yml's server.logsPath."
+    echo "Read server logs with: tail -f $dir/var/server.out"
+    echo "Auth and access logs are in the folder server.logsPath names in config.yml"
     echo "macOS refuses a service access to Desktop, Documents, Downloads, and removable and network"
     echo "volumes until it's allowed: if a library is in one of those, add $dir/bin/server to System"
     echo "Settings › Privacy & Security › Full Disk Access, then restart the service. Shares mounted at"
     echo "login (Finder) aren't there at boot: until they're mounted, the libraries on them are empty."
     service_running=1
-    echo "Stop it with: sudo launchctl bootout system/$label. Remove it with: ./setup.sh remove-service"
-    echo "Restart it (no sudo needed) with: bin/cli server restart"
+    echo "Stop the server with: sudo launchctl bootout system/$label"
+    echo "Remove the service with: ./setup.sh remove-service"
+    echo "Restart the server (no sudo needed) with: bin/cli server restart"
 }
 
 remove_service() {
