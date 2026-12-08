@@ -1,5 +1,6 @@
 package com.vargon.weirdstreamer.ui.components
 
+import android.os.SystemClock
 import android.util.Log
 import androidx.activity.compose.BackHandler
 import androidx.annotation.OptIn
@@ -140,9 +141,9 @@ fun VideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -> Uni
         }
     }
 
-    // The start is held, paused, while the TV changes its display mode for the video or goes into HDR
-    // (Settings' start delays): the TV shows nothing for a few seconds then, and the video would play on
-    // unseen. Every player made meanwhile (another transcode mode) starts paused too.
+    // The start is held while the TV changes its display mode for the video or goes into HDR (Settings'
+    // start delays): the TV shows nothing for a few seconds then, and the video would play on unseen.
+    // Every player made meanwhile (another transcode mode) starts paused too.
     var startHold by remember(path) { mutableStateOf(viewModel.switchStartDelay > 0 || viewModel.hdrStartDelay > 0) }
     // Whether the first frame shown was HDR or Dolby Vision (null: none shown yet).
     var firstFrameHdr by remember(path) { mutableStateOf<Boolean?>(null) }
@@ -345,39 +346,71 @@ fun VideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -> Uni
         }
     }
 
-    // The start delays: the video's first frame shows, paused, until the TV has changed its display mode
-    // for the video's frame rate (when it will: DisplayMatch.willSwitch) and gone into HDR, then plays.
-    // Both waits run at once, each from its own event: the mode change, and an HDR first frame.
+    // The start delays. The box switches the display's mode (frame rate) and goes into HDR only once frames
+    // flow: a paused first frame changes nothing. So a held start plays muted until the switch begins
+    // (the display's mode changes; for HDR, the video is playing), then goes back to where it started,
+    // paused, for the delay (each counted from its own event), and plays from there.
     val playerNow by rememberUpdatedState(exoPlayer)
     LaunchedEffect(path) {
         if (!startHold) return@LaunchedEffect
         val activity = context.findActivity()
         val startMode = activity?.let { DisplayMatch.modeId(it) }
+        val switchWait = viewModel.switchStartDelay.takeIf { activity != null && viewModel.matchDisplay && DisplayMatch.FRAME_RATE } ?: 0
+        val hdrWait = viewModel.hdrStartDelay
+        // What the video needs: a display switch (its frame rate), HDR (its first frame).
+        var needsSwitch = false
+        var hdr = false
         coroutineScope {
             launch {
-                val wait = viewModel.switchStartDelay
-                if (wait <= 0 || activity == null || !viewModel.matchDisplay || !DisplayMatch.FRAME_RATE) return@launch
+                if (switchWait <= 0) return@launch
                 choice?.load()
                 val rate = DisplayMatch.contentRate(choice?.frameRate ?: 0.0) ?: return@launch
-                if (DisplayMatch.modeId(activity) == startMode && !DisplayMatch.willSwitch(activity, rate)) return@launch
-                val switched = withTimeoutOrNull(5_000) {
-                    while (DisplayMatch.modeId(activity) == startMode) delay(100)
-                } != null
-                Log.i("DisplayMatch", "Start held for the display's switch to $rate fps (switched: $switched, then $wait s)")
-                if (switched) delay(wait * 1000L)
+                needsSwitch = DisplayMatch.modeId(activity!!) != startMode || DisplayMatch.willSwitch(activity, rate)
+                if (needsSwitch) Log.i("DisplayMatch", "Start held for the display's switch to $rate fps")
             }
             launch {
-                val wait = viewModel.hdrStartDelay
-                if (wait <= 0) return@launch
-                val hdr = withTimeoutOrNull(30_000) { snapshotFlow { firstFrameHdr }.filterNotNull().first() } ?: false
-                if (hdr) {
-                    Log.i("DisplayMatch", "Start held $wait s for HDR")
-                    delay(wait * 1000L)
+                if (hdrWait <= 0) return@launch
+                hdr = withTimeoutOrNull(30_000) { snapshotFlow { firstFrameHdr }.filterNotNull().first() } ?: false
+                if (hdr) Log.i("DisplayMatch", "Start held for HDR")
+            }
+        }
+        if (startHold && (needsSwitch || hdr)) {
+            val player = playerNow
+            val from = player.currentPosition
+            var switchedAt = 0L
+            var hdrAt = 0L
+            player.volume = 0f
+            player.playWhenReady = true
+            coroutineScope {
+                launch {
+                    if (!needsSwitch) return@launch
+                    val switched = withTimeoutOrNull(5_000) {
+                        while (DisplayMatch.modeId(activity!!) == startMode) delay(100)
+                    } != null
+                    if (switched) switchedAt = SystemClock.elapsedRealtime()
+                    Log.i("DisplayMatch", "Display switched: $switched")
                 }
+                launch {
+                    if (!hdr) return@launch
+                    withTimeoutOrNull(5_000) { while (!player.isPlaying) delay(50) }
+                    hdrAt = SystemClock.elapsedRealtime()
+                    delay(300) // a few frames out, for the box to start its switch
+                }
+            }
+            if (startHold && playerNow === player) { // not started by hand, nor another player made, meanwhile
+                player.playWhenReady = false
+                player.seekTo(from)
+                player.volume = 1f
+                val until = maxOf(
+                    if (switchedAt > 0) switchedAt + switchWait * 1000L else 0L,
+                    if (hdrAt > 0) hdrAt + hdrWait * 1000L else 0L,
+                )
+                delay(until - SystemClock.elapsedRealtime())
             }
         }
         if (startHold) { // not started by hand meanwhile
             startHold = false
+            playerNow.volume = 1f
             playerNow.playWhenReady = true
         }
     }
@@ -723,6 +756,7 @@ fun VideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -> Uni
     fun resume() {
         if (startHold) { // started by hand during the start delays: from where it is
             startHold = false
+            exoPlayer.volume = 1f // muted while the display switched
             exoPlayer.play(); isPaused = false
             return
         }

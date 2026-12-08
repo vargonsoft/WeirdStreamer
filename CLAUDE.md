@@ -643,12 +643,13 @@ destination that isn't connected, or a failed install, makes it exit non-zero.
     TV to 4K 24 Hz and back to 59.94 Hz on closing; a phone's HDR10 clip (59.98 fps, not a usual rate: no request)
     was put right by the bounce.
   - Start delays (TV Settings › General, this device's: "Start delay when the display switches" and "Start delay
-    for HDR and Dolby Vision", off by default, 1 to 10 s when on, 3 s at first; `switchStartDelay`, `hdrStartDelay`): a video starts
-    paused (`startHold` in `VideoPlayer.kt`, every player made meanwhile too) and plays once the display has
-    changed its mode for the frame rate and the delay has passed (only when it will: `DisplayMatch.willSwitch`,
-    the box's Match content frame rate on Always, the refresh rate now not a multiple of the video's and a mode
-    at this resolution that is), and once an HDR or Dolby Vision first frame has shown and its delay has
-    passed; both at once. Starting it by hand ends the hold. Not the phone's player or the Guide.
+    for HDR and Dolby Vision", off by default, 1 to 10 s when on, 3 s at first; `switchStartDelay`, `hdrStartDelay`). The box
+    switches the display only once frames flow (a paused first frame changed nothing: the pause came first, then the
+    blank), so a held start (`startHold` in `VideoPlayer.kt`, every player made meanwhile too) plays muted until the switch
+    begins: the display's mode changes (when it will: `DisplayMatch.willSwitch`, the box's Match content frame rate on
+    Always, the refresh rate now not a multiple of the video's and a mode at this resolution that is), or an HDR or Dolby
+    Vision first frame is playing. Then it goes back to where it started, paused, until each delay has passed from its
+    event, and plays. Starting it by hand ends the hold. Untried on the onn. Not the phone's player or the Guide.
   - Transcode modes come from `transcodeModes` in `UiUtils.kt`, picked in a D-pad dialog in
     `PlayerDialogs.kt`. `transcodeQuery()` caps the height at what the hardware decodes.
   - Any playback error on the original switches to Compatibility (Auto), and so does a track
