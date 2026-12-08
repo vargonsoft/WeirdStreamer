@@ -1077,7 +1077,12 @@ What's built (server):
   - One ExoPlayer serves the small window and full screen.
   - TV: the D-pad grid. OK on a program on now on another channel tunes to it; OK on the picture goes
     full screen. Back in the grid moves the selection to the program on now on the tuned channel; from there it
-    tunes back to the channel watched before (`GuideModel.previousChannel`, once), else closes the Guide.
+    tunes back to the channel tuned in the grid before (`GuideModel.previousChannel`, once, so never a chain; full screen
+    clears it, `showFullscreen`; a channel renumbered since doesn't count), else goes full screen with the hint "Hold Back
+    to leave the Guide". Only holding Back (0.6 s) leaves, from the grid or full screen, when it's let go
+    (`GuideBackHandler`): the app takes predictive back, so the Back key reaches only back callbacks, which start at its
+    press and finish at its release; Android 12 and before go by the key's repeats. The emulator holds it with
+    `tv-keys.sh … HOLD_BACK` (`input keycombination`).
   - TV full screen (`TvGuideFullScreen`): Up and Down change channel. Right shows the channel banner
     (`TvChannelBanner`, `GuideModel.banner`): the channel's logo, number and name and its program (title, episode,
     times, description, and the time at its lower right, which stays put as the banner's height changes). With it

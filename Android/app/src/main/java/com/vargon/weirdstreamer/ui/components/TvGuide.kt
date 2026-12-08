@@ -2,7 +2,6 @@ package com.vargon.weirdstreamer.ui.components
 
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.border
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -69,7 +68,8 @@ import kotlinx.coroutines.launch
  * TV: the Guide. The channel plays top left (OK makes it full screen), the program's details beside
  * it, and the grid below: channels down, half hours across, moved through with the D-pad. A program
  * shows its details when focused; OK on one on now tunes to its channel. Back goes to the tuned channel's
- * program on now, then from there to the channel tuned before (once), then leaves the Guide.
+ * program on now, then from there to the channel tuned in the grid before (once), else full screen. Holding Back
+ * leaves the Guide.
  * Full screen, Up and Down change channel, Right shows the channel banner (the channel and its program;
  * Right and Left then step through its later programs, Up and Down show the other channels' at that time
  * without tuning, OK tunes to the one shown when it's on now, Back hides it), OK opens the menu (Jump to
@@ -93,8 +93,18 @@ fun TvGuideScreen(viewModel: MediaViewModel) {
     }
     val playerFocus = remember { FocusRequester() }
 
-    // Keys anywhere in the Guide: the number keys tune, Play/Pause and Mute mute.
+    // Keys anywhere in the Guide: holding Back leaves it (Android 12 and before; later ones: GuideBackHandler), the
+    // number keys tune, Play/Pause and Mute mute. Holding Back leaves when it's let go: its release would otherwise go
+    // to the screen behind as a Back.
+    var backHeld by remember { mutableStateOf(false) }
     val keys = Modifier.onPreviewKeyEvent { e ->
+        if (e.key == Key.Back) { // Android 12 and before (see GuideBackHandler)
+            return@onPreviewKeyEvent when {
+                e.type == KeyEventType.KeyDown && e.nativeKeyEvent.repeatCount > 0 -> { backHeld = true; true }
+                e.type == KeyEventType.KeyUp && backHeld -> { backHeld = false; viewModel.closeGuide(); true }
+                else -> false
+            }
+        }
         if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
         val digit = e.key.nativeKeyCode - android.view.KeyEvent.KEYCODE_0
         when {
@@ -111,16 +121,18 @@ fun TvGuideScreen(viewModel: MediaViewModel) {
         TvGuideFullScreen(viewModel, model, player, keys)
         return
     }
-    // Back: to the tuned channel's program on now; from there to the channel tuned before (once); then out
+    // Back: to the tuned channel's program on now; from there to the channel tuned in the grid before (once, so
+    // never a chain); else full screen. Only holding Back leaves the Guide, which the hint says.
     var focusOnTuned by remember { mutableStateOf(true) }
     var backToNow by remember { mutableIntStateOf(0) }
-    BackHandler {
+    GuideBackHandler(onHold = { viewModel.closeGuide() }) {
         val numbers = model.data?.channels.orEmpty().map { it.number }
-        val prev = model.previousChannel
+        val prev = model.previousStillThere()
         when {
             !focusOnTuned && model.channel in numbers -> backToNow++
-            prev != null && prev in numbers -> { model.tune(prev, back = true); backToNow++ }
-            else -> viewModel.closeGuide()
+            prev != null -> { model.tune(prev, back = true); backToNow++ }
+            model.channel != null -> { model.showFullscreen(true); model.showHint("Hold Back to leave the Guide") }
+            else -> viewModel.closeGuide() // nothing tuned (no channels)
         }
     }
 
@@ -133,7 +145,7 @@ fun TvGuideScreen(viewModel: MediaViewModel) {
                 .clip(RoundedCornerShape(8.dp))
                 .focusRequester(playerFocus)
                 .onFocusChanged { playerFocused = it.isFocused; if (it.isFocused) focusOnTuned = true }
-                .tvClickable(RoundedCornerShape(8.dp), 1f, 3.dp) { model.fullscreen = true })
+                .tvClickable(RoundedCornerShape(8.dp), 1f, 3.dp) { model.showFullscreen(true) })
             TvGuideDetails(model, Modifier.weight(1f).fillMaxHeight())
         }
         Spacer(Modifier.height(14.dp))
@@ -141,6 +153,24 @@ fun TvGuideScreen(viewModel: MediaViewModel) {
     }
 }
 
+
+/** How long Back is held to leave the Guide. */
+private const val HOLD_BACK_MS = 600L
+
+/**
+ * Back in the TV Guide: a press does [onPress], and one held [HOLD_BACK_MS] or more does [onHold] when it's let go.
+ * The app takes predictive back (Android 13 and later), so the Back key never reaches the views there: only back
+ * callbacks, which start at the key's press and finish at its release. Before, a press starts and finishes at its
+ * release, and the Guide's key handler tells a hold by the key's repeats.
+ */
+@Composable
+private fun GuideBackHandler(onHold: () -> Unit, onPress: () -> Unit) {
+    androidx.activity.compose.PredictiveBackHandler { progress ->
+        val start = android.os.SystemClock.elapsedRealtime()
+        progress.collect {}
+        if (android.os.SystemClock.elapsedRealtime() - start >= HOLD_BACK_MS) onHold() else onPress()
+    }
+}
 
 /** The full-screen menu's buttons, in order: Jump to Original (a library's program only), Audio (more than one
  *  track), Subtitles (a server file), then the picture's. Ids as the normal player's toolbar ([ToolbarButton]). */
@@ -204,10 +234,15 @@ private fun TvGuideFullScreen(viewModel: MediaViewModel, model: GuideModel, play
         model.panY = (model.panY + dy).coerceIn(-maxY, maxY)
     }
 
-    BackHandler { model.hideBanner(); model.fullscreen = false }
-    BackHandler(enabled = model.banner != null) { model.hideBanner() } // Back first hides the banner
-    BackHandler(enabled = menuOpen) { menuOpen = false }
-    BackHandler(enabled = model.zoomMode) { zoomOut() }
+    // Back zooms out, else closes the menu, else hides the banner, else returns to the listings
+    GuideBackHandler(onHold = { viewModel.closeGuide() }) {
+        when {
+            model.zoomMode -> zoomOut()
+            menuOpen -> menuOpen = false
+            model.banner != null -> model.hideBanner()
+            else -> model.showFullscreen(false)
+        }
+    }
     val focus = remember { FocusRequester() }
     Box(Modifier.fillMaxSize().then(if (model.zoomMode) Modifier.border(2.dp, Color.White) else Modifier)) {
         GuidePlayer(model, player, keys.fillMaxSize().focusRequester(focus).focusable()
@@ -261,6 +296,12 @@ private fun TvGuideFullScreen(viewModel: MediaViewModel, model: GuideModel, play
             model.data?.channels?.firstOrNull { it.number == n }?.let { c ->
                 TvChannelBanner(model, c, Modifier.align(Alignment.BottomCenter))
             }
+        }
+        model.hint?.let {
+            Text(it, color = Color.White, style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.align(Alignment.TopCenter).padding(top = 32.dp)
+                    .background(Color.Black.copy(alpha = 0.7f), RoundedCornerShape(8.dp))
+                    .padding(horizontal = 20.dp, vertical = 10.dp))
         }
         androidx.compose.animation.AnimatedVisibility(visible = menuOpen && !model.zoomMode,
             enter = androidx.compose.animation.slideInVertically { it } + androidx.compose.animation.fadeIn(),
@@ -507,7 +548,7 @@ private fun TvGuideRow(model: GuideModel, c: GuideChannel, from: Long, to: Long,
                 RoundedCornerShape(6.dp))
             .onFocusChanged { if (it.isFocused) onTunedFocus(tuned) }
             // OK on the tuned channel goes full screen (the picture is hard to reach with the arrows)
-            .tvClickable(RoundedCornerShape(6.dp), 1f, 2.dp) { if (tuned) model.fullscreen = true else model.tune(c.number) }
+            .tvClickable(RoundedCornerShape(6.dp), 1f, 2.dp) { if (tuned) model.showFullscreen(true) else { model.tune(c.number); onTunedFocus(true) } }
             .padding(horizontal = 6.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             AsyncImage(model = model.logoUrl(c, 256, logoColor), contentDescription = c.name,
@@ -543,8 +584,9 @@ private fun TvGuideRow(model: GuideModel, c: GuideChannel, from: Long, to: Long,
                             }
                         }
                         .tvClickable(RoundedCornerShape(6.dp), 1f, 2.dp) {
-                            if (onNow && model.channel != c.number) model.tune(c.number)
-                            else if (onNow) model.fullscreen = true
+                            // tuned under the focus: the focus is on the tuned channel's program on now
+                            if (onNow && model.channel != c.number) { model.tune(c.number); onTunedFocus(true) }
+                            else if (onNow) model.showFullscreen(true)
                         }
                         .padding(horizontal = 8.dp, vertical = if (quarter != null) 1.dp else 4.dp),
                         contentAlignment = Alignment.CenterStart) {

@@ -91,7 +91,7 @@ fun PhoneGuideScreen(viewModel: MediaViewModel) {
     }
 
     if (model.fullscreen) {
-        BackHandler { model.fullscreen = false }
+        BackHandler { model.showFullscreen(false) }
         // full screen is sideways, as the player's; upright again after
         val activity = context as? android.app.Activity
         DisposableEffect(Unit) {
@@ -118,7 +118,7 @@ fun PhoneGuideScreen(viewModel: MediaViewModel) {
                 }, fullScreen = true, subtitleSize = 18.sp)
             if (controls) {
                 Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f))) {
-                    RoundButton({ model.fullscreen = false }, Modifier.align(Alignment.TopStart).padding(16.dp)) {
+                    RoundButton({ model.showFullscreen(false) }, Modifier.align(Alignment.TopStart).padding(16.dp)) {
                         Icon(Icons.Filled.Close, contentDescription = "Close", tint = Color.White)
                     }
                     Row(Modifier.align(Alignment.BottomEnd).padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -155,10 +155,10 @@ fun PhoneGuideScreen(viewModel: MediaViewModel) {
             )
         }
         Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f)) {
-            GuidePlayer(model, player, Modifier.fillMaxSize().clickable { model.fullscreen = true })
+            GuidePlayer(model, player, Modifier.fillMaxSize().clickable { model.showFullscreen(true) })
             Row(Modifier.align(Alignment.BottomEnd).padding(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 MuteButton(model)
-                RoundButton({ model.fullscreen = true }) {
+                RoundButton({ model.showFullscreen(true) }) {
                     Icon(Icons.Filled.Fullscreen, contentDescription = "Full screen", tint = Color.White)
                 }
             }

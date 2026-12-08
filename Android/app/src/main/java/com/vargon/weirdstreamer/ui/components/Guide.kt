@@ -113,7 +113,22 @@ class GuideModel(
     var stream by mutableStateOf<GuideStream?>(null)
         private set
     var muted by mutableStateOf(false)
+    /** Full screen. On the TV, going full screen clears [previousChannel]: Back's channel is one tuned in the grid. */
     var fullscreen by mutableStateOf(false)
+        private set
+    fun showFullscreen(on: Boolean) {
+        if (on) { previousChannel = null; previousName = null }
+        fullscreen = on
+    }
+    /** A hint shown for a few seconds over the TV's full screen ("Hold Back to leave the Guide"). */
+    var hint by mutableStateOf<String?>(null)
+        private set
+    private var hintJob: Job? = null
+    fun showHint(text: String) {
+        hint = text
+        hintJob?.cancel()
+        hintJob = scope.launch { delay(4000); hint = null }
+    }
     /** Shown for a few seconds after tuning: the channel's number (or the digits being typed). */
     var osd by mutableStateOf<String?>(null)
     var osdLogo by mutableStateOf<GuideChannel?>(null)
@@ -127,9 +142,15 @@ class GuideModel(
     var bannerAt by mutableStateOf<Long?>(null)
         private set
     private var bannerJob: Job? = null
-    /** The channel tuned before this one, for the TV grid's Back (null: none, or Back already went to it). */
+    /** The channel tuned in the TV grid before this one, for its Back (null: none, Back already went to it, or full
+     *  screen since). Its name too, so a channel renumbered by a planning isn't taken for it. */
     var previousChannel by mutableStateOf<Int?>(null)
         private set
+    private var previousName: String? = null
+    /** [previousChannel] while the Guide still has it under that number and name. */
+    fun previousStillThere(): Int? = previousChannel?.takeIf { n ->
+        data?.channels.orEmpty().any { it.number == n && it.name == previousName }
+    }
 
     /** The item playing's tracks (the codecs report), its audio track chosen (the server's index; -1 the default) and
      *  its subtitles (the server's, drawn over the picture): chosen in the TV's menu, for this item only. */
@@ -238,11 +259,16 @@ class GuideModel(
 
     fun posterUrl(poster: String?) = repo.absoluteUrl(poster)
 
-    /** Tunes to a channel: plays what it airs now, from where it is. The channel left is kept for the TV grid's Back,
-     *  unless this is that Back ([back]): then there's none, and the next Back leaves. */
+    /** Tunes to a channel: plays what it airs now, from where it is. In the TV grid the channel left is kept for its
+     *  Back, unless this is that Back ([back]): then there's none, and the next Back goes full screen. Full screen
+     *  keeps none. */
     fun tune(number: Int, back: Boolean = false) {
         val changed = channel != number
-        if (back) previousChannel = null else if (changed && channel != null) previousChannel = channel
+        if (back || fullscreen) { previousChannel = null; previousName = null }
+        else if (changed && channel != null) {
+            previousChannel = channel
+            previousName = data?.channels?.firstOrNull { it.number == channel }?.name
+        }
         channel = number
         prefs.edit().putInt(lastKey, number).apply()
         if (changed) showOsd("$number", data?.channels?.firstOrNull { it.number == number })
