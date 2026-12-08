@@ -274,9 +274,13 @@ final class ServerSubtitles {
                 pictures = window
                 fromMs = start
             } else {
+                // Pictures over a minute behind are let go, and what's loaded starts there: a jump back past it
+                // loads its window again (it once left the subtitles off until playback caught up).
+                let keepFrom = positionMs - 60_000
                 let known = Set(pictures.map(\.startMs))
-                pictures = (pictures.filter { $0.startMs > positionMs - 60_000 } + window.filter { !known.contains($0.startMs) })
+                pictures = (pictures.filter { $0.startMs > keepFrom } + window.filter { !known.contains($0.startMs) })
                     .sorted { $0.startMs < $1.startMs }
+                fromMs = max(fromMs, keepFrom)
             }
         } else {
             let window = parseWebVtt(String(decoding: body, as: UTF8.self))

@@ -386,9 +386,13 @@ class ServerSubtitles(
             pictures = window
             fromMs = start
         } else {
+            // Pictures over a minute behind are let go (each is a bitmap), and what's loaded starts there: a jump
+            // back past it loads its window again (it once left the subtitles off until playback caught up).
+            val keepFrom = positionMs - PICTURES_KEPT_MS
             val known = pictures.mapTo(HashSet()) { it.startMs }
-            pictures = (pictures.filter { it.startMs > positionMs - 60_000 } + window.filter { it.startMs !in known })
+            pictures = (pictures.filter { it.startMs > keepFrom } + window.filter { it.startMs !in known })
                 .sortedBy { it.startMs }
+            fromMs = maxOf(fromMs, keepFrom)
         }
         untilMs = start + WINDOW_MS
     }
@@ -443,6 +447,8 @@ class ServerSubtitles(
         /** ASS/SSA tracks (and .ass/.ssa files), which libass draws styled. */
         fun isStyled(track: SubtitleTrack): Boolean = track.codec == "ass" || track.codec == "ssa"
         private const val AHEAD_MS = 40_000L
+        /** How far behind the position a picture track's pictures are kept. */
+        private const val PICTURES_KEPT_MS = 60_000L
 
         /** For a stream URL from the server (…/api/media/stream?path=…): null for other sources. */
         fun forStream(streamUrl: String, forDisc: Boolean = false): ServerSubtitles? {
