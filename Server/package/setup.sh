@@ -805,60 +805,6 @@ guide_setup() {
     fi
 }
 
-# The programs were bin/server and bin/cli until 0.0.1.640. A package unpacked over an older one
-# leaves them beside bin/weird-streamer and bin/wscli: they're removed here. A service of this folder
-# that still starts bin/server is pointed at bin/weird-streamer first (asking: that restarts it);
-# while it isn't, bin/server stays, and the next run of setup.sh asks again.
-old_names() {
-    [ -x bin/weird-streamer ] || return 0
-    local file=$unit_file old="ExecStart=\"$dir/bin/server\"" new="ExecStart=\"$dir/bin/weird-streamer\""
-    if [ "$mac" = 1 ]; then
-        file=$plist_file old="<string>$dir/bin/server</string>" new="<string>$dir/bin/weird-streamer</string>"
-    fi
-    if [ -f "$file" ] && grep -qF "$old" "$file"; then
-        echo "The service still starts bin/server, which is bin/weird-streamer now."
-        local active prompt="Point it at bin/weird-streamer and restart the server?" default=y
-        active=$(active_streams)
-        if [ "${active:-0}" -gt 0 ]; then
-            prompt="$active stream(s) are being watched; restarting the server ends them. Point the service at bin/weird-streamer and restart it now?"
-            default=n
-        fi
-        if ! ask_yes "$prompt" "$default"; then
-            echo "Left as it is: bin/server stays until then."
-            return 0
-        fi
-        local tmp
-        tmp=$(mktemp)
-        while IFS= read -r line || [ -n "$line" ]; do
-            line=${line//"$old"/"$new"}
-            printf '%s\n' "$line"
-        done <"$file" >"$tmp"
-        echo "== Updating $file (asks for sudo)"
-        if [ "$mac" = 1 ]; then
-            as_root install -m 644 -o root -g wheel "$tmp" "$file"
-            as_root launchctl bootout "system/$label" 2>/dev/null || true
-            as_root launchctl bootstrap system "$file"
-        else
-            as_root install -m 644 "$tmp" "$file"
-            as_root systemctl daemon-reload
-            as_root systemctl restart "$service"
-        fi
-        rm -f "$tmp"
-        [ -f "$service.service" ] && [ "$mac" = 0 ] && cp "$file" "$service.service"
-        [ -f "$label.plist" ] && [ "$mac" = 1 ] && cp "$file" "$label.plist"
-    fi
-    local f
-    for f in bin/server bin/cli; do
-        [ -e "$f" ] || continue
-        rm -f "$f" && echo "Removed $f (the programs are bin/weird-streamer and bin/wscli now)."
-    done
-}
-
-case "${1:-}" in
-    -h|--help|remove-service) ;;
-    *) old_names ;;
-esac
-
 case "${1:-}" in
     service) install_service; exit ;;
     guide) if [ "${2:-}" = --check ]; then guide_setup check; else guide_setup; fi; exit ;;

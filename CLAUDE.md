@@ -256,11 +256,7 @@ GitHub release over the package (`release_repo`, `WEIRDSTREAMER_REPO`): the tag 
 redirects, this platform's tarball checked against SHA256SUMS, unpacked in `.upgrade/` and moved into place
 by renames (a running program, setup.sh included, keeps its old file), what it replaced kept in `.previous/`;
 config.yml, `var/`, `ffmpeg/` and the service stay. A service of this folder is restarted, asking first while
-`/local/streams` (with local.key) says someone is watching. The programs were `bin/server` and `bin/cli` until 0.0.1.640: every
-run of setup.sh but `--help` and `remove-service` removes them (`old_names`), first pointing a service still starting
-`bin/server` at `bin/weird-streamer` (asking, as it restarts it; declined, `bin/server` stays). setup.ps1 has the same, `Step-OldNames`
-(`server.exe`, `cli.exe`; the service changed through Win32_Service.Change and its firewall rule, an administrator
-PowerShell only; tried on the test VM). Windows has the same upgrade, `setup.cmd upgrade [-Check]`
+`/local/streams` (with local.key) says someone is watching. Windows has the same, `setup.cmd upgrade [-Check]`
 (`Step-Upgrade` in setup.ps1): the zip checked with `Get-FileHash`, moved in file by file (Windows renames a running
 program but not a folder holding one; files the new release's folders lack go to `.previous` too), and the service
 restarted through `wscli server restart` (no administrator needed: its recovery actions start the new weird-streamer.exe).

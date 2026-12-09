@@ -67,10 +67,3 @@ Requests saved for later, newest last.
       launchd service. Intel Macs are left out (current macOS runs only on Apple Silicon).
 - [ ] **Server package for Windows x64.** Feasibility is in CLAUDE.md's notes ("More server
       platforms").
-
-## Tech debt
-
-- [ ] **Remove the old program names' cleanup** once every install has run a setup since 0.0.1.640: `old_names`
-      in `Server/package/setup.sh` and `Step-OldNames` in `Server/package/setup.ps1`, their calls before the
-      command switch, and their note in CLAUDE.md. They remove `bin/server` and `bin/cli` (`server.exe` and
-      `cli.exe` on Windows) and point a service still running the old server at `bin/weird-streamer`.

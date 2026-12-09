@@ -480,59 +480,6 @@ function Show-Help {
     Write-Host '  help              this text'
 }
 
-# The programs were bin\server.exe and bin\cli.exe until 0.0.1.640. A package unzipped over an older
-# one leaves them beside bin\weird-streamer.exe and bin\wscli.exe: they're removed here. A service of
-# this folder that still runs bin\server.exe is pointed at bin\weird-streamer.exe first, with its
-# firewall rule (an administrator PowerShell; asking, as that restarts it); while it isn't,
-# bin\server.exe stays, and the next run of setup.cmd asks again. setup.sh's old_names does the same.
-function Step-OldNames {
-    $new = Join-Path $PSScriptRoot 'bin\weird-streamer.exe'
-    $old = Join-Path $PSScriptRoot 'bin\server.exe'
-    if (-not (Test-Path $new)) { return }
-    $svc = Get-CimInstance Win32_Service -Filter "Name='WeirdStreamer'" -ErrorAction SilentlyContinue
-    if ($svc -and $svc.PathName -and $svc.PathName.ToLower().Contains($old.ToLower())) {
-        Write-Host 'The service still runs bin\server.exe, which is bin\weird-streamer.exe now.'
-        if (-not (Test-Elevated)) {
-            Write-Host 'Pointing it at bin\weird-streamer.exe needs an administrator PowerShell: run setup.cmd from one. bin\server.exe stays until then.'
-            return
-        }
-        if (-not (AskYes 'Point it at bin\weird-streamer.exe and restart the server?' $true)) {
-            Write-Host 'Left as it is: bin\server.exe stays until then.'
-            return
-        }
-        $path = $svc.PathName -replace [regex]::Escape($old), $new
-        $result = Invoke-CimMethod -InputObject $svc -MethodName Change -Arguments @{ PathName = $path }
-        if ($result.ReturnValue -ne 0) {
-            Write-Host "Windows didn't change the service (error $($result.ReturnValue)): bin\server.exe stays." -ForegroundColor Yellow
-            return
-        }
-        $out = & netsh advfirewall firewall set rule 'name=WeirdStreamer server' new "program=$new" 2>&1
-        if ($LASTEXITCODE -ne 0) { Write-Host "Warning: couldn't change the server's firewall rule: $out" -ForegroundColor Yellow }
-        Write-Host 'The service runs bin\weird-streamer.exe now.'
-        if ($svc.State -eq 'Running') {
-            Restart-OurService 'to run bin\weird-streamer.exe'
-            # The old server exits before the service starts the new one
-            for ($i = 0; $i -lt 20 -and (Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $old }); $i++) { Start-Sleep -Milliseconds 500 }
-        }
-    }
-    foreach ($name in 'server.exe', 'cli.exe') {
-        $f = Join-Path $PSScriptRoot "bin\$name"
-        if (-not (Test-Path $f)) { continue }
-        Remove-Item -Force $f -ErrorAction SilentlyContinue
-        if (Test-Path $f) {
-            # Still running (a server not yet restarted): Windows renames a running program, so it goes to .previous
-            $keep = Join-Path $PSScriptRoot '.previous\bin'
-            New-Item -ItemType Directory -Force $keep | Out-Null
-            Move-Item -Force $f (Join-Path $keep $name)
-            Write-Host "Moved bin\$name to .previous\bin (it's running; the programs are bin\weird-streamer.exe and bin\wscli.exe now)."
-        } else {
-            Write-Host "Removed bin\$name (the programs are bin\weird-streamer.exe and bin\wscli.exe now)."
-        }
-    }
-}
-
-if ($Command -notin @('help', 'remove-service')) { Step-OldNames }
-
 switch ($Command) {
     '' {
         Step-FFmpeg
