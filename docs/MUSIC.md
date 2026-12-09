@@ -1,0 +1,269 @@
+# Music libraries
+
+A third library type, `music`, beside `movie` and `tv`: albums, artists and genres with their art, a
+music player with a queue on every client, matching to MusicBrainz (by tags or by audio fingerprint)
+with a Fix dialog, per-account playlists, offline downloads on the phones, lyrics, and music channels
+in the Guide. Keep this file up to date as the work goes, and follow its decisions.
+
+## Decisions (2026-12-09)
+
+- **Clients:** web, Android phone, Android TV and iPhone, all in the first version. The phones play in the
+  background with lock-screen and Bluetooth controls.
+- **Views of a music library:** Albums, Artists, Genres, Songs, Playlists and Folders.
+- **Names on screen:** a matched album shows MusicBrainz's names, track order, dates and art; an
+  unmatched one shows its tags. Fix can match an album to another MusicBrainz release, or use the files'
+  own tags instead of MusicBrainz's names (keeping the match for art and IDs, or with no match at all).
+- **Playlists:** each account's own, made, ordered and edited by it. The play queue can be saved as one.
+- **Offline:** the phone and iPhone download albums, artists and playlists, as originals or smaller
+  copies, and play them offline.
+- **Formats:** MP3, AAC/M4A, FLAC, ALAC, Opus, Ogg Vorbis, WAV, AIFF, WMA, APE and DSD (DSF/DFF). Played
+  as they are where the device can; otherwise transcoded as they play, to AAC (lossy sources) or FLAC
+  (lossless ones). Each device has a Stream quality setting: Original, High (256k AAC), Low (128k AAC).
+- **Gapless playback** on every player.
+- **No scrobbling** for now: play counts and last played stay on the server.
+- **Home screen and the library's page:** Recently Added (albums, through the existing Recently Added
+  setting) and Recently Played (albums and playlists). Music never goes on Continue Watching.
+- **Lyrics:** from the tags or a `.lrc` beside the track, else LRCLIB; timed ones scroll with the song.
+- **TV:** music plays on while browsing, with a mini player; it stops when a video starts or the app is left.
+- **The Guide:** music channels, a channel per genre playing the library's tracks with their album art.
+
+## Sources
+
+- **MusicBrainz** (`musicbrainz.org/ws/2`, JSON): releases, release groups, recordings, artists, genres.
+  No key. One request a second, and a User-Agent naming the app and a contact URL (the project's GitHub,
+  never the user's address).
+- **Cover Art Archive** (`coverartarchive.org/release/<mbid>`): front and back covers in 250, 500 and
+  1200 px. No key.
+- **AcoustID** (`api.acoustid.org/v2/lookup`): a fingerprint and length in, recordings with scores out
+  (`meta=recordings releasegroups releases`). Needs an application key: register one for Weird Streamer
+  and ship it (open-source apps may); config.yml's `music.acoustidKey` overrides it. 3 requests a second.
+- **LRCLIB** (`lrclib.net/api/get`): plain and timed lyrics by artist, title, album and length. No key.
+- Lookups go out from the server, as TMDB's do; Settings says so where the library's type is chosen.
+
+## Server
+
+### Config and library type
+
+- `config.LibraryTypeMusic = "music"`. The library dialogs (web, phone, TV, iPhone) offer it.
+- `supportedAudioFormats` in config.yml (`.mp3 .m4a .aac .flac .alac .opus .ogg .oga .wav .aif .aiff .wma
+  .ape .dsf .dff .mka`), `config.MediaType` gives `audio`, `config.IsAudio`. A music library lists only
+  audio, images and `.lrc` files; other libraries keep showing audio as files as today.
+- `music:` settings: `acoustidKey`, `fingerprint` (on by default: fingerprint files whose tags don't
+  match).
+
+### Scanning: tags (`media/musicscan.go`)
+
+- The scanner reads each audio file's tags and stream with ffprobe (`-show_format -show_streams`): title,
+  artist, album, album artist, track and disc numbers and totals, date, original date, genre, composer,
+  compilation, ReplayGain, the MusicBrainz IDs Picard writes (`MUSICBRAINZ_ALBUMID`, `…TRACKID`,
+  `…RELEASEGROUPID`, `…ARTISTID`, `…ALBUMARTISTID`; ID3's `TXXX:MusicBrainz Album Id` and so on), lyrics
+  (`LYRICS`, `UNSYNCEDLYRICS`, ID3 `USLT`), codec, sample rate, bit depth, channels, bitrate, length, and
+  whether it has embedded art (an `attached_pic` stream).
+- Stored in the media database's `music_tracks`, the scanner's own record (disk path, like `media_items`;
+  `models.MusicTrack`). Changed files are read again, as videos are.
+- **Album grouping before any match:** a folder's tracks with the same album and album artist (else the
+  same album and a "Various Artists" or compilation flag) are one album; disc folders (`CD1`, `Disc 2`)
+  under an album folder join it. `music_albums` holds the grouping (an ID, its folder, its tracks).
+- **Art:** `cover.*`, `folder.*`, `front.*`, `album.*` in the album's folder, else the first track's
+  embedded picture (ffmpeg `-map 0:v -c copy`), else the Cover Art Archive's once matched. Kept in
+  `artwork/music/<album>/`, served through the same thumbnail URLs with `?v=`.
+- Format line (`media/format.go`): "FLAC · 24/96 · 2.0", "AAC · 256k", "MP3 · 320k".
+
+### Matching (`metadata/music*.go`, a job like the TMDB lookups)
+
+1. **IDs in the tags:** every track carries a MusicBrainz release ID, so the album is that release. One
+   lookup (`/release/<id>?inc=recordings+artist-credits+genres+release-groups+media`).
+2. **Tags:** search releases by album and artist (`/release?query=…`); score each candidate by track
+   count, track titles and lengths (within 3 s), disc count, date; take the best above a threshold.
+3. **Fingerprints** for albums still unmatched (and every track with no usable tags): ffmpeg's
+   chromaprint muxer (`-f chromaprint -fp_format base64`, the first 120 s), then AcoustID. A recording is
+   on many releases, so the album's release is the one its tracks' results vote for most, preferring the
+   track count and the release group already guessed (Picard's way). Fingerprints are kept, so a Fix
+   search can use them again.
+4. Store the release (`music_releases`: title, artist credit, date, original date, label, country,
+   genres, its media and tracks), artists (`music_artists`: name, sort name, MBID, disambiguation), each
+   track's recording, and the cover from the Cover Art Archive (front 1200 px, and 500 px for grids).
+   Refreshed after 90 days like the titles' data.
+5. Albums that stay unmatched keep their tags and are listed as Unmatched, as videos are.
+
+The job waits for busy disks and for ffmpeg as the other jobs do, keeps to MusicBrainz's one request a
+second across the server, and shows its progress on the Jobs page ("Music matching").
+
+### Fix dialog (admins; `handlers/musicmatch.go`)
+
+For an album (or a single track):
+- The current match and the files' own tags side by side.
+- **Search MusicBrainz:** release search by album and artist (editable), results with cover, date, country,
+  label, format (CD, vinyl, digital) and track count; also "Releases of this album" (the release group's
+  other releases: a remaster, a deluxe edition).
+- **Match by fingerprint:** what AcoustID's votes found, ranked.
+- **Match a release:** the album's tracks lined up with the release's (by disc and track number, else by
+  title and length), the pairing shown and adjustable before saving.
+- **Use the files' tags:** names from the tags; the match kept only for art and IDs, or no match at all.
+- **Pick a cover:** the Cover Art Archive's images for the release, or the folder's and embedded pictures.
+- Reset.
+Stored by client path (`music_overrides`: album folder or track, the release or "tags", the cover choice),
+in `MoveClientPaths`, `MoveFile` and `DeleteUser`'s lists where they apply, as every client-path key is.
+
+### Browse API (`handlers/music.go`)
+
+- `GET /api/music/albums?lib=&sort=artist|title|year|added&genre=&artist=`: covers, title, artist, year,
+  track count, `added_at`.
+- `GET /api/music/album?lib=&id=`: the album page: cover, artists, date, label, genres, discs and tracks
+  (title, artists, length, format, `path`, play count), the other albums in its release group here.
+- `GET /api/music/artists?lib=` and `/artist?lib=&id=`: album artists (compilations under Various Artists);
+  an artist's albums by date and the tracks they appear on elsewhere; a photo later, maybe from fanart.tv.
+- `GET /api/music/genres?lib=` and their albums.
+- `GET /api/music/songs?lib=&sort=&offset=&limit=`: every track, paged.
+- Folders: the folder view as today, with audio files listed and playable.
+- `GET /api/music/shuffle?lib=&scope=library|artist|genre&id=&count=`: a shuffled set for "Shuffle all".
+- Recently Added albums: `GET /api/library/new` gives a music library's arrivals by album (the newest
+  track's date).
+- Every reply's paths are client paths, as everywhere.
+
+### Playback and play counts
+
+- `GET /api/media/stream?path=` serves an audio original as it is (range requests). With
+  `audiocodec=aac&bitrate=256k` or `audiocodec=flac` it transcodes audio-only (no video stream; MP4 for
+  AAC, FLAC as itself), through the transcode cache like video. DSD is converted to 24-bit FLAC, 88.2 kHz.
+- `GET /api/media/codecs` already describes audio files; the players decide play-as-is or transcode from
+  it, as `OfflinePlayback` and `originalProblem` do for video.
+- **Gapless needs the encoder delay and padding:** originals carry them (LAME/iTunSMPB headers, which
+  ExoPlayer, AVFoundation and browsers read); our AAC transcodes must keep them too (fMP4's edit list),
+  checked on every player.
+- `POST /api/music/played {path}` when a track has played half its length or 4 minutes: `music_plays`
+  in the users database (account, client path, count, last played). Recently Played is the albums and
+  playlists of the newest plays: `GET /api/music/recent`.
+- ReplayGain: sent with each track; the players apply track or album gain (a Settings choice per device,
+  off by default). (Open question below.)
+
+### Playlists (users database)
+
+- `playlists` (account, name, created, updated) and `playlist_tracks` (playlist, position, client path).
+  `GET|POST|PUT|DELETE /api/music/playlists`, `PUT` taking a new order, additions and removals.
+- A playlist only holds tracks the account can still open; a track gone from the library shows as missing
+  until the cleanup removes it.
+- Keyed by client path, so they join `MoveClientPaths`, `MoveFile` and `DeleteUser`.
+
+### Lyrics
+
+`GET /api/music/lyrics?path=`: the `.lrc` beside the track, else the tags', else LRCLIB (by artist, title,
+album and length), cached in `music_lyrics`; timed lines as `[{at, text}]`, else plain text; none
+remembered for 30 days.
+
+### CD images
+
+Audio CD images (Red Book audio on a CD-R, Orange Book; the user's are loaded with cdemu) are albums whose
+tracks come out of the image. What the user's are (`/smb/basestar/Audio/CDs`, 81 discs, looked at
+2026-12-09: only the sheets and a minute's statistics, nothing played):
+- **Formats:** 70 cdrdao `.toc` + `.bin`, 11 `.cue` + `.bin`. One `.bin` per sheet, every track audio
+  (`CD_DA`, `TRACK AUDIO`, cue `FILE … BINARY`, `INDEX 00`/`01`), no data tracks, no CD-TEXT. The `.bin` is
+  raw 2352-byte sectors with nothing else: its size is the sectors the sheet lists, exactly.
+- **toc keywords used:** `CD_DA`, `CATALOG` (the barcode, in 45), `TRACK AUDIO`, `ISRC` (every track),
+  `[NO] COPY`, `[NO] PRE_EMPHASIS` (26 tracks have it), `TWO_CHANNEL_AUDIO`, `FILE "x.bin" <start>
+  <length>`, `START <pregap>`. Times are `mm:ss:ff` (75 frames a second) or `0`. A track's INDEX 01 is its
+  FILE start plus its START.
+- **Byte order differs per image, not per format:** the Air Supply `.toc` and the Dan Fogelberg `.cue` are
+  big-endian, the Animaniacs `.cue` little-endian. So it's detected from the audio: read a few seconds at a
+  few places both ways and keep the order whose samples run smoothly (the wrong one is noise at about
+  -4.8 dBFS RMS against -15 to -25 for music), stored with the disc. cdrdao's own `SWAP` keyword isn't used.
+- **Pre-emphasis:** tracks marked `PRE_EMPHASIS` play through ffmpeg's `aemphasis=mode=reproduction:type=cd`
+  (de-emphasis); without it they sound too bright.
+- **Other formats** (Alcohol's mds/mdf, Nero's nrg, CloneCD's ccd/img/sub, mixed-mode discs, CD-TEXT) only
+  if they turn up.
+
+How it works:
+- **Reading:** a pure-Go reader for `.toc` and `.cue` (like `media/dvd.go` for DVDs) gives each track's
+  sector range, pregap, ISRC, pre-emphasis, and the disc's barcode. A track's audio is its sectors from
+  INDEX 01 to the next track's INDEX 00 (pregaps belong to the track after them, which players skip),
+  handed to ffmpeg as `-f s16be|s16le -ar 44100 -ac 2` and sent as FLAC (or the stream's transcode),
+  with no copy on disk. The scanner lists the image as an album (`media.IsCDImage`: a `.toc` or `.cue`
+  whose tracks are all audio; the `.bin` beside it is never listed alone).
+- **Matching:** the TOC gives the MusicBrainz disc ID (SHA-1 of the first and last track numbers, the
+  lead-out and each track's INDEX 01 plus 150, as libdiscid): tried on Air Supply's Greatest Hits, whose
+  `/discid/W5JiTKBosm33kIr9M.sVO5VjvR4-` gave the 1988 US and 1991 Mexican releases of the same disc. The
+  barcode (`CATALOG`, `/release?query=barcode:`) chooses between them, then ISRCs (`/isrc/<code>`), else
+  the US or earliest release (the open question below). Fingerprints only for discs MusicBrainz doesn't know.
+- **Client paths:** a track is `<image's client path>/<track number>`, as a disc's title is today, so
+  playlists, play counts and downloads keep working.
+- Gapless across tracks comes free: the tracks are consecutive sectors of one image.
+
+### Downloads
+
+The video download job's code serves music too: a track as its original, or as AAC 256k / 128k
+(`DownloadManager` with an audio-only encode). A download of an album, artist or playlist is a group of
+track downloads; the phones keep the album's cover and lyrics with them.
+
+### The Guide's music channels
+
+A typed channel type, Music, whose libraries are music libraries: a channel per genre with enough music
+(else one Music channel), tracks shuffled by the clock as the guide-music folder's are, each a program
+of an album's run or a half-hour block. The grid shows the album; the screen shows its cover, the artist,
+album and track, and the time. Planned with the Guide's typed channels (`docs/GUIDE.md` gets the details
+when its phase starts).
+
+## Clients
+
+All four share one design: a **mini player** (cover, title, artist, play/pause, next; a progress line)
+docked at the bottom of every screen while music plays, opening the **now-playing screen** (large
+cover, seek bar, previous / play / next, shuffle, repeat off/all/one, the queue, lyrics, Add to playlist,
+Go to album / artist). The **queue** can be reordered, cleared after the current track, and saved as a
+playlist; Play next and Add to queue are on every track's menu. Starting a video stops the music.
+
+- **Web** (`js/music.js`): the views as library screens (`?view=albums|artists|genres|songs|playlists`),
+  album and artist pages, the mini player in the page's footer, the now-playing screen as a panel.
+  Gapless with two `<audio>` elements, the next one started at the first's end (`ended` is late by up to
+  250 ms: schedule on `timeupdate` near the end), or Web Audio when that isn't tight enough (tested on
+  live albums). `navigator.mediaSession` gives the browser's and the OS's media keys and lock screen.
+- **Android, shared:** a `MusicService` (Media3 `MediaSessionService`, an ExoPlayer with the queue as its
+  playlist: gapless natively, shuffle and repeat its own) used by the phone and the TV; the notification,
+  lock screen, Bluetooth and headphone buttons come with the session. Its `MediaLibraryService` browse tree
+  is the start of Android Auto, which can come later (audio only).
+- **Phone:** the views as the Library view's tabs, long-press menus as elsewhere, downloads in Settings ›
+  Downloads beside the videos.
+- **TV:** the views in the library's row of view buttons, D-pad grids; the mini player as a row above the
+  content, focusable; hold OK on a track or album for its menu (Play next, Add to queue, Add to playlist,
+  Fix).
+- **iPhone:** `MusicPlayer` (`AVQueuePlayer`: gapless for originals), `MPNowPlayingInfoCenter` and
+  `MPRemoteCommandCenter` for the lock screen and Control Center, the audio background mode (no paid
+  entitlement needed), downloads as the video ones.
+
+## Phases
+
+Each phase ends working on every client it touches, with its tests, CLAUDE.md notes and a commit.
+
+1. **Foundation (server):** library type, audio formats, tag scanning, albums by folder and tags, art
+   from folders and tags, the browse API, audio streams and transcodes, play counts. Sample music for the
+   e2e server (below).
+2. **Web player and views:** every view, album and artist pages, the mini player and now-playing screen,
+   the queue, shuffle, repeat, gapless, Recently Added albums and Recently Played.
+3. **Matching:** MusicBrainz, the Cover Art Archive, AcoustID fingerprints, the job, the Fix dialog on the
+   web.
+4. **Playlists:** API and web.
+4a. **CD images:** the TOC readers, tracks streamed from the image, disc ID matching (after phase 3).
+5. **Android:** `MusicService`, the phone and TV screens, Fix and playlists there.
+6. **iPhone:** the same.
+7. **Downloads:** phone and iPhone.
+8. **Lyrics:** server and every client.
+9. **The Guide's music channels.**
+
+## Testing
+
+- **Sample music for the e2e server** (`Server/e2e/sample/Music/`): albums made with ffmpeg (sine and noise
+  tones, a few seconds a track) in each format, tagged with ffmpeg's `-metadata` (some with MusicBrainz IDs
+  of real releases, some with plain tags, some with none), cover files and embedded covers, a multi-disc
+  album, a compilation, a gapless pair (one tone across the track boundary, to hear a gap), and a `.lrc`.
+  Kevin MacLeod's tracks already in `e2e/guide-music` (CC BY) give real music for fingerprint matching
+  (they're on AcoustID and MusicBrainz).
+- Unit tests for tag parsing, album grouping, release scoring, the fingerprint vote and the playlists'
+  storage; the iPhone's JSON models in `WeirdStreamerTests`.
+
+## Open questions
+
+- **ReplayGain:** off, track or album gain by default? And should the server compute it (ffmpeg's
+  `ebur128`) for files without it?
+- **Classical music:** composer, work and movement (MusicBrainz has them). Show composers as artists?
+- **Artist photos:** fanart.tv needs a key; TheAudioDB has a free tier. Or none (the albums' covers only).
+- **Which release to prefer** when nothing decides (several with the same tracks): the earliest, the one in
+  the user's country, or the release group's first?
+- **Music in other libraries:** a TV or movie library's soundtrack folders: leave as files (current plan).

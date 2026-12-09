@@ -60,6 +60,13 @@ Requests saved for later, newest last.
 - [ ] **A live TV guide of pseudo-channels** made from the libraries, programmed the 80s/90s way.
       The plan and its decisions are in [docs/GUIDE.md](docs/GUIDE.md).
 
+## Music
+
+- [ ] **Music libraries:** a `music` library type with albums, artists, genres, songs, playlists and
+      folders, a player with a queue, shuffle and gapless playback on every client, MusicBrainz matching
+      (tags, fingerprints, CD images' disc IDs) with a Fix dialog, downloads, lyrics and Guide music
+      channels. The plan and its decisions are in [docs/MUSIC.md](docs/MUSIC.md).
+
 ## Platforms
 
 - [x] **Server packages for Linux arm64 and macOS (Apple Silicon)**, beside Linux amd64:
