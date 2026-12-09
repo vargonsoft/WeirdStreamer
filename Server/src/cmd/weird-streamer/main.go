@@ -53,7 +53,7 @@ import (
 // version is the release's, set at build time (-ldflags "-X main.version=..."); "dev" otherwise.
 var version = "dev"
 
-const serverUsage = `Usage: server [-h | --help | --version]
+const serverUsage = `Usage: weird-streamer [-h | --help | --version]
 
 Runs the WeirdStreamer server with the config in ./config.yml (or the CONFIG_PATH
 environment variable). Its command-line options:
@@ -70,7 +70,7 @@ func main() {
 			fmt.Print(serverUsage)
 			os.Exit(0)
 		case "--version", "-version":
-			fmt.Println("WeirdStreamer server", version)
+			fmt.Println("weird-streamer", version)
 			os.Exit(0)
 		default:
 			fmt.Fprint(os.Stderr, serverUsage)
