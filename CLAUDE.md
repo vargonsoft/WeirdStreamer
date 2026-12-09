@@ -892,8 +892,9 @@ destination that isn't connected, or a failed install, makes it exit non-zero.
   Remove from Recently Added leaves a video out for that account only (`DELETE /api/library/new?path=`,
   the `added_hidden` table in the users DB, `database/addedhidden.go`), and the next arrival fills the row.
 - **The cards' menu** (Continue Watching and Recently Added; the TV's hold OK, `TvResumeDialog`; the phone's
-  long press, `PhoneContinueMenu`; the iPhone's context menu on `ContinueCard`; the web's ⋮, right-click or
-  menu key, `showResumeChoice`): Resume and Play from start (Play for one not started), Jump and Remove.
+  long press, `PhoneContinueMenu`; the iPhone's context menu on `ContinueCard`; the web's right-click or menu key,
+  `showResumeChoice`; on the web, phone and iPhone also each card's ⋮, in its upper right; no other button on the card):
+  Resume and Play from start (Play for one not started), Jump and Remove.
   Jump to Episode (or Movie: the item's `metadata.tmdb_id` is the show's or the movie's; Jump to Video for an
   unmatched file) shows the video where its library shows it (`jumpToContinue` in every client): in Library view
   its title page, a show's on the episode's season with the episode focused or scrolled to (`takeTitleFocus` /

@@ -6651,18 +6651,6 @@ function createContinueCard(item, removed = null) {
         thumb.innerHTML = placeholderIcon('movie');
     }
     addProgressOverlay(thumb, item.playback, item.duration);
-    if (!item.added_at) { // Recently Added cards aren't anyone's to remove
-        const remove = el('button', 'card-action continue-remove');
-        remove.type = 'button';
-        remove.title = 'Remove from Continue Watching';
-        remove.innerHTML = iconSvg('close');
-        remove.onclick = async (e) => {
-            e.stopPropagation();
-            await api.removeFromContinue(item.path).catch(() => {});
-            card.remove();
-        };
-        thumb.appendChild(remove);
-    }
     // ⋮ (or a right-click, or the menu key): play, Jump to the episode or movie, and Remove.
     const remove = async () => {
         if (item.added_at) {

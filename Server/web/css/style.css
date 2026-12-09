@@ -3498,7 +3498,7 @@ header h1 {
     object-fit: cover;
 }
 
-.continue-remove {
+.continue-more {
     position: absolute;
     top: 6px;
     right: 6px;
@@ -3508,25 +3508,12 @@ header h1 {
     transition: opacity 0.2s;
 }
 
-.continue-more {
-    position: absolute;
-    top: 6px;
-    left: 6px;
-    width: 28px;
-    height: 28px;
-    opacity: 0;
-    transition: opacity 0.2s;
-}
-
-.continue-card:hover .continue-remove,
-.continue-remove:focus-visible,
 .continue-card:hover .continue-more,
 .continue-card:focus-within .continue-more {
     opacity: 1;
 }
 
 @media (hover: none) {
-    .continue-remove,
     .continue-more {
         opacity: 1;
     }

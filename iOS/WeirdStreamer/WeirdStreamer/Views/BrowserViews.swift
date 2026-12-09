@@ -265,8 +265,8 @@ struct VideoRow: View {
     }
 }
 
-/// A card: the still (or backdrop, or thumbnail) with its progress and an X to remove it from
-/// Continue Watching, then the title, subtitle and "23 min left" / "Added 2 days ago".
+/// A card: the still (or backdrop, or thumbnail) with its progress and a ⋮ for its menu, then the
+/// title, subtitle and "23 min left" / "Added 2 days ago".
 struct ContinueCard: View {
     @Environment(AppModel.self) private var model
     let item: ContinueItem
@@ -285,14 +285,14 @@ struct ContinueCard: View {
                 .frame(width: 200, height: 112.5)
                 .clipShape(RoundedRectangle(cornerRadius: 8))
                 .overlay(alignment: .topTrailing) {
-                    if item.addedAt == nil {
-                        Button { model.removeFromContinue(item) } label: {
-                            Image(systemName: "xmark").font(.system(size: 11, weight: .bold)).foregroundStyle(.white)
-                                .frame(width: 26, height: 26).background(.black.opacity(0.6), in: Circle())
-                                .frame(width: 36, height: 36)
-                        }
-                        .accessibilityLabel("Remove from Continue Watching")
+                    // ⋮: the same menu as holding the card
+                    Menu { menuItems } label: {
+                        Image(systemName: "ellipsis").rotationEffect(.degrees(90))
+                            .font(.system(size: 11, weight: .bold)).foregroundStyle(.white)
+                            .frame(width: 26, height: 26).background(.black.opacity(0.6), in: Circle())
+                            .frame(width: 36, height: 36)
                     }
+                    .accessibilityLabel("More")
                 }
                 Text(title).font(.subheadline.weight(.medium)).lineLimit(1).padding(.top, 6)
                 if let subtitle {
@@ -306,23 +306,26 @@ struct ContinueCard: View {
         }
         .buttonStyle(.plain)
         // Holding a card (Android's long press): play, Jump to the episode or movie, and Remove.
-        .contextMenu {
-            let at = model.resumeSeconds(item.path, item.playback)
-            if at > 0 {
-                Button { model.playContinue(item) } label: { Label("Resume from \(clockText(at))", systemImage: "play.fill") }
-                Button { model.playContinue(item, fromStart: true) } label: { Label("Play from start", systemImage: "arrow.counterclockwise") }
-            } else {
-                Button { model.playContinue(item) } label: { Label("Play", systemImage: "play.fill") }
+        .contextMenu { menuItems }
+    }
+
+    /// Play, Jump to the episode or movie, and Remove: the ⋮ menu's and holding the card's.
+    @ViewBuilder private var menuItems: some View {
+        let at = model.resumeSeconds(item.path, item.playback)
+        if at > 0 {
+            Button { model.playContinue(item) } label: { Label("Resume from \(clockText(at))", systemImage: "play.fill") }
+            Button { model.playContinue(item, fromStart: true) } label: { Label("Play from start", systemImage: "arrow.counterclockwise") }
+        } else {
+            Button { model.playContinue(item) } label: { Label("Play", systemImage: "play.fill") }
+        }
+        Button { model.jumpToContinue(item) } label: { Label(item.jumpLabel, systemImage: "list.bullet") }
+        if item.addedAt != nil {
+            Button(role: .destructive) { model.removeFromNewAdditions(item) } label: {
+                Label("Remove from Recently Added", systemImage: "xmark")
             }
-            Button { model.jumpToContinue(item) } label: { Label(item.jumpLabel, systemImage: "list.bullet") }
-            if item.addedAt != nil {
-                Button(role: .destructive) { model.removeFromNewAdditions(item) } label: {
-                    Label("Remove from Recently Added", systemImage: "xmark")
-                }
-            } else {
-                Button(role: .destructive) { model.removeFromContinue(item) } label: {
-                    Label("Remove from Continue Watching", systemImage: "xmark")
-                }
+        } else {
+            Button(role: .destructive) { model.removeFromContinue(item) } label: {
+                Label("Remove from Continue Watching", systemImage: "xmark")
             }
         }
     }

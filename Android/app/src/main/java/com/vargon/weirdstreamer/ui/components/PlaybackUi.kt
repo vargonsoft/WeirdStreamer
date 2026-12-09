@@ -23,6 +23,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.Cloud
@@ -232,7 +233,7 @@ private fun PhoneVideoRow(viewModel: MediaViewModel, heading: String, items: Lis
 }
 
 /**
- * A Continue Watching or Recently Added card: a tap plays it (from where it stopped); a long press opens its menu:
+ * A Continue Watching or Recently Added card: a tap plays it (from where it stopped); a long press or its ⋮ opens its menu:
  * Resume and Play from start (or Play, not started), Jump to Episode (or Movie, or Video) and Remove from its row.
  */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
@@ -241,7 +242,6 @@ private fun PhoneContinueCard(viewModel: MediaViewModel, item: ContinueItem) {
     val (title, subtitle) = item.titleLines
     var menu by remember { mutableStateOf(false) }
     Column(modifier = Modifier.width(200.dp).combinedClickable(onClick = { viewModel.playContinue(item) }, onLongClick = { menu = true })) {
-        PhoneContinueMenu(viewModel, item, menu) { menu = false }
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(8.dp))
@@ -250,17 +250,18 @@ private fun PhoneContinueCard(viewModel: MediaViewModel, item: ContinueItem) {
             Icon(Icons.Default.Movie, contentDescription = null, modifier = Modifier.size(32.dp))
             continueImage(viewModel, item)?.let { RemoteImage(it, Modifier.fillMaxSize()) }
             PlaybackOverlay(item.playback, item.duration)
-            if (item.addedAt == null) IconButton(
-                onClick = { viewModel.removeFromContinue(item) },
-                modifier = Modifier.align(Alignment.TopEnd).size(36.dp)
-            ) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier.size(26.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.6f))
-                ) {
-                    Icon(Icons.Default.Close, contentDescription = "Remove from Continue Watching", tint = Color.White,
-                        modifier = Modifier.size(16.dp))
+            // ⋮ opens the same menu as a long press, at the button
+            Box(Modifier.align(Alignment.TopEnd)) {
+                IconButton(onClick = { menu = true }, modifier = Modifier.size(36.dp)) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier.size(26.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.6f))
+                    ) {
+                        Icon(Icons.Default.MoreVert, contentDescription = "More", tint = Color.White,
+                            modifier = Modifier.size(16.dp))
+                    }
                 }
+                PhoneContinueMenu(viewModel, item, menu) { menu = false }
             }
         }
         Text(title, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis,
