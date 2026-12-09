@@ -276,6 +276,20 @@ func (s *Scanner) scanDirectory(lib config.MediaPath, root string, processed *in
 			item.ThumbnailURL = s.GenerateImageThumbnail(path)
 		case "document":
 			item.ThumbnailURL = s.generateDocThumbnail(path)
+		case "audio":
+			track, err := ProbeAudio(path)
+			if err != nil {
+				log.Printf("[SCAN] Can't read %s: %v", path, err)
+				break
+			}
+			item.Duration, item.Format = track.Duration, AudioFormat(track)
+			if track.HasArt {
+				item.ThumbnailURL = s.GenerateVideoThumbnail(path) // the embedded picture
+			}
+			if err := s.db.SaveMediaItem(item); err != nil {
+				return err
+			}
+			return s.db.SaveMusicTrack(track)
 		}
 
 		return next(s.db.SaveMediaItem(item))

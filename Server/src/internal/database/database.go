@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"errors"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	_ "github.com/mattn/go-sqlite3"
@@ -15,6 +16,8 @@ import (
 type DB struct {
 	userConn  *sql.DB
 	mediaConn *sql.DB
+	// Bumped on every change to music_tracks (MusicVersion)
+	musicVersion atomic.Int64
 }
 
 func New(userDBPath, mediaDBPath string) (*DB, error) {
@@ -121,10 +124,16 @@ func (db *DB) initSchema() error {
 	if err := db.initPlaybackSchema(); err != nil {
 		return err
 	}
+	if err := db.initMusicPlaysSchema(); err != nil {
+		return err
+	}
 	if err := db.initAddedHiddenSchema(); err != nil {
 		return err
 	}
 	if err := db.initSegmentSchema(); err != nil {
+		return err
+	}
+	if err := db.initMusicSchema(); err != nil {
 		return err
 	}
 
@@ -311,6 +320,7 @@ func (db *DB) RenameGroup(from, to string) error {
 func (db *DB) DeleteUser(username string) error {
 	for _, q := range []string{"DELETE FROM playback WHERE user_id = (SELECT id FROM users WHERE username = ?)",
 		"DELETE FROM added_hidden WHERE user_id = (SELECT id FROM users WHERE username = ?)",
+		"DELETE FROM music_plays WHERE user_id = (SELECT id FROM users WHERE username = ?)",
 		"DELETE FROM sessions WHERE user_id = (SELECT id FROM users WHERE username = ?)"} {
 		if _, err := db.userConn.Exec(q, username); err != nil {
 			return err
@@ -357,6 +367,9 @@ func (db *DB) SaveMediaItem(item *models.MediaItem) error {
 
 	id, _ := result.LastInsertId()
 	item.ID = id
+	if item.Type == "image" {
+		db.musicVersion.Add(1) // maybe a new album cover
+	}
 	return db.recordArrival(item.Path)
 }
 
@@ -466,6 +479,10 @@ func (db *DB) DeleteMediaItem(path string) error {
 	_, err := db.mediaConn.Exec("DELETE FROM media_items WHERE path = ?", path)
 	if err == nil {
 		_, err = db.mediaConn.Exec("DELETE FROM media_added WHERE path = ?", path)
+	}
+	if err == nil {
+		_, err = db.mediaConn.Exec("DELETE FROM music_tracks WHERE path = ?", path)
+		db.musicVersion.Add(1)
 	}
 	return err
 }

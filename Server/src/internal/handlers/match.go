@@ -36,7 +36,7 @@ func (h *MediaHandler) matchTarget(w http.ResponseWriter, r *http.Request, encod
 	if !ok {
 		return metadata.Ref{}, nil, false
 	}
-	if t.lib.Type == "" {
+	if !t.lib.TMDB() {
 		respondError(w, http.StatusBadRequest, "This library has no Movies or TV Shows type")
 		return metadata.Ref{}, nil, false
 	}

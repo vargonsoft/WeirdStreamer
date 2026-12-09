@@ -200,7 +200,7 @@ func serve(parent context.Context) {
 	metadataService.Start(ctx)
 	if config.GlobalConfig.Metadata.TMDBAccessToken == "" {
 		for _, lib := range config.GlobalConfig.Media.Paths {
-			if lib.Type != "" {
+			if lib.TMDB() {
 				log.Printf("Warning: library %q has type %q but metadata.tmdbAccessToken is not set; lookups are disabled", lib.Name, lib.Type)
 			}
 		}
@@ -273,6 +273,16 @@ func serve(parent context.Context) {
 	api.HandleFunc("/media/metadata", mediaHandler.GetMediaMetadata).Methods("GET")
 	api.HandleFunc("/media/details", mediaHandler.GetMediaDetails).Methods("GET")
 	api.HandleFunc("/library", mediaHandler.GetLibrary).Methods("GET")
+	api.HandleFunc("/music/albums", mediaHandler.MusicAlbums).Methods("GET")
+	api.HandleFunc("/music/album", mediaHandler.MusicAlbum).Methods("GET")
+	api.HandleFunc("/music/artists", mediaHandler.MusicArtists).Methods("GET")
+	api.HandleFunc("/music/artist", mediaHandler.MusicArtist).Methods("GET")
+	api.HandleFunc("/music/genres", mediaHandler.MusicGenres).Methods("GET")
+	api.HandleFunc("/music/songs", mediaHandler.MusicSongs).Methods("GET")
+	api.HandleFunc("/music/shuffle", mediaHandler.MusicShuffle).Methods("GET")
+	api.HandleFunc("/music/cover", mediaHandler.MusicCover).Methods("GET")
+	api.HandleFunc("/music/played", mediaHandler.MusicPlayed).Methods("POST")
+	api.HandleFunc("/music/recent", mediaHandler.MusicRecent).Methods("GET")
 	api.HandleFunc("/library/title", mediaHandler.GetLibraryTitle).Methods("GET")
 	api.HandleFunc("/library/collection", mediaHandler.GetLibraryCollection).Methods("GET")
 	api.HandleFunc("/library/usercollection", mediaHandler.GetUserCollection).Methods("GET")

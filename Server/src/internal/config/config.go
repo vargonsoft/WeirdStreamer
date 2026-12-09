@@ -377,11 +377,19 @@ func (p MediaPath) InGuide(libraryPage bool) bool {
 	return false
 }
 
-// Library types. A library has at most one type; untyped libraries are plain folders.
+// Library types. A library has at most one type; untyped libraries are plain folders. Movie and TV
+// libraries are matched to TMDB; music libraries to MusicBrainz (docs/MUSIC.md).
 const (
 	LibraryTypeMovie = "movie"
 	LibraryTypeTV    = "tv"
+	LibraryTypeMusic = "music"
 )
+
+// TMDB says whether the library's titles are matched to TMDB: a movie or TV library.
+func (p MediaPath) TMDB() bool { return p.Type == LibraryTypeMovie || p.Type == LibraryTypeTV }
+
+// Music says whether the library is a music library.
+func (p MediaPath) Music() bool { return p.Type == LibraryTypeMusic }
 
 // DefaultGroup is the group new users start in: the first one listed ("" with none).
 // LibraryByID is the library with the ID.
@@ -509,9 +517,9 @@ func (c *Config) Validate() error {
 			}
 		}
 		switch p.Type {
-		case "", LibraryTypeMovie, LibraryTypeTV:
+		case "", LibraryTypeMovie, LibraryTypeTV, LibraryTypeMusic:
 		default:
-			return fmt.Errorf("media path %q: invalid type %q (allowed: %q, %q, or none)", p.Name, p.Type, LibraryTypeMovie, LibraryTypeTV)
+			return fmt.Errorf("media path %q: invalid type %q (allowed: %q, %q, %q, or none)", p.Name, p.Type, LibraryTypeMovie, LibraryTypeTV, LibraryTypeMusic)
 		}
 		var err error
 		if p.ContinueWatchingMode, err = canonicalMode(p.ContinueWatchingMode); err != nil {
@@ -614,7 +622,10 @@ type MediaConfig struct {
 	SupportedVideoFormats []string    `json:"supportedVideoFormats" yaml:"supportedVideoFormats"`
 	SupportedImageFormats []string    `json:"supportedImageFormats" yaml:"supportedImageFormats"`
 	SupportedDocFormats   []string    `json:"supportedDocFormats" yaml:"supportedDocFormats"`
-	IgnoreMacFiles        bool        `json:"ignoreMacFiles" yaml:"ignoreMacFiles"`
+	// Audio files, played in music libraries (and listed as files elsewhere). Without the setting,
+	// DefaultAudioFormats.
+	SupportedAudioFormats []string `json:"supportedAudioFormats,omitempty" yaml:"supportedAudioFormats"`
+	IgnoreMacFiles        bool     `json:"ignoreMacFiles" yaml:"ignoreMacFiles"`
 }
 
 type AuthConfig struct {

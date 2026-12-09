@@ -12,7 +12,8 @@ func (db *DB) MoveFile(oldDisk, oldClient, newClient string) error {
 		return err
 	}
 	for _, q := range []string{`UPDATE OR REPLACE playback SET path = ? WHERE path = ?`,
-		`UPDATE OR REPLACE added_hidden SET path = ? WHERE path = ?`} {
+		`UPDATE OR REPLACE added_hidden SET path = ? WHERE path = ?`,
+		`UPDATE OR REPLACE music_plays SET path = ? WHERE path = ?`} {
 		if _, err := db.userConn.Exec(q, newClient, oldClient); err != nil {
 			return err
 		}
@@ -26,7 +27,8 @@ func (db *DB) MoveFile(oldDisk, oldClient, newClient string) error {
 			return err
 		}
 	}
-	for _, q := range []string{`DELETE FROM media_items WHERE path = ?`, `DELETE FROM media_added WHERE path = ?`} {
+	for _, q := range []string{`DELETE FROM media_items WHERE path = ?`, `DELETE FROM media_added WHERE path = ?`,
+		`DELETE FROM music_tracks WHERE path = ?`} {
 		if _, err := db.mediaConn.Exec(q, oldDisk); err != nil {
 			return err
 		}

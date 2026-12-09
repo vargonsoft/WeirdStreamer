@@ -1,0 +1,174 @@
+package database
+
+import (
+	"database/sql"
+	"strings"
+
+	"github.com/weirdstreamer/server/internal/models"
+)
+
+// music_tracks is the scanner's record of each audio file's tags and stream (docs/MUSIC.md), by disk
+// path like media_items, whose rows it goes with: saved after the file's media_items row, deleted and
+// moved with it (DeleteMediaItem, ForgetGoneFiles, MoveFile, MoveDiskPaths).
+const musicSchema = `
+CREATE TABLE IF NOT EXISTS music_tracks (
+	path TEXT PRIMARY KEY,
+	title TEXT NOT NULL DEFAULT '',
+	artist TEXT NOT NULL DEFAULT '',
+	album TEXT NOT NULL DEFAULT '',
+	album_artist TEXT NOT NULL DEFAULT '',
+	track INTEGER NOT NULL DEFAULT 0,
+	track_total INTEGER NOT NULL DEFAULT 0,
+	disc INTEGER NOT NULL DEFAULT 0,
+	disc_total INTEGER NOT NULL DEFAULT 0,
+	date TEXT NOT NULL DEFAULT '',
+	original_date TEXT NOT NULL DEFAULT '',
+	genre TEXT NOT NULL DEFAULT '',
+	composer TEXT NOT NULL DEFAULT '',
+	compilation INTEGER NOT NULL DEFAULT 0,
+	mb_album_id TEXT NOT NULL DEFAULT '',
+	mb_track_id TEXT NOT NULL DEFAULT '',
+	mb_release_track_id TEXT NOT NULL DEFAULT '',
+	mb_release_group_id TEXT NOT NULL DEFAULT '',
+	mb_artist_id TEXT NOT NULL DEFAULT '',
+	mb_album_artist_id TEXT NOT NULL DEFAULT '',
+	isrc TEXT NOT NULL DEFAULT '',
+	barcode TEXT NOT NULL DEFAULT '',
+	codec TEXT NOT NULL DEFAULT '',
+	sample_rate INTEGER NOT NULL DEFAULT 0,
+	bits INTEGER NOT NULL DEFAULT 0,
+	channels INTEGER NOT NULL DEFAULT 0,
+	bitrate INTEGER NOT NULL DEFAULT 0,
+	duration REAL NOT NULL DEFAULT 0,
+	has_art INTEGER NOT NULL DEFAULT 0,
+	has_lyrics INTEGER NOT NULL DEFAULT 0,
+	track_gain REAL,
+	album_gain REAL
+);`
+
+func (db *DB) initMusicSchema() error {
+	_, err := db.mediaConn.Exec(musicSchema)
+	return err
+}
+
+const musicColumns = `path, title, artist, album, album_artist, track, track_total, disc, disc_total, date,
+	original_date, genre, composer, compilation, mb_album_id, mb_track_id, mb_release_track_id,
+	mb_release_group_id, mb_artist_id, mb_album_artist_id, isrc, barcode, codec, sample_rate, bits,
+	channels, bitrate, duration, has_art, has_lyrics, track_gain, album_gain`
+
+// SaveMusicTrack stores (or replaces) an audio file's tags.
+func (db *DB) SaveMusicTrack(t *models.MusicTrack) error {
+	_, err := db.mediaConn.Exec(`INSERT OR REPLACE INTO music_tracks (`+musicColumns+`)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		t.Path, t.Title, t.Artist, t.Album, t.AlbumArtist, t.Track, t.TrackTotal, t.Disc, t.DiscTotal, t.Date,
+		t.OriginalDate, t.Genre, t.Composer, t.Compilation, t.MBAlbumID, t.MBTrackID, t.MBReleaseTrackID,
+		t.MBReleaseGroupID, t.MBArtistID, t.MBAlbumArtistID, t.ISRC, t.Barcode, t.Codec, t.SampleRate, t.Bits,
+		t.Channels, t.Bitrate, t.Duration, t.HasArt, t.HasLyrics, t.TrackGain, t.AlbumGain)
+	db.musicVersion.Add(1)
+	return err
+}
+
+func scanMusicTrack(row interface{ Scan(...any) error }) (*models.MusicTrack, error) {
+	t := &models.MusicTrack{}
+	var trackGain, albumGain sql.NullFloat64
+	err := row.Scan(&t.Path, &t.Title, &t.Artist, &t.Album, &t.AlbumArtist, &t.Track, &t.TrackTotal, &t.Disc,
+		&t.DiscTotal, &t.Date, &t.OriginalDate, &t.Genre, &t.Composer, &t.Compilation, &t.MBAlbumID, &t.MBTrackID,
+		&t.MBReleaseTrackID, &t.MBReleaseGroupID, &t.MBArtistID, &t.MBAlbumArtistID, &t.ISRC, &t.Barcode, &t.Codec,
+		&t.SampleRate, &t.Bits, &t.Channels, &t.Bitrate, &t.Duration, &t.HasArt, &t.HasLyrics, &trackGain, &albumGain)
+	if trackGain.Valid {
+		t.TrackGain = &trackGain.Float64
+	}
+	if albumGain.Valid {
+		t.AlbumGain = &albumGain.Float64
+	}
+	return t, err
+}
+
+// MusicTrack is an audio file's stored tags (sql.ErrNoRows when it has none).
+func (db *DB) MusicTrack(path string) (*models.MusicTrack, error) {
+	return scanMusicTrack(db.mediaConn.QueryRow(`SELECT `+musicColumns+` FROM music_tracks WHERE path = ?`, path))
+}
+
+// MusicTracksUnder lists the tracks whose disk paths are under each of roots (a library's folders),
+// with each file's media_items size and when it arrived (media_added), in path order.
+func (db *DB) MusicTracksUnder(roots []string) ([]models.MusicTrack, error) {
+	var out []models.MusicTrack
+	for _, root := range roots {
+		lo, hi := under(root)
+		rows, err := db.mediaConn.Query(`SELECT `+prefixed("t.", musicColumns)+`, COALESCE(m.size, 0),
+			COALESCE(a.added_at, 0) FROM music_tracks t JOIN media_items m ON m.path = t.path
+			LEFT JOIN media_added a ON a.path = t.path WHERE t.path >= ? AND t.path < ? ORDER BY t.path`, lo, hi)
+		if err != nil {
+			return nil, err
+		}
+		for rows.Next() {
+			var size, added int64
+			t, err := scanMusicTrack(scanAlso{rows, []any{&size, &added}})
+			if err != nil {
+				rows.Close()
+				return nil, err
+			}
+			t.Size, t.AddedAt = size, added
+			out = append(out, *t)
+		}
+		err = rows.Err()
+		rows.Close()
+		if err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+// MusicVersion changes whenever music_tracks does (a save or a delete), so the music index can tell its
+// cache is stale without reading the table.
+func (db *DB) MusicVersion() int64 { return db.musicVersion.Load() }
+
+// prefixed puts p before each column of a comma-separated list.
+func prefixed(p, columns string) string {
+	parts := strings.Split(columns, ",")
+	for i, c := range parts {
+		parts[i] = p + strings.TrimSpace(c)
+	}
+	return strings.Join(parts, ", ")
+}
+
+// scanAlso scans a row's leading columns into Scan's arguments and the rest into also.
+type scanAlso struct {
+	rows *sql.Rows
+	also []any
+}
+
+func (s scanAlso) Scan(dest ...any) error { return s.rows.Scan(append(dest, s.also...)...) }
+
+// PathSize is a file's disk path and size.
+type PathSize struct {
+	Path string
+	Size int64
+}
+
+// ImagesUnder lists the image files the scanner recorded under each of roots (album covers).
+func (db *DB) ImagesUnder(roots []string) ([]PathSize, error) {
+	var out []PathSize
+	for _, root := range roots {
+		lo, hi := under(root)
+		rows, err := db.mediaConn.Query(`SELECT path, size FROM media_items WHERE type = 'image' AND path >= ? AND path < ?`, lo, hi)
+		if err != nil {
+			return nil, err
+		}
+		for rows.Next() {
+			var p PathSize
+			if err := rows.Scan(&p.Path, &p.Size); err != nil {
+				rows.Close()
+				return nil, err
+			}
+			out = append(out, p)
+		}
+		err = rows.Err()
+		rows.Close()
+		if err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}

@@ -46,6 +46,7 @@ type MediaHandler struct {
 	repairs            *media.RepairJob       // nil until StartRepairs
 	afterScan          []func()               // run after each scan (the Guide's planner)
 	thumbnails         *thumbnailQueue        // missing thumbnails pages asked for
+	music              *media.MusicIndexes    // music libraries' albums, artists and genres
 }
 
 // StartTrickplay makes missing trickplay frames in the background until ctx ends.
@@ -142,6 +143,7 @@ func NewMediaHandler(db *database.DB, authService *auth.Service) *MediaHandler {
 		thumbnailHub:       newThumbnailHub(),
 		authService:        authService,
 		streams:            media.NewStreamTracker(),
+		music:              media.NewMusicIndexes(db),
 	}
 	h.thumbnails = newThumbnailQueue(h.makeThumbnail)
 	if j := jobs.Get("scan"); j != nil {
@@ -374,11 +376,10 @@ func (h *MediaHandler) StreamMedia(w http.ResponseWriter, r *http.Request) {
 	sess := h.beginStream(r, item)
 	defer sess.End()
 
-	// A damaged video plays from its fixed copy (unless original=1)
-	src, mimeType := h.playable(r, path), item.MimeType
-	if src != path {
-		mimeType = media.MimeType(src)
-	}
+	// A damaged video plays from its fixed copy (unless original=1). The type goes by the file's
+	// extension (the stored one is as of its scan).
+	src := h.playable(r, path)
+	mimeType := media.MimeType(src)
 	if err := h.streamer.ServeContent(w, r, src, mimeType, forceTranscode, audioTranscode, autoTranscode, startTime, config.GlobalConfig.Streaming.AutoConvertImages, bitrate, resolution, sess); err != nil {
 		log.Printf("[STREAM] Failed to stream %s: %v", path, err)
 		if respondDiscBusy(w, err) {

@@ -12,7 +12,7 @@ import (
 // title and year from its name.
 func (s *Service) SubtitleQuery(lib config.MediaPath, path string) subtitles.Query {
 	q := FileSubtitleQuery(path)
-	if lib.Type == "" {
+	if !lib.TMDB() {
 		return q
 	}
 	ref, ok := ResolveFile(lib, path)

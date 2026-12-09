@@ -97,7 +97,7 @@ func (h *MediaHandler) streamTitle(path string) string {
 		return ""
 	}
 	lib, ok := libraryForPath(path)
-	if !ok || lib.Type == "" {
+	if !ok || !lib.TMDB() {
 		return ""
 	}
 	d, err := h.meta.Details(lib, path, false)

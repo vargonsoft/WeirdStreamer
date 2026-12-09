@@ -3,6 +3,7 @@ package media
 import (
 	"errors"
 	"fmt"
+	"github.com/weirdstreamer/server/internal/config"
 	"io"
 	"log"
 	"net/http"
@@ -33,6 +34,13 @@ func (s *Streamer) ServeContent(w http.ResponseWriter, r *http.Request, filePath
 	if IsDiscImage(filePath) {
 		// Disc images can't be played as files: always transcoded, from the disc's titles.
 		return s.serveDisc(w, r, filePath, startTime, bitrate, resolution, sess)
+	}
+	if config.IsAudio(filePath) {
+		if music := musicTranscode(r, filePath, startTime, forceTranscode || bitrate != ""); music != nil {
+			sess.StartTranscode(music.info)
+			return s.runTranscodeAs(w, r, filePath, music.args, music.contentType, sess)
+		}
+		forceTranscode, audioTranscode, autoTranscode = false, false, false // the original
 	}
 	tracks := ParseTrackOptions(r)
 	if audioTranscode && !forceTranscode && bitrate == "" && resolution == "" && tracks.Subtitle < 0 {
@@ -491,6 +499,11 @@ func (s *Streamer) transcodeAndServe(w http.ResponseWriter, r *http.Request, fil
 // runTranscode streams a transcode (ffmpeg with args, writing fragmented MP4 to stdout) to the
 // client, from the byte it asks for: see transcache.go.
 func (s *Streamer) runTranscode(w http.ResponseWriter, r *http.Request, filePath string, args []string, sess *StreamSession) error {
+	return s.runTranscodeAs(w, r, filePath, args, "video/mp4", sess)
+}
+
+// runTranscodeAs is runTranscode for a stream of another type (audio-only transcodes).
+func (s *Streamer) runTranscodeAs(w http.ResponseWriter, r *http.Request, filePath string, args []string, contentType string, sess *StreamSession) error {
 	offset := transcodeOffset(r)
 	spool, err := transcodes.attach(filePath, args, offset, sess)
 	if errors.Is(err, errCannotResume) {
@@ -506,7 +519,7 @@ func (s *Streamer) runTranscode(w http.ResponseWriter, r *http.Request, filePath
 	}
 
 	// The length isn't known, so a resumed part can't name its real end.
-	w.Header().Set("Content-Type", "video/mp4")
+	w.Header().Set("Content-Type", contentType)
 	w.Header().Set("Accept-Ranges", "bytes")
 	if offset > 0 {
 		w.Header().Set("Content-Range", fmt.Sprintf("bytes %d-%d/*", offset, offset+transcodeUnknownLength-1))

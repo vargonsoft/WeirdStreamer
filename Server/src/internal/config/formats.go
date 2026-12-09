@@ -13,8 +13,8 @@ import (
 )
 
 // MediaType is what a file is by its extension and the configured formats (media's
-// supportedVideoFormats, supportedImageFormats and supportedDocFormats): "video", "image",
-// "document", or "" for a file the server doesn't serve.
+// supportedVideoFormats, supportedImageFormats, supportedDocFormats and supportedAudioFormats):
+// "video", "image", "document", "audio", or "" for a file the server doesn't serve.
 func MediaType(path string) string {
 	if GlobalConfig == nil {
 		return ""
@@ -36,9 +36,26 @@ func MediaType(path string) string {
 		return "image"
 	case slices.Contains(m.SupportedDocFormats, ext):
 		return "document"
+	case slices.Contains(m.AudioFormats(), ext):
+		return "audio"
 	}
 	return ""
 }
+
+// DefaultAudioFormats are the audio extensions served when config.yml doesn't list its own.
+var DefaultAudioFormats = []string{".mp3", ".m4a", ".aac", ".flac", ".alac", ".opus", ".ogg", ".oga", ".wav",
+	".aif", ".aiff", ".wma", ".ape", ".dsf", ".dff", ".mka", ".wv"}
+
+// AudioFormats is supportedAudioFormats, else DefaultAudioFormats.
+func (m MediaConfig) AudioFormats() []string {
+	if m.SupportedAudioFormats != nil {
+		return m.SupportedAudioFormats
+	}
+	return DefaultAudioFormats
+}
+
+// IsAudio reports whether a file has one of the audio extensions.
+func IsAudio(path string) bool { return MediaType(path) == "audio" }
 
 // IsVideo reports whether a file has one of the configured video extensions.
 func IsVideo(path string) bool { return MediaType(path) == "video" }

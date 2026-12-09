@@ -32,7 +32,7 @@ func (h *MediaHandler) libraryFromRequest(w http.ResponseWriter, r *http.Request
 	id := r.URL.Query().Get("lib")
 	for _, lib := range config.GlobalConfig.Media.Paths {
 		if lib.ID == id && h.canAccessLibrary(r, lib) {
-			if lib.Type == "" {
+			if !lib.TMDB() {
 				respondError(w, http.StatusBadRequest, "This library has no Movies or TV Shows type")
 				return config.MediaPath{}, false
 			}

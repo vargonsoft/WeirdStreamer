@@ -234,7 +234,7 @@ Each phase ends working on every client it touches, with its tests, CLAUDE.md no
 
 1. **Foundation (server):** library type, audio formats, tag scanning, albums by folder and tags, art
    from folders and tags, the browse API, audio streams and transcodes, play counts. Sample music for the
-   e2e server (below).
+   e2e server (below). *Built on the `music` branch (2026-12-09); see "Phase 1 as built".*
 2. **Web player and views:** every view, album and artist pages, the mini player and now-playing screen,
    the queue, shuffle, repeat, gapless, Recently Added albums and Recently Played.
 3. **Matching:** MusicBrainz, the Cover Art Archive, AcoustID fingerprints, the job, the Fix dialog on the
@@ -246,6 +246,40 @@ Each phase ends working on every client it touches, with its tests, CLAUDE.md no
 7. **Downloads:** phone and iPhone.
 8. **Lyrics:** server and every client.
 9. **The Guide's music channels.**
+
+## Phase 1 as built
+
+Where it differs from the plan above:
+- **No `music_albums` table.** Albums, artists and genres are grouped in memory per library
+  (`media/musicindex.go`, `MusicIndexes.For`) from `music_tracks` and the scanner's image files, and
+  built again when either changes (`database.MusicVersion`, bumped on every save and delete) or the
+  library's folders do. IDs are hashes of what they group by (the album folder's client path and the
+  album's name; the artist's name; the genre's), so they survive rebuilds and restarts.
+- **Grouping from real rips** (tried on `/smb/basestar/Audio/Archived/Albums (Full)`: 810 tracks,
+  63 albums):
+  - A folder's tracks with the same album name are an album; a disc folder (`CD1`, `Disc 2`) joins
+    its parent.
+  - An album named with its disc ("1962-1966 (Disc 2)", "(CD1)", "- Disc B") in a folder named the
+    same way joins its siblings (`discOf`), the disc taken from the name when untagged.
+  - The album artist is the tag, else the tracks' one artist, else Various Artists. With no artist at
+    all it's the album folder's parent ("Artist/Album" rips), unless that's the library's own folder.
+  - Untagged files take their title, track number, artist and album from the file name
+    (`fillFromName`: "Artist - Album - 09 - Title", "Artist-05-Title", "04 - Title") and the folder.
+  - Windows Media's `WM/` tags are read. All-lowercase genres are capitalized.
+- **Covers** are made on request (`GET /api/music/cover?lib=&id=&size=300|600|1200`, `media.MusicCover`)
+  into `artwork/music/<id[:2]>/<id>-<version>-<size>.jpg` from `cover`, `folder`, `front`, `album`,
+  `albumart`, `thumbnail` images (any case and image type; WMP's `AlbumArt_{…}_Large` last), else a
+  track's embedded picture. The album's `cover` URL carries the version. An audio file's thumbnail
+  (folder view) is its embedded picture.
+- **Streams:** an audio file's original is served as it is, typed by extension (the stream handler now
+  always types by extension). `audiocodec=flac` gives FLAC; `audiocodec=aac`, `transcode=1` or `bitrate=`
+  AAC (64k to 320k, 256k by default, stereo) in fragmented MP4 with a fragment a second: a fragment per
+  packet, as video's, came out undecodable from WMA sources. Both go through the transcode cache.
+- **API:** as planned, plus `more_by_artist` on the album page, `appears_on` on the artist page,
+  `sort=plays` for songs, `scope=album` for shuffle and `GET /api/music/recent`. Each track carries its
+  `format`, `plays`, `last_played` and ReplayGain.
+- **Not yet:** the e2e sample music, Recently Added albums in `/api/library/new`, and gapless
+  checks (phase 2, with the players).
 
 ## Testing
 

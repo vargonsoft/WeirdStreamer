@@ -288,6 +288,26 @@ func (tg *ThumbnailGenerator) generate(filePath string) (string, error) {
 			log.Printf("[THUMBNAIL] Successfully generated image thumbnail: %s (%d bytes)", thumbnailPath, info.Size())
 		}
 
+	case "audio":
+		// An audio file's embedded picture (its album's cover), at most 600 pixels across. One without
+		// fails, and its album's cover comes from its folder instead (media.AlbumCover).
+		thumbnailExt = ".jpg"
+		thumbnailPath, thumbnailURL = GetThumbnailPath(thumbnailDir, hash, thumbnailExt)
+		if info, err := os.Stat(thumbnailPath); err == nil && info.Size() > 1024 {
+			return thumbnailPath, nil
+		}
+		if err := os.MkdirAll(filepath.Dir(thumbnailPath), 0755); err != nil {
+			return "", fmt.Errorf("failed to create thumbnail directory: %w", err)
+		}
+		part := partPath(thumbnailPath)
+		if err := embeddedPicture(filePath, part, 600); err != nil {
+			os.Remove(part)
+			return "", err
+		}
+		if err := finishPart(thumbnailPath); err != nil {
+			return "", err
+		}
+
 	case "document":
 		// For PDFs, return placeholder for now
 		// Could integrate pdfcpu or similar in the future

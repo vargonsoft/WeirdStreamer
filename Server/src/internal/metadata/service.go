@@ -790,7 +790,7 @@ func (s *Service) SyncAll(ctx context.Context) {
 	complete := true
 	var typed []config.MediaPath
 	for _, lib := range config.GlobalConfig.Media.Paths {
-		if lib.Type != "" {
+		if lib.TMDB() {
 			typed = append(typed, lib)
 		}
 	}

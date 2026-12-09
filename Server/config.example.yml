@@ -64,8 +64,9 @@ media:
   # not mounted) is skipped, and Settings says so. A folder can be in one library only. A "path:" of one
   # folder, as older versions wrote, is made a list when the server loads.
   paths:
-    # type: "movie" or "tv" makes a library of TMDB titles (needs metadata.tmdbAccessToken);
-    # without one it's a plain folder.
+    # type: "movie" or "tv" makes a library of TMDB titles (needs metadata.tmdbAccessToken), and
+    # "music" a library of albums, artists and genres from its audio files' tags; without one it's a
+    # plain folder.
     # continueWatchingMode: where its videos in progress show on Continue Watching: "on" (the home
     # screen's row and the library's own page, the default), "libraryOnly" or "off".
     # showNewAdditions: where its newest videos show on Recently Added: "on" (the home screen's row
@@ -137,6 +138,8 @@ media:
   supportedVideoFormats: [".mp4", ".mkv", ".avi", ".divx", ".xvid", ".iso", ".mov", ".wmv", ".asf", ".flv", ".webm", ".3gp", ".3gpp", ".m4v", ".mpg", ".mpeg", ".ts", ".mp2"]
   supportedImageFormats: [".jpg", ".jpeg", ".png", ".gif", ".bmp", ".webp", ".heif", ".heic"]
   supportedDocFormats: [".pdf"]
+  # Audio, played in music libraries (and listed as files in others). Without this setting, every one here.
+  supportedAudioFormats: [".mp3", ".m4a", ".aac", ".flac", ".alac", ".opus", ".ogg", ".oga", ".wav", ".aif", ".aiff", ".wma", ".ape", ".dsf", ".dff", ".mka", ".wv"]
   # Leave out macOS's extra files (._name, .DS_Store, .AppleDouble folders)
   ignoreMacFiles: false
 

@@ -47,7 +47,7 @@ func (d *describer) mapped(ref Ref, path string) (season, episode int) {
 // Annotate attaches metadata to a browse listing of folder (an absolute path in lib), and
 // schedules lookups for anything not looked up yet.
 func (s *Service) Annotate(lib config.MediaPath, folder string, dirs []models.Directory, items []models.MediaItem) {
-	if lib.Type == "" {
+	if !lib.TMDB() {
 		return
 	}
 	folders := []string{folder}

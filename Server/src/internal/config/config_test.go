@@ -26,7 +26,8 @@ func TestLibraryType(t *testing.T) {
 		{"none", ``, ""},
 		{"movie", `, "type": "movie"`, ""},
 		{"tv", `, "type": "tv"`, ""},
-		{"unknown", `, "type": "music"`, `invalid type "music"`},
+		{"music", `, "type": "music"`, ""},
+		{"unknown", `, "type": "podcast"`, `invalid type "podcast"`},
 		{"case-sensitive", `, "type": "TV"`, `invalid type "TV"`},
 		{"only one", `, "type": ["movie", "tv"]`, "cannot unmarshal"},
 	}

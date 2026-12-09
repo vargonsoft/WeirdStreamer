@@ -31,6 +31,7 @@ func (db *DB) moveClientPaths(libID string, move func(old string) (string, bool)
 	}{
 		{true, "playback", "path"},
 		{true, "added_hidden", "path"},
+		{true, "music_plays", "path"},
 		{false, "segments", "path"},
 		{false, "subtitle_offsets", "path"},
 		{false, "dvd_discs", "path"},
@@ -160,7 +161,7 @@ func (db *DB) MoveDiskPaths(from, to string) (int, error) {
 		return 0, err
 	}
 	n := 0
-	for _, table := range []string{"media_items", "media_added"} {
+	for _, table := range []string{"media_items", "media_added", "music_tracks"} {
 		res, err := tx.Exec(`UPDATE OR IGNORE `+table+` SET path = ? || substr(path, ?) WHERE path = ? OR (path > ? AND path < ?)`,
 			to, utf8.RuneCountInString(from)+1, from, lo, hi) // substr counts characters
 		if err != nil {
@@ -176,6 +177,7 @@ func (db *DB) MoveDiskPaths(from, to string) (int, error) {
 			return 0, err
 		}
 	}
+	defer db.musicVersion.Add(1)
 	return n, tx.Commit()
 }
 

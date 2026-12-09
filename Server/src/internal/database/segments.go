@@ -325,7 +325,7 @@ func (db *DB) MediaRecords() ([]MediaRecord, error) {
 	return out, rows.Err()
 }
 
-// GoneFile is a file to forget: its disk path (media_items, media_added) and its client path
+// GoneFile is a file to forget: its disk path (media_items, media_added, music_tracks) and its client path
 // (segments, disc info, subtitle offsets; "" when it's in no library, which leaves those alone).
 type GoneFile struct {
 	Path string
@@ -341,7 +341,8 @@ func (db *DB) ForgetMedia(files []GoneFile) error {
 	}
 	defer tx.Rollback()
 	for _, f := range files {
-		for _, q := range []string{`DELETE FROM media_items WHERE path = ?`, `DELETE FROM media_added WHERE path = ?`} {
+		for _, q := range []string{`DELETE FROM media_items WHERE path = ?`, `DELETE FROM media_added WHERE path = ?`,
+			`DELETE FROM music_tracks WHERE path = ?`} {
 			if _, err := tx.Exec(q, f.Path); err != nil {
 				return err
 			}
@@ -356,6 +357,7 @@ func (db *DB) ForgetMedia(files []GoneFile) error {
 			}
 		}
 	}
+	defer db.musicVersion.Add(1)
 	return tx.Commit()
 }
 
