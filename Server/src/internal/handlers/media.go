@@ -571,10 +571,14 @@ func (h *MediaHandler) BrowseDirectory(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 
-		// A symlink is listed as what it points to: its size, and a folder as a folder.
+		// A symlink is listed as what it points to: its size, and a folder as a folder. One leading to a
+		// share that isn't answering is left out, as that share's own files are.
 		isDir := entry.IsDir()
 		var linked os.FileInfo
 		if entry.Type()&os.ModeSymlink != 0 {
+			if !media.Answers(entryPath) {
+				continue
+			}
 			if info, err := os.Stat(entryPath); err == nil {
 				linked = info
 				isDir = info.IsDir()

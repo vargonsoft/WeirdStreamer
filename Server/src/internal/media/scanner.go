@@ -163,8 +163,13 @@ func (s *Scanner) scanDirectory(lib config.MediaPath, root string, processed *in
 			}
 		}
 
-		// A symlinked file counts as what it points to (its size, not the link's).
+		// A symlinked file counts as what it points to (its size, not the link's). One leading to a
+		// share that isn't answering is left as it is (reading it would wait for the share).
 		if info.Mode()&os.ModeSymlink != 0 {
+			if err := NotAnswering("stat", path); err != nil {
+				log.Printf("[SCAN] Skipping %s: %v", path, err)
+				return nil
+			}
 			if target, err := os.Stat(path); err == nil {
 				info = target
 			}

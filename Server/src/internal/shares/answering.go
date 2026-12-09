@@ -46,7 +46,8 @@ var answering struct {
 }
 
 // Answers reports whether the share or slow mount path is on answers (true for a local disk, and for a
-// path outside every library on systems where shares are told by library). It waits at most answerWait.
+// path outside every library on systems where shares are told by library), and so do those its symlinks
+// lead to (linksAnswer). It waits at most answerWait.
 func Answers(path string) bool {
 	if path == "" {
 		return true
@@ -59,10 +60,34 @@ func Answers(path string) bool {
 	if dir := config.UnresolvedFolderOf(abs); dir != "" {
 		mount = dir // a folder whose link leads into a share: probed through the link
 	}
-	if mount == "" {
-		return true
+	if mount != "" && !mountAnswers(mount) {
+		return false
 	}
-	return mountAnswers(mount)
+	return linksAnswer(abs)
+}
+
+// linksAnswer follows path while it's a symlink (a file in a library linked to one on a share), and
+// reports whether each mount the links lead to answers. Only the links are read (Lstat, Readlink: from
+// the disk the link is on, which answers), never the file they lead to, which would wait on its share.
+func linksAnswer(path string) bool {
+	for hops := 0; hops < 40; hops++ {
+		info, err := os.Lstat(path)
+		if err != nil || info.Mode()&os.ModeSymlink == 0 {
+			return true
+		}
+		target, err := os.Readlink(path)
+		if err != nil {
+			return true
+		}
+		if !filepath.IsAbs(target) {
+			target = filepath.Join(filepath.Dir(path), target)
+		}
+		if mount := mountOf(target); mount != "" && !mountAnswers(mount) {
+			return false
+		}
+		path = target
+	}
+	return true
 }
 
 // NotAnswering is a PathError with ErrNotAnswering for path when its share isn't answering, else nil.

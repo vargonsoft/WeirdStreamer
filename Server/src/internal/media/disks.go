@@ -27,6 +27,9 @@ func deviceOf(path string) (uint64, bool) {
 		return 0, false
 	}
 	if info.Mode()&os.ModeSymlink != 0 {
+		if !Answers(path) {
+			return 0, false // leads to a share that isn't answering: resolving it would wait
+		}
 		if path, err = filepath.EvalSymlinks(path); err != nil {
 			return 0, false
 		}

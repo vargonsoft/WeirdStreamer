@@ -144,6 +144,9 @@ func (p *Pruner) Prune(ctx context.Context, force bool) (int, error) {
 		}
 		var missing []database.MediaRecord
 		for _, r := range byFolder[i] {
+			if !Answers(r.Path) {
+				continue // a link to a file on a share that isn't answering: left as it is
+			}
 			if _, err := os.Stat(r.Path); errors.Is(err, fs.ErrNotExist) {
 				missing = append(missing, r)
 			}
