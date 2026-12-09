@@ -972,7 +972,10 @@ destination that isn't connected, or a failed install, makes it exit non-zero.
   saved and shown offline (`subtitleTrack`).
 - **Skip Intro / Skip Credits** (`media/segments.go`, `segmentanalyzer.go`): from chapters (an intro chapter only
   before the credits, in the first half; credits are stretches of a credits chapter and the credits and title
-  cards after it, up to the next scene: `chapterSegments`), a season's shared audio, or credits on black. The
+  cards after it, up to the next scene: `chapterSegments`), a season's shared audio, or credits on black. An
+  episode's intro is the audio it shares with the episodes beside it in its first quarter (3 to 20 minutes,
+  `openingLength`: For All Mankind's S3 finale has an 11-minute cold open), taken over an "Intro" chapter, which can
+  be off (For All Mankind's S4 chapters are a minute late); a chapter is used where nothing is shared. The
   first stretch is the credits (watched, the Guide, theme music); later ones (a film's credits on after a
   mid-credits scene) are `more_credits` (the segments table's JSON column, chapters only), skipped as the credits
   are. Skip Credits finishes the video (the next episode, else closes), except in a stretch the video goes on more

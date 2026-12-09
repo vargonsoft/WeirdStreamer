@@ -234,6 +234,25 @@ func (db *DB) VideoPaths() ([]string, error) {
 	return out, rows.Err()
 }
 
+// VideoLengths gives each video's stored length in seconds by disk path (0 when unknown).
+func (db *DB) VideoLengths() (map[string]float64, error) {
+	rows, err := db.mediaConn.Query(`SELECT path, COALESCE(duration, 0) FROM media_items WHERE type = 'video'`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]float64{}
+	for rows.Next() {
+		var p string
+		var d float64
+		if err := rows.Scan(&p, &d); err != nil {
+			return nil, err
+		}
+		out[p] = d
+	}
+	return out, rows.Err()
+}
+
 // VideosWithoutLength lists the videos stored with no length (older scans didn't save one).
 func (db *DB) VideosWithoutLength() (map[string]bool, error) {
 	rows, err := db.mediaConn.Query(`SELECT path FROM media_items WHERE type = 'video' AND (duration IS NULL OR duration <= 0)`)

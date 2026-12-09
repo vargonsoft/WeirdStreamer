@@ -25,10 +25,16 @@ import (
 // card), version 6 the credits' later stretches from chapters (after a mid-credits scene); so videos with
 // either from chapters are looked at again too. Version 7 follows credits on black back through a dim
 // picture (X2), so videos version 6 looked at are looked at again only when their credits were on black.
+// Version 8 looks for an episode's intro up to 20 minutes in, not 10 (For All Mankind's season 3 finale
+// has an 11-minute cold open), and takes the audio a season's episodes share over an "Intro" chapter (For
+// All Mankind's season 4 chapters are a minute late); so episodes version 7 looked at are looked at again
+// only when their intro came from chapters, or when they have none and are longer than 40 minutes (the
+// ones whose opening grew).
 const (
-	SegmentAnalysisVersion = 7
+	SegmentAnalysisVersion = 8
 	creditsRecheckFrom     = 1
 	dimCreditsFrom         = 6
+	longerOpeningFrom      = 7
 )
 
 // SegmentAnalyzer finds videos' intros and credits in the background, a folder at a time (a TV
@@ -90,6 +96,11 @@ func (a *SegmentAnalyzer) pass(ctx context.Context) {
 		log.Printf("segments: reading progress: %v", err)
 		return
 	}
+	lengths, err := a.db.VideoLengths()
+	if err != nil {
+		log.Printf("segments: reading lengths: %v", err)
+		return
+	}
 	a.job.Begin(0)
 	// Folders with a video not analyzed (by this version) yet, each analyzed whole.
 	byDir := map[string][]string{}
@@ -111,7 +122,7 @@ func (a *SegmentAnalyzer) pass(ctx context.Context) {
 	for _, d := range dirs {
 		for _, p := range byDir[d] {
 			key, _ := config.ClientPath(p) // in a library: checked above
-			if a.stale(p, done[key]) {
+			if a.stale(p, lengths[p], done[key]) {
 				todo = append(todo, d)
 				break
 			}
@@ -134,8 +145,8 @@ func (a *SegmentAnalyzer) pass(ctx context.Context) {
 	a.job.End(plural(n, "folder") + " analyzed")
 }
 
-// stale: a video this version should look at again.
-func (a *SegmentAnalyzer) stale(path string, done database.Analysis) bool {
+// stale: a video this version should look at again (duration: its stored length, 0 unknown).
+func (a *SegmentAnalyzer) stale(path string, duration float64, done database.Analysis) bool {
 	if done.Version >= SegmentAnalysisVersion {
 		return false
 	}
@@ -143,8 +154,14 @@ func (a *SegmentAnalyzer) stale(path string, done database.Analysis) bool {
 		return true
 	}
 	kind, _ := a.LibraryKind(path)
+	// Version 8's intros: an episode's from chapters, or none where its opening is now compared further.
+	introAgain := kind == "tv" && (done.IntroSource == "chapters" ||
+		done.IntroSource == "" && (duration <= 0 || openingLength(duration) > 600))
+	if done.Version >= longerOpeningFrom {
+		return introAgain
+	}
 	if done.Version >= dimCreditsFrom {
-		return done.CreditsSource == "black" && (kind == "tv" || kind == "movie")
+		return done.CreditsSource == "black" && (kind == "tv" || kind == "movie") || introAgain
 	}
 	if done.IntroSource == "chapters" || done.CreditsSource == "chapters" {
 		return true
@@ -310,8 +327,8 @@ func (a *SegmentAnalyzer) analyzeDir(ctx context.Context, paths []string) {
 			if !a.waitIdle(ctx, v.path) {
 				return
 			}
-			// The first quarter (at least 3 minutes, at most 10) and the last (2 to 6 minutes).
-			openLen := min(max(v.duration*0.25, 180), v.duration, 600)
+			// The opening (openingLength) and the end (the last quarter, 2 to 6 minutes).
+			openLen := openingLength(v.duration)
 			endLen := min(max(v.duration*0.25, 120), v.duration, 360)
 			v.openFrom, v.endFrom = 0, v.duration-endLen
 			if fp, err := Fingerprint(ctx, v.path, v.openFrom, openLen); err == nil {
@@ -327,7 +344,10 @@ func (a *SegmentAnalyzer) analyzeDir(ctx context.Context, paths []string) {
 					continue
 				}
 				w := videos[j]
-				if v.intro == nil && len(v.opening) > 0 && len(w.opening) > 0 {
+				// The audio the episodes share is the title sequence, so it's taken over an "Intro"
+				// chapter, which can be off (For All Mankind's season 4: a minute late, as if the
+				// chapters were made before the logo and recap were put in front).
+				if (v.intro == nil || v.intro.Source == "chapters") && len(v.opening) > 0 && len(w.opening) > 0 {
 					if mine, _ := SharedSegment(v.opening, w.opening, v.openFrom, w.openFrom, 15, 150); mine != nil {
 						v.intro = span(mine, "fingerprint")
 					}
@@ -385,6 +405,12 @@ func (a *SegmentAnalyzer) analyzeDir(ctx context.Context, paths []string) {
 			log.Printf("segments: saving %s: %v", v.path, err)
 		}
 	}
+}
+
+// openingLength: how much of an episode's start is compared for its intro, the first quarter: at
+// least 3 minutes, at most 20 (a long cold open), and never more than the episode.
+func openingLength(duration float64) float64 {
+	return min(max(duration*0.25, 180), duration, 1200)
 }
 
 func span(s *Segment, source string) *database.Span {

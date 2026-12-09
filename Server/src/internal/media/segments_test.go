@@ -6,6 +6,8 @@ import (
 	"math/rand"
 	"strings"
 	"testing"
+
+	"github.com/weirdstreamer/server/internal/database"
 )
 
 func randomPoints(r *rand.Rand, n int) []uint32 {
@@ -191,5 +193,49 @@ func TestChapterSegmentsTitleCardInCredits(t *testing.T) {
 		{1300, 1380, "Credits"}, {1380, 1400, "Preview"}})
 	if intro == nil || intro.Start != 90 || credits == nil || credits.Start != 1300 || credits.End != 1380 || len(more) != 0 {
 		t.Errorf("episode: intro %+v, credits %+v", intro, credits)
+	}
+}
+
+func TestOpeningLength(t *testing.T) {
+	for _, c := range []struct{ duration, want float64 }{
+		{120, 120},   // shorter than 3 minutes: all of it
+		{600, 180},   // at least 3 minutes
+		{2400, 600},  // a quarter
+		{4955, 1200}, // For All Mankind's season 3 finale (an 11-minute cold open): 20 minutes at most
+	} {
+		if got := openingLength(c.duration); got != c.want {
+			t.Errorf("openingLength(%v) = %v, want %v", c.duration, got, c.want)
+		}
+	}
+}
+
+func TestStaleLooksAgainAtIntros(t *testing.T) {
+	kind := "tv"
+	a := &SegmentAnalyzer{LibraryKind: func(string) (string, bool) { return kind, true }}
+	black := database.Analysis{Version: 7, Credits: true, CreditsSource: "black"}
+	withIntro := func(d database.Analysis, source string) database.Analysis { d.IntroSource = source; return d }
+	for _, c := range []struct {
+		kind     string
+		duration float64
+		done     database.Analysis
+		want     bool
+	}{
+		{"tv", 4955, black, true},                            // no intro, and its opening is now compared further
+		{"tv", 3000, black, true},                            // a quarter is 12½ minutes, past the old 10
+		{"tv", 2400, black, false},                           // 40 minutes: compared as before
+		{"tv", 1300, black, false},                           // a half-hour show: nothing new to find
+		{"tv", 0, black, true},                               // length unknown: looked at
+		{"tv", 3157, withIntro(black, "chapters"), true},     // an Intro chapter: shared audio may beat it
+		{"tv", 3157, withIntro(black, "fingerprint"), false}, // found by fingerprint already
+		{"tv", 1300, withIntro(black, "manual"), false},      // marked by hand
+		{"movie", 4955, black, false},                        // movies have no intros
+		{"tv", 4955, database.Analysis{Version: 6, Credits: true, CreditsSource: "chapters"}, true},
+		{"tv", 1300, database.Analysis{Version: 6, Credits: true, CreditsSource: "chapters", IntroSource: "fingerprint"}, false},
+		{"tv", 4955, database.Analysis{Version: SegmentAnalysisVersion}, false},
+	} {
+		kind = c.kind
+		if got := a.stale("x.mkv", c.duration, c.done); got != c.want {
+			t.Errorf("stale(%s, %v, %+v) = %v, want %v", c.kind, c.duration, c.done, got, c.want)
+		}
 	}
 }
