@@ -20,7 +20,7 @@ type StorageUse struct {
 // The data folders are counted when the Jobs page asks (nothing is counted while nobody looks):
 // the small ones again after storageEvery, so what's added or removed shows within seconds. The
 // trickplay frames (over a million files) are kept current as frames are made and removed, and
-// counted again only after trickplayEvery, for what changed some other way (cli trickplay clean).
+// counted again only after trickplayEvery, for what changed some other way (wscli trickplay clean).
 const (
 	storageEvery   = 10 * time.Second
 	trickplayEvery = 10 * time.Minute

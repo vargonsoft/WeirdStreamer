@@ -35,7 +35,7 @@ for each TODO item are at the end of this file.
 ## Layout
 
 - `Server/`: Go, gorilla/mux, SQLite (`mattn/go-sqlite3`, needs CGO). Entry point
-  `src/cmd/server/main.go` (routes). Code is in `src/internal/`:
+  `src/cmd/weird-streamer/main.go` (routes). Code is in `src/internal/`:
   - `handlers/`: HTTP API. `media.go` (browse, stream, thumbnails), `library.go` (Library view,
     title pages), `playback.go` (per-user progress, Continue Watching), `streams.go` (admin
     Streams page, player progress reports), `downloads.go` (offline-download encodes), `match.go`
@@ -113,7 +113,7 @@ for each TODO item are at the end of this file.
 
 ## Live server
 
-- Runs from `Server/` as `./bin/server`, under `Server/scripts/live.sh` in the user's "WeirdStreamer live"
+- Runs from `Server/` as `./bin/weird-streamer`, under `Server/scripts/live.sh` in the user's "WeirdStreamer live"
   terminal tab. Each start logs to its own file in the folder `server.logsPath` names (the last 20 are kept). The server
   also writes `auth.log` (sign-ins, refused tokens once an hour per address, user and password
   changes) and `access.log` (a combined-format line per request, with the user and milliseconds)
@@ -122,7 +122,7 @@ for each TODO item are at the end of this file.
   Behind nginx, `server.trustedProxies` (addresses or networks) lets `X-Forwarded-For` / `X-Real-IP`
   name the client (`internal/clientip`) for the logs, sign-in limits and Streams page; from anyone
   else those headers are ignored.
-  Every response carries a Content-Security-Policy (`securityHeaders` in `cmd/server/main.go`): the
+  Every response carries a Content-Security-Policy (`securityHeaders` in `cmd/weird-streamer/main.go`): the
   web UI runs only the server's own script files (no inline scripts or `on…=` attributes: attach
   handlers in code), WebAssembly is allowed, and only `/vendor/jassub/` may evaluate code (its worker
   needs `new Function`). Also nosniff, `Referrer-Policy: same-origin` and no framing.
@@ -131,9 +131,9 @@ for each TODO item are at the end of this file.
   (`GET /api/admin/certificate`), an error once expired, and a note when certFile holds a newer one
   than the server is using (a restart serves it). Config is `Server/config.yml`
   (git-ignored; `config.example.yml` explains every setting). The server saves it too (Settings, Jobs,
-  `cli config add-path`) through `internal/config/file.go`, which changes only the values that changed
-  and keeps comments, blank lines, order and unknown keys. `cli config init <template>` writes a new
-  one from JSON values with the template's comments (`create-config.sh`). `cli config tidy [--check]`
+  `wscli config add-path`) through `internal/config/file.go`, which changes only the values that changed
+  and keeps comments, blank lines, order and unknown keys. `wscli config init <template>` writes a new
+  one from JSON values with the template's comments (`create-config.sh`). `wscli config tidy [--check]`
   (`config/tidy.go`) rewrites a config.yml whose mappings and lists were written on one line (a
   library a line) as blocks, keeping comments, values and one-line lists of plain names (`groups`, the
   file types); the original is kept as `config.yml.before-tidy`, `--check` only says (exit 1) whether it
@@ -148,14 +148,14 @@ for each TODO item are at the end of this file.
   `media.tempPath` (default `tmp` beside the thumbnails folder, `media.TempDir`), never `/tmp`;
   their names start `weirdstreamer-`, and startup removes only those. The server's data is
   readable by its account only: it runs with umask 077, and each start makes the databases and the
-  TLS key 0600 and its data folders 0700 (`cmd/server/private.go`; never a folder holding a library).
+  TLS key 0600 and its data folders 0700 (`cmd/weird-streamer/private.go`; never a folder holding a library).
 - To deploy server code: `Server/scripts/restart-live.sh`. It checks for active streams, builds, stops
   the live server and waits for `live.sh` to start the new one (`--no-build` restarts the binary
   as it is). It reads the streams from `/local/streams`, which answers only this machine with the key
   the server writes to `local.key` beside config.yml at each start (`X-Local-Key`; 0600, so a proxy
   on this machine can't). It refuses if the server wasn't started by `live.sh`; then the user has to stop it
   and run `scripts/live.sh` in that tab.
-- `cli server restart|stop [--force]` (no root needed: the server's own account) asks the server
+- `wscli server restart|stop [--force]` (no root needed: the server's own account) asks the server
   running with this config to restart or stop, through `POST /local/restart|stop` (loopback and
   `local.key`, like `/local/streams`; refused with the streams, exit 2, while anyone is watching
   unless `--force`). A restart shuts down cleanly and exits with status 3
@@ -206,15 +206,15 @@ the Mac in `iOS/remote/remote.local` over SSH from `Server/src` as it is here, `
 `windows-amd64`, built the same way on the Windows machine `Server/windows.local` describes
 (`VM_HOST`, `VM_USER`, `VM_KEY`, `VM_KNOWN_HOSTS`; Go, Git and MinGW-w64 gcc there; with `VM_START` and
 `VM_STOP` commands it starts a machine that doesn't answer and stops it after, only one it started), `build_windows`,
-packaged as a `.zip` with `bin\server.exe`, `bin\cli.exe`, `setup.cmd` and `setup.ps1` instead of
+packaged as a `.zip` with `bin\weird-streamer.exe`, `bin\wscli.exe`, `setup.cmd` and `setup.ps1` instead of
 setup.sh and check-ffmpeg.sh. Each
-has `bin/server`, `bin/cli`, the web UI with this APK to download, `setup.sh`, `config.example.yml`,
+has `bin/weird-streamer`, `bin/wscli`, the web UI with this APK to download, `setup.sh`, `config.example.yml`,
 LICENSE and VERSION, the Mac's also `build-ffmpeg.sh`; needs only ffmpeg where it runs), the APK, the
 iPhone app's IPA (`mac-ios ipa --ref` the release commit, which must be on origin; `--no-ipa` skips it;
 its version must equal Android's) with `altstore-source.json` (`iOS/altstore/make-source.py`, from the
 IPA's Info.plist: AltStore and SideStore users add
 `https://github.com/vargonsoft/WeirdStreamer/releases/latest/download/altstore-source.json`) and
-`SHA256SUMS`. The server and cli put `ffmpeg/bin` beside their `bin` folder first on the PATH, and on
+`SHA256SUMS`. weird-streamer and wscli put `ffmpeg/bin` beside their `bin` folder first on the PATH, and on
 macOS add Homebrew's folders (`media.UseBundledTools`): a package's own ffmpeg, Server/ffmpeg/bin in
 the repo. It also publishes the APK to the web download links (`--no-web`
 doesn't). The version is the app's (`0.0.1.<commit count>`). It refuses uncommitted changes
@@ -224,8 +224,8 @@ GitHub Release with the files (`gh`, signed in; checked before building; it neve
 release, nor moves a tag that's on another commit).
 
 The package's `setup.sh` (`Server/package/setup.sh`) asks only for the name, port and HTTPS and
-writes config.yml through `cli config init`, can create the admin user and install a systemd service
-(Windows: `setup.ps1`, see More server platforms) (`setup.sh service`, `setup.sh remove-service`: `bin/server` as the user and group it asks for, `service_account`: a name or a number, the user running setup by default; another account is offered the package's folder, `chown -R`, and the `video` and `render` groups the setup user has; from the
+writes config.yml through `wscli config init`, can create the admin user and install a systemd service
+(Windows: `setup.ps1`, see More server platforms) (`setup.sh service`, `setup.sh remove-service`: `bin/weird-streamer` as the user and group it asks for, `service_account`: a name or a number, the user running setup by default; another account is offered the package's folder, `chown -R`, and the `video` and `render` groups the setup user has; from the
 package's folder, after network mounts), then prints the web UI's address and offers to start the
 server and open it. On macOS (`mac=1`) it offers to build ffmpeg into the package
 (`FFMPEG_PREFIX=<package>/ffmpeg ./build-ffmpeg.sh`) when there's none with what check-ffmpeg.sh
@@ -233,7 +233,7 @@ asks for, gives Homebrew install hints, and installs a launchd daemon
 (`/Library/LaunchDaemons/com.weirdstreamer.server.plist`: the user, the package folder, started at
 boot and again after an error, output in `var/server.out`) instead of systemd; it says a library in
 Desktop, Documents, Downloads or on removable or network volumes needs Full Disk Access for
-`bin/server`. Its GPU step (`gpu_setup`; alone as `setup.sh gpu [--check]`) finds graphics by PCI
+`bin/weird-streamer`. Its GPU step (`gpu_setup`; alone as `setup.sh gpu [--check]`) finds graphics by PCI
 vendor (no driver needed) and lists what hardware encoding needs: Intel and AMD the `video` and
 `render` groups and VA-API drivers (Intel also `libmfx-gen1.2` for Quick Sync), NVIDIA a loaded
 driver (or `linux-modules-nvidia-<branch>-<kernel>` when the module wasn't built for the running
@@ -249,18 +249,22 @@ beside setup: each voice's and track's address and SHA-256; a file that doesn't 
 Piper (`piper-tts`, pinned `piper_version`) in its own Python environment in `var/piper` (Python 3.9+ with
 venv: apt's `python3-venv` offered; on Windows a real Python found by its `sys.executable`, else winget's
 Python 3.12, and the Visual C++ runtime onnxruntime needs, `Microsoft.VCRedist.2015+.x64`), Ryan's and HFC Female's voices (pinned to a piper-voices commit) in `var/piper-voices`, and the
-20 tracks with their credit lines in `var/guide-music`; then `cli config set-piper` and `set-guide-music`
+20 tracks with their credit lines in `var/guide-music`; then `wscli config set-piper` and `set-guide-music`
 write config.yml. Run alone, it restarts a service of this folder's server (asking while someone watches).
 `setup.sh upgrade [--check]` installs the latest
 GitHub release over the package (`release_repo`, `WEIRDSTREAMER_REPO`): the tag from where `/releases/latest`
 redirects, this platform's tarball checked against SHA256SUMS, unpacked in `.upgrade/` and moved into place
 by renames (a running program, setup.sh included, keeps its old file), what it replaced kept in `.previous/`;
 config.yml, `var/`, `ffmpeg/` and the service stay. A service of this folder is restarted, asking first while
-`/local/streams` (with local.key) says someone is watching. Windows has the same, `setup.cmd upgrade [-Check]`
+`/local/streams` (with local.key) says someone is watching. The programs were `bin/server` and `bin/cli` until 0.0.1.640: every
+run of setup.sh but `--help` and `remove-service` removes them (`old_names`), first pointing a service still starting
+`bin/server` at `bin/weird-streamer` (asking, as it restarts it; declined, `bin/server` stays). setup.ps1 has the same, `Step-OldNames`
+(`server.exe`, `cli.exe`; the service changed through Win32_Service.Change and its firewall rule, an administrator
+PowerShell only; tried on the test VM). Windows has the same upgrade, `setup.cmd upgrade [-Check]`
 (`Step-Upgrade` in setup.ps1): the zip checked with `Get-FileHash`, moved in file by file (Windows renames a running
 program but not a folder holding one; files the new release's folders lack go to `.previous` too), and the service
-restarted through `cli server restart` (no administrator needed: its recovery actions start the new server.exe).
-`setup.cmd restore [<file>] [-WithConfig]` (`Step-Restore`) stops and starts a running service around `cli backup
+restarted through `wscli server restart` (no administrator needed: its recovery actions start the new weird-streamer.exe).
+`setup.cmd restore [<file>] [-WithConfig]` (`Step-Restore`) stops and starts a running service around `wscli backup
 restore`, which needs an administrator PowerShell. Both tried on the test VM, with and without the service.
 Libraries and the TMDB token are set in Settings: while there are no libraries,
 an admin's sign-in opens Settings' library dialog for a new one (`openLibrarySettings` in `app.js`). Its Browse… button picks a folder on the server (`openFolderPicker`, from `GET /api/config/folders?path=`, admins only: folders without hidden ones, and how many videos are in it); the apps have it too (Android `FolderPickerModel`: the phone's Browse… in the library dialog fills the folder field, the TV's "Browse for a library's folder" row adds a library and the dialog's "Browse for a folder" a folder; iPhone `FolderPickerSheet`).
@@ -461,7 +465,7 @@ destination that isn't connected, or a failed install, makes it exit non-zero.
     are read whole and cut the same way. `duration=0` gives the whole track (downloads).
     Track choices are kept per video in `localStorage`. Subtitles are off unless
     the file has forced ones, as on Android.
-  - The seek bar shows trickplay frames (made by `cmd/cli trickplay`) on hover.
+  - The seek bar shows trickplay frames (made by `cmd/wscli trickplay`) on hover.
   - Zoom and rotation (`pictureControls`, set up by `setupPictureControls` for the player and the photo
     viewer): the video and its subtitle layers sit in `#player-picture`, one transform for all (so PGS, ASS and
     cut-out lines stay on the picture), inside `#player-stage`, which clips it; the photo viewer's are
@@ -572,7 +576,7 @@ destination that isn't connected, or a failed install, makes it exit non-zero.
   with one frame: if that works the GPU ran out of memory (a 6 GB GTX 1060 took 10 4K decoders, not 15), so
   batches keep to half the pixels from then on (`tooBig`, per GPU, logged once); if not, the GPU can't decode
   that video and its batches go back to the CPU (three such videos in a row rest the GPU for 10 minutes).
-  `cli trickplay` waits for the GPU check first (`WaitForHardware`). The Jobs page can keep trickplay on the CPU
+  `wscli trickplay` waits for the GPU check first (`WaitForHardware`). The Jobs page can keep trickplay on the CPU
   anyway ("Decode on the GPU", shown when there's a GPU to decode on; `jobs.trickplayCPUOnly`,
   `config.TrickplayCPUOnly`; the jobs reply's `gpu` names it and `use_gpu` says whether it's used; saved at once,
   `{"use_gpu"}`, apart from the fields): measured on babylon5 (i7-14700K, 28 threads, GTX 1060) with a 31 Mb/s 4K
@@ -872,7 +876,7 @@ destination that isn't connected, or a failed install, makes it exit non-zero.
   (web Server tab, phone and iPhone Server tab) changes these, and its Back up now is `POST
   /api/admin/backups` (`GET` lists them, with the folder and the next time). The schedule runs as the
   Backups job (the Jobs page, Run now): the next time after the newest backup, or with none after
-  the server started; two in one second get `-2`. `cli backup now | list | restore <file>
+  the server started; two in one second get `-2`. `wscli backup now | list | restore <file>
   [--with-config]` (restore refuses while a server answers on the config's port; the files it
   replaces go to `before-restore-<time>/` beside the users database). `setup.sh restore` picks one,
   stopping and restarting the service around it, and `setup.sh upgrade` backs up first. The backup
@@ -914,7 +918,7 @@ destination that isn't connected, or a failed install, makes it exit non-zero.
   session is gone and reads the user, admin rights and group from the database on every request
   (the token's `is_admin` is only for the apps' menus). Signing out (`POST /api/auth/logout` with
   the token; the apps send it when an account is signed out or a server removed) ends that session;
-  a new password ends the user's others (`cli user change-password`: all of them); deleting a user ends all.
+  a new password ends the user's others (`wscli user change-password`: all of them); deleting a user ends all.
   Usernames are limited to an email address's characters (`database.ValidUsername`). The server
   won't start with a blank `auth.jwtSecret` or config.example.yml's placeholder, and `/api/config`
   never sends the secret. Settings' save (`PUT /api/config`) changes only the fields its screens show
@@ -1018,7 +1022,7 @@ What's built (server):
 - **Library settings.** `showInGuide` (on, libraryOnly, off: `MediaPath.InGuide`) and `guideFiller` on
   each library, set in its Settings dialog (Server tab). A filler library's videos get no trickplay frames (`config.InGuideFiller`): the trickplay job
   skips them (removing any made before, logged) and only reads a missing length, which the Guide plans with;
-  `cli trickplay` for a library or every video skips them too.
+  `wscli trickplay` for a library or every video skips them too.
 - **Lengths.** The Guide schedules only videos whose length is stored (`media_items.duration`). A scan reads a
   known video's missing length (one scanned before ffprobe was installed, or when it failed: `lengthsFilled`,
   logged), and each scan prompts the Guide to plan (`MediaHandler.AfterScan`; planning never changes the next
@@ -1296,18 +1300,18 @@ Checked by type-checking the server for each target and reading `release.sh` (wh
   `IOCTL_VOLUME_GET_VOLUME_DISK_EXTENTS`; `disks_windows.go` numbers volumes by a hash of their
   root), and a network share (`DRIVE_REMOTE`: UNC paths, mapped drives) is timed as SMB and NFS are
   on Linux; there's no fadvise, so share probes may read cached pages. The server runs as a Windows
-  service (`cmd/server/service_windows.go`: `svc.IsWindowsService`, from the package folder, a log
+  service (`cmd/weird-streamer/service_windows.go`: `svc.IsWindowsService`, from the package folder, a log
   file per start in the logs folder as live.sh keeps, Windows' Stop shuts down cleanly), installed
-  by `cli service install [--user DOMAIN\name] | remove | start | stop | status`
-  (`cmd/cli/service_windows.go`, an administrator PowerShell): as the installing user (its password
+  by `wscli service install [--user DOMAIN\name] | remove | start | stop | status`
+  (`cmd/wscli/service_windows.go`, an administrator PowerShell): as the installing user (its password
   is checked with `LogonUser`, given to Windows and kept nowhere; the account gets "Log on as a
   service", `SeServiceLogonRight`, through the LSA), started at boot with a delay (after the
   network), restarted by its recovery actions when it stops by itself (a crash, or
-  `cli server restart`'s exit status 3), and let through Windows Firewall (a rule for
-  `bin\server.exe`). Tried on the VM: restart, stop, Windows' stop and a reboot. The package is
+  `wscli server restart`'s exit status 3), and let through Windows Firewall (a rule for
+  `bin\weird-streamer.exe`). Tried on the VM: restart, stop, Windows' stop and a reboot. The package is
   `release.sh`'s `windows-amd64` (below), set up by `setup.cmd` / `setup.ps1` (ffmpeg through
-  winget's Gyan.FFmpeg, config.yml through `cli config init`, a self-signed certificate through
-  `cli config self-signed`, the admin user and the service). `UseBundledTools` finds a package's
+  winget's Gyan.FFmpeg, config.yml through `wscli config init`, a self-signed certificate through
+  `wscli config self-signed`, the admin user and the service). `UseBundledTools` finds a package's
   `ffmpeg\bin\ffmpeg.exe` and joins the PATH with `;` there.
 - **Building:** either switch to pure-Go SQLite (`modernc.org/sqlite`; no C toolchains, every target
   cross-compiles from the build machine and `release.sh` loops over them; benchmark the media DB

@@ -1,8 +1,8 @@
 .PHONY: build clean run install test docker help
 
 # Build variables
-SERVER_BIN=bin/server
-CLI_BIN=bin/cli
+SERVER_BIN=bin/weird-streamer
+CLI_BIN=bin/wscli
 GO=go
 GOFLAGS=-v
 LDFLAGS=-s -w -X main.version=$(shell ./scripts/version.sh)
@@ -16,9 +16,9 @@ help: ## Show this help message
 build: ## Build server and CLI binaries
 	mkdir -p bin
 	@echo "Building server..."
-	CGO_ENABLED=1 $(GO) -C src build $(GOFLAGS) -ldflags="$(LDFLAGS)" -o ../$(SERVER_BIN) ./cmd/server
+	CGO_ENABLED=1 $(GO) -C src build $(GOFLAGS) -ldflags="$(LDFLAGS)" -o ../$(SERVER_BIN) ./cmd/weird-streamer
 	@echo "Building CLI..."
-	CGO_ENABLED=1 $(GO) -C src build $(GOFLAGS) -ldflags="$(LDFLAGS)" -o ../$(CLI_BIN) ./cmd/cli
+	CGO_ENABLED=1 $(GO) -C src build $(GOFLAGS) -ldflags="$(LDFLAGS)" -o ../$(CLI_BIN) ./cmd/wscli
 	@echo "Build complete!"
 
 install: ## Install dependencies

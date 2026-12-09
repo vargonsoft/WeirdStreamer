@@ -91,7 +91,7 @@ func DetectHardware() {
 	})
 }
 
-// WaitForHardware waits (up to limit) for DetectHardware's check to finish, for the cli's trickplay,
+// WaitForHardware waits (up to limit) for DetectHardware's check to finish, for wscli's trickplay,
 // which decodes on the GPU the check found.
 func WaitForHardware(limit time.Duration) {
 	for deadline := time.Now().Add(limit); Hardware().Checking && time.Now().Before(deadline); {

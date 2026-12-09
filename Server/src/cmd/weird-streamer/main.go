@@ -60,7 +60,7 @@ environment variable). Its command-line options:
   -h, --help     show this help and exit
   --version      show the version and exit
 
-The admin commands are in the cli program (run it with no arguments to list them).
+The admin commands are in the wscli program (run it with no arguments to list them).
 `
 
 func main() {
@@ -83,7 +83,7 @@ func main() {
 	serve(context.Background())
 }
 
-// serve runs the server until parent ends (a Windows service's Stop), a stop signal, or cli server
+// serve runs the server until parent ends (a Windows service's Stop), a stop signal, or wscli server
 // stop|restart.
 func serve(parent context.Context) {
 	privateUmask()
@@ -457,7 +457,7 @@ func serve(parent context.Context) {
 		}
 	}()
 
-	// cli server stop|restart (POST /local/stop|restart) ends it as a stop signal does.
+	// wscli server stop|restart (POST /local/stop|restart) ends it as a stop signal does.
 	restart := make(chan bool, 1)
 	handlers.Shutdown = func(again bool) {
 		select {
@@ -470,9 +470,9 @@ func serve(parent context.Context) {
 	case <-ctx.Done():
 	case again = <-restart:
 		if again {
-			log.Printf("Restarting (cli server restart)")
+			log.Printf("Restarting (wscli server restart)")
 		} else {
-			log.Printf("Stopping (cli server stop)")
+			log.Printf("Stopping (wscli server stop)")
 		}
 	}
 	stop() // the background jobs stop as on a signal

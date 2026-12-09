@@ -2,7 +2,7 @@
 # main ones) and edit it. The server reads ./config.yml, or the file CONFIG_PATH names. Relative
 # paths are from the folder it runs in (Server/).
 #
-# The server also saves this file (Settings, the Jobs page, cli config add-path): it changes only
+# The server also saves this file (Settings, the Jobs page, wscli config add-path): it changes only
 # the values that changed, so comments and the order of settings stay as you wrote them.
 #
 # It holds secrets (the JWT secret, API tokens): keep it private (chmod 600).
@@ -41,7 +41,7 @@ database:
   # Backups: both databases and this file, one .tar.gz each (readable by the server's account only:
   # they hold the password hashes and the secrets). The folder (empty: "backups" beside a "data"
   # folder holding the databases, ./var/backups here); point it at another disk or a share to keep them off
-  # this machine. Restore one with: bin/cli backup restore <file> (with the server stopped).
+  # this machine. Restore one with: bin/wscli backup restore <file> (with the server stopped).
   backupPath: ./var/backups
   # When: off, daily or weekly, at this time of day (the server's), on this day for weekly ones.
   # Settings (Server) changes these, and Back up now there makes one at once.

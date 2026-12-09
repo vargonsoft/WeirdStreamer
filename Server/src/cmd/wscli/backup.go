@@ -12,7 +12,7 @@ import (
 	"github.com/weirdstreamer/server/internal/database"
 )
 
-// handleBackupCommand: cli backup now | list | restore <file> [--with-config]. Handled before the
+// handleBackupCommand: wscli backup now | list | restore <file> [--with-config]. Handled before the
 // CLI opens the databases, which a restore replaces.
 func handleBackupCommand(args []string) {
 	if len(args) < 1 {
@@ -45,7 +45,7 @@ func handleBackupCommand(args []string) {
 		}
 	case "restore":
 		if len(args) < 2 {
-			fmt.Println("Usage: cli backup restore <file> [--with-config]   (a name from cli backup list, or a path)")
+			fmt.Println("Usage: wscli backup restore <file> [--with-config]   (a name from wscli backup list, or a path)")
 			os.Exit(1)
 		}
 		withConfig := len(args) > 2 && args[2] == "--with-config"

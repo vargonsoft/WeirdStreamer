@@ -8,6 +8,6 @@ cd "$(dirname "$0")/.."
 mkdir -p ../bin
 # The server's own ffmpeg (scripts/build-ffmpeg.sh), when built, comes before the system's.
 [ -x ffmpeg/bin/ffmpeg ] && export PATH="$(pwd)/ffmpeg/bin:$PATH"
-go -C src build -o ../bin/e2e-server ./cmd/server
+go -C src build -o ../bin/e2e-server ./cmd/weird-streamer
 cd e2e
 exec env CONFIG_PATH=./config.yml ../bin/e2e-server

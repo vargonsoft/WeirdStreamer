@@ -18,8 +18,8 @@ COPY src/go.mod src/go.sum ./src/
 RUN go -C src mod download
 
 COPY src ./src
-RUN CGO_ENABLED=1 go -C src build -o /out/server ./cmd/server \
- && CGO_ENABLED=1 go -C src build -o /out/cli ./cmd/cli
+RUN CGO_ENABLED=1 go -C src build -o /out/weird-streamer ./cmd/weird-streamer \
+ && CGO_ENABLED=1 go -C src build -o /out/wscli ./cmd/wscli
 
 # ffmpeg, built from the pinned release. Each library enabled here has a check in check-ffmpeg.sh.
 FROM alpine:${ALPINE_VERSION} AS ffmpeg
@@ -71,7 +71,7 @@ ENV PATH=/opt/ffmpeg/bin:$PATH \
 
 # The server reads ./config.yml and ./web from here. Its databases, thumbnails and other
 # data go under ./var, which docker-compose.yml mounts.
-COPY --from=builder /out/server /out/cli /app/
+COPY --from=builder /out/weird-streamer /out/wscli /app/
 COPY web ./web
 
 RUN FFMPEG=ffmpeg sh /opt/ffmpeg/check-ffmpeg.sh
@@ -82,4 +82,4 @@ RUN pyftsubset /usr/share/fonts/noto/NotoSansCJK-Regular.ttc --font-number=0 --t
  && test -s /tmp/cjk-check.ttf && rm /tmp/cjk-check.ttf
 
 EXPOSE 9000
-CMD ["/app/server"]
+CMD ["/app/weird-streamer"]

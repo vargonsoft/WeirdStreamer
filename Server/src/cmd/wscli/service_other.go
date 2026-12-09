@@ -15,6 +15,6 @@ const (
 
 // handleServiceCommand is Windows'; on Linux and macOS setup.sh installs the service.
 func handleServiceCommand([]string) {
-	fmt.Fprintln(os.Stderr, "cli service is for Windows; here, setup.sh service installs the server as a service (systemd or launchd).")
+	fmt.Fprintln(os.Stderr, "wscli service is for Windows; here, setup.sh service installs the server as a service (systemd or launchd).")
 	os.Exit(2)
 }

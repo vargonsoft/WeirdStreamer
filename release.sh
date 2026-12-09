@@ -25,15 +25,15 @@
 #
 # dist/<version>/ then holds:
 #   weirdstreamer-server-<version>-<os>-<arch>.tar.gz   the server ready to run, one per platform:
-#       bin/server and bin/cli, the web UI (with this APK to download), setup.sh (writes config.yml,
+#       bin/weird-streamer and bin/wscli, the web UI (with this APK to download), setup.sh (writes config.yml,
 #       can create the admin user and install a service: systemd, or launchd on macOS),
 #       check-ffmpeg.sh, config.example.yml, LICENSE, NOTICE and VERSION; macOS's also
 #       build-ffmpeg.sh, which setup offers to run (Homebrew's ffmpeg lacks the DVD reader,
 #       chromaprint and libass).
 #       Where it runs it needs ffmpeg, and for HEIC photos heif-convert (libheif's tools). For CJK
 #       subtitle fonts it's optional: fontTools' pyftsubset and Noto Sans CJK (see the README).
-#   weirdstreamer-server-<version>-windows-amd64.zip    Windows' package instead: bin\server.exe and
-#       bin\cli.exe, setup.cmd and setup.ps1 (instead of setup.sh and check-ffmpeg.sh), and the same
+#   weirdstreamer-server-<version>-windows-amd64.zip    Windows' package instead: bin\weird-streamer.exe and
+#       bin\wscli.exe, setup.cmd and setup.ps1 (instead of setup.sh and check-ffmpeg.sh), and the same
 #       other files.
 #   WeirdStreamer-<version>.apk                         the Android app (TV and phone)
 #   WeirdStreamer-<version>.ipa                         the iPhone app, unsigned, for AltStore and
@@ -289,7 +289,7 @@ stage=$(mktemp -d)
 stop_lanes() { local p; for p in $(jobs -p); do pkill -P "$p" 2>/dev/null; kill "$p" 2>/dev/null; done; wait 2>/dev/null; }
 trap 'stop_lanes; rm -rf "$stage"; rm -f "${notes_tmp:-}"; stop_windows' EXIT
 ldflags="-s -w -X main.version=$version"
-# build_linux ARCH DIR: bin/server and bin/cli for Linux on ARCH, cross-compiled where it isn't
+# build_linux ARCH DIR: bin/weird-streamer and bin/wscli for Linux on ARCH, cross-compiled where it isn't
 # this machine's (cgo needs that architecture's C compiler).
 build_linux() {
     local arch=$1 dir=$2 cc=gcc
@@ -299,13 +299,13 @@ build_linux() {
         arm64:*) cc=aarch64-linux-gnu-gcc ;;
     esac
     mkdir -p "$dir"
-    for cmd in server cli; do
+    for cmd in weird-streamer wscli; do
         # (go-sqlite3's C has a harmless const warning)
         CGO_ENABLED=1 GOOS=linux GOARCH="$arch" CC="$cc" CGO_CFLAGS="-O2 -g -Wno-discarded-qualifiers" \
             go -C Server/src build -trimpath -ldflags "$ldflags" -o "$dir/$cmd" "./cmd/$cmd"
     done
 }
-# build_darwin DIR: bin/server and bin/cli for Apple Silicon Macs, built on the Mac (cgo needs
+# build_darwin DIR: bin/weird-streamer and bin/wscli for Apple Silicon Macs, built on the Mac (cgo needs
 # Apple's SDK): Server/src as it is here (tracked and new files, not ignored ones) goes over SSH
 # into a temporary folder there, and the binaries come back.
 build_darwin() {
@@ -315,12 +315,12 @@ build_darwin() {
         ssh -o BatchMode=yes "$mac_host" "PATH=/opt/homebrew/bin:/usr/local/go/bin:/usr/local/bin:\$PATH
             set -e; tmp=\$(mktemp -d); trap 'rm -rf \"\$tmp\"' EXIT
             tar -xzf - -C \"\$tmp\"; cd \"\$tmp/Server/src\"
-            for cmd in server cli; do
+            for cmd in weird-streamer wscli; do
                 CGO_ENABLED=1 GOOS=darwin GOARCH=arm64 go build -trimpath -ldflags '$ldflags' -o \"\$tmp/out/\$cmd\" ./cmd/\$cmd >&2
             done
-            COPYFILE_DISABLE=1 tar --no-xattrs -czf - -C \"\$tmp/out\" server cli" | tar -xzf - -C "$dir"
+            COPYFILE_DISABLE=1 tar --no-xattrs -czf - -C \"\$tmp/out\" weird-streamer wscli" | tar -xzf - -C "$dir"
 }
-# build_windows DIR: bin\server.exe and bin\cli.exe for Windows on x64, built on the Windows machine
+# build_windows DIR: bin\weird-streamer.exe and bin\wscli.exe for Windows on x64, built on the Windows machine
 # (cgo needs MinGW-w64): Server/src as it is here goes over SSH into a folder in that account's home,
 # and the binaries come back.
 build_windows() {
@@ -329,14 +329,14 @@ build_windows() {
     git ls-files -z -co --exclude-standard Server/src | tar -czf "$stage/windows-src.tgz" --null -T -
     win_scp "$stage/windows-src.tgz" "$win_user@$win_host:$work.tgz"
     # PowerShell there: the home folder holds the work folder, removed after
-    if win_ssh "\$w = Join-Path \$HOME '$work'; New-Item -ItemType Directory (Join-Path \$w 'out') | Out-Null; tar -xzf (Join-Path \$HOME '$work.tgz') -C \$w; Remove-Item (Join-Path \$HOME '$work.tgz'); Set-Location (Join-Path \$w 'Server\\src'); \$env:CGO_ENABLED = '1'; \$env:GOOS = 'windows'; \$env:GOARCH = 'amd64'; foreach (\$c in 'server', 'cli') { go build -trimpath -ldflags '$ldflags' -o (Join-Path \$w \"out\\\$c.exe\") \"./cmd/\$c\" 2>&1 | % { \"\$_\" }; if (\$LASTEXITCODE -ne 0) { exit 1 } }" >&2; then
+    if win_ssh "\$w = Join-Path \$HOME '$work'; New-Item -ItemType Directory (Join-Path \$w 'out') | Out-Null; tar -xzf (Join-Path \$HOME '$work.tgz') -C \$w; Remove-Item (Join-Path \$HOME '$work.tgz'); Set-Location (Join-Path \$w 'Server\\src'); \$env:CGO_ENABLED = '1'; \$env:GOOS = 'windows'; \$env:GOARCH = 'amd64'; foreach (\$c in 'weird-streamer', 'wscli') { go build -trimpath -ldflags '$ldflags' -o (Join-Path \$w \"out\\\$c.exe\") \"./cmd/\$c\" 2>&1 | % { \"\$_\" }; if (\$LASTEXITCODE -ne 0) { exit 1 } }" >&2; then
         built=1
     fi
     if [ "$built" = 1 ]; then
-        win_scp "$win_user@$win_host:$work/out/server.exe" "$win_user@$win_host:$work/out/cli.exe" "$dir/" || true
+        win_scp "$win_user@$win_host:$work/out/weird-streamer.exe" "$win_user@$win_host:$work/out/wscli.exe" "$dir/" || true
     fi
     win_ssh "Remove-Item -Recurse -Force (Join-Path \$HOME '$work')" >/dev/null 2>&1 || true
-    [ -f "$dir/server.exe" ] && [ -f "$dir/cli.exe" ] || { echo "The Windows build failed." >&2; exit 1; }
+    [ -f "$dir/weird-streamer.exe" ] && [ -f "$dir/wscli.exe" ] || { echo "The Windows build failed." >&2; exit 1; }
 }
 # build_ipa FILE: the iPhone app, built on the Mac from the release commit (or, dirty, with the
 # uncommitted changes).
@@ -416,7 +416,7 @@ done
 wait_lanes
 for target in "${targets[@]}"; do
     echo "== Server for $target:"
-    file "$stage/bin-$target"/server* 2>/dev/null | sed 's/^[^:]*: /   /' || true
+    file "$stage/bin-$target"/weird-streamer* 2>/dev/null | sed 's/^[^:]*: /   /' || true
 done
 
 if [ "$ipa" = 1 ]; then

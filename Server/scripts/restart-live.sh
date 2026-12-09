@@ -13,12 +13,12 @@ for arg in "$@"; do
     esac
 done
 
-# The live server: ./bin/server running in this directory (not the e2e one). Its binary reads as
+# The live server: ./bin/weird-streamer running in this directory (not the e2e one). Its binary reads as
 # "(deleted)" once a new one has replaced it.
 pid=""
-for p in $(pgrep -u "$USER" -x server || true); do
+for p in $(pgrep -u "$USER" -x weird-streamer || true); do
     exe=$(readlink "/proc/$p/exe")
-    if [ "$(readlink "/proc/$p/cwd")" = "$PWD" ] && [ "${exe% (deleted)}" = "$PWD/bin/server" ]; then
+    if [ "$(readlink "/proc/$p/cwd")" = "$PWD" ] && [ "${exe% (deleted)}" = "$PWD/bin/weird-streamer" ]; then
         pid=$p
     fi
 done
@@ -54,11 +54,11 @@ fi
 
 if [ "$build" = 1 ]; then
     mkdir -p bin
-    go -C src build -ldflags "-X main.version=$(scripts/version.sh)" -o ../bin/server.new ./cmd/server
+    go -C src build -ldflags "-X main.version=$(scripts/version.sh)" -o ../bin/weird-streamer.new ./cmd/weird-streamer
     # The CLI too: it reads the same config and databases
-    go -C src build -ldflags "-X main.version=$(scripts/version.sh)" -o ../bin/cli.new ./cmd/cli
-    mv bin/server.new bin/server
-    mv bin/cli.new bin/cli
+    go -C src build -ldflags "-X main.version=$(scripts/version.sh)" -o ../bin/wscli.new ./cmd/wscli
+    mv bin/weird-streamer.new bin/weird-streamer
+    mv bin/wscli.new bin/wscli
 fi
 
 touch .restart

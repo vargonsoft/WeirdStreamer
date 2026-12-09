@@ -16,7 +16,7 @@
 #                               put a backup's databases back (asks which; --with-config its
 #                               config.yml too), stopping and restarting the service around it
 #
-# Without the service, run the server with ./bin/server from this folder.
+# Without the service, run the server with ./bin/weird-streamer from this folder.
 set -euo pipefail
 cd "$(dirname "$0")"
 dir=$PWD
@@ -86,7 +86,7 @@ write_config() {
     fi
 
     # Libraries, the TMDB token and the rest are set in the web UI's Settings, as the admin.
-    ./bin/cli config init config.example.yml "${options[@]}"
+    ./bin/wscli config init config.example.yml "${options[@]}"
     echo "config.yml is owner-only: it holds the JWT secret."
 }
 
@@ -96,7 +96,7 @@ install_service() {
         return
     fi
     if ! command -v systemctl >/dev/null || [ ! -d /run/systemd/system ]; then
-        echo "This machine doesn't run systemd: start the server with ./bin/server instead." >&2
+        echo "This machine doesn't run systemd: start the server with ./bin/weird-streamer instead." >&2
         return 1
     fi
     [ -f config.yml ] || { echo "Write config.yml first: ./setup.sh" >&2; return 1; }
@@ -129,14 +129,14 @@ Type=simple
 User=$user
 Group=$group
 WorkingDirectory=$dir
-ExecStart="$dir/bin/server"
+ExecStart="$dir/bin/weird-streamer"
 # It stops its ffmpeg runs and closes the databases on SIGTERM
 TimeoutStopSec=20
 Restart=on-failure
 RestartSec=5
 # A process the kernel kills for memory (an ffmpeg) is killed alone: the server stays up
 OOMPolicy=continue
-# cli server restart exits with status 3: a clean exit, started again
+# wscli server restart exits with status 3: a clean exit, started again
 SuccessExitStatus=3
 RestartForceExitStatus=3
 $hardening
@@ -162,7 +162,7 @@ EOF
     service_running=1
     echo "Stop the server with: sudo systemctl stop $service"
     echo "Remove the service with: ./setup.sh remove-service"
-    echo "Restart the server (no sudo needed) with: bin/cli server restart"
+    echo "Restart the server (no sudo needed) with: bin/wscli server restart"
 }
 
 # Accounts by name or number, on Linux and macOS (which has no getent): user_ok and group_gid
@@ -283,7 +283,7 @@ install_launchd() {
     <string>$dir</string>
     <key>ProgramArguments</key>
     <array>
-        <string>$dir/bin/server</string>
+        <string>$dir/bin/weird-streamer</string>
     </array>
     <key>EnvironmentVariables</key>
     <dict>
@@ -292,7 +292,7 @@ install_launchd() {
     </dict>
     <key>RunAtLoad</key>
     <true/>
-    <!-- Started again if it stops on an error or to restart (cli server restart: status 3), not when it's stopped -->
+    <!-- Started again if it stops on an error or to restart (wscli server restart: status 3), not when it's stopped -->
     <key>KeepAlive</key>
     <dict>
         <key>SuccessfulExit</key>
@@ -326,13 +326,13 @@ PLIST
     echo "Read server logs with: tail -f $dir/var/server.out"
     echo "Auth and access logs are in the folder server.logsPath names in config.yml"
     echo "macOS refuses a service access to Desktop, Documents, Downloads, and removable and network"
-    echo "volumes until it's allowed: if a library is in one of those, add $dir/bin/server to System"
+    echo "volumes until it's allowed: if a library is in one of those, add $dir/bin/weird-streamer to System"
     echo "Settings › Privacy & Security › Full Disk Access, then restart the service. Shares mounted at"
     echo "login (Finder) aren't there at boot: until they're mounted, the libraries on them are empty."
     service_running=1
     echo "Stop the server with: sudo launchctl bootout system/$label"
     echo "Remove the service with: ./setup.sh remove-service"
-    echo "Restart the server (no sudo needed) with: bin/cli server restart"
+    echo "Restart the server (no sudo needed) with: bin/wscli server restart"
 }
 
 remove_service() {
@@ -579,7 +579,7 @@ upgrade() {
     tar -xzf "$work/$name" -C "$work" || { echo "Can't unpack the download." >&2; rm -rf "$work"; return 1; }
     local new
     new=$(find "$work" -mindepth 1 -maxdepth 1 -type d -name 'weirdstreamer-*' | head -1)
-    [ -x "$new/bin/server" ] || { echo "The download has no bin/server." >&2; rm -rf "$work"; return 1; }
+    [ -x "$new/bin/weird-streamer" ] || { echo "The download has no bin/weird-streamer." >&2; rm -rf "$work"; return 1; }
 
     # Asked before anything changes: a restart ends what's being watched.
     local restart=0 active
@@ -594,7 +594,7 @@ upgrade() {
 
     # The databases and config first, in case the new version isn't wanted after all.
     echo "== Backing up the databases"
-    ./bin/cli backup now || echo "No backup made (this version's cli can't); installing anyway."
+    ./bin/wscli backup now || echo "No backup made (this version's wscli can't); installing anyway."
 
     echo "== Installing $latest"
     rm -rf "$dir/.previous" && mkdir -p "$dir/.previous"
@@ -614,17 +614,17 @@ upgrade() {
     elif service_installed; then
         echo "The service is still running $current: restart it when no one is watching (./setup.sh service)."
     else
-        echo "Restart the server (./bin/server) to run $latest."
+        echo "Restart the server (./bin/weird-streamer) to run $latest."
     fi
 }
 
 # Whether this folder's server runs as a service (systemd or launchd).
 service_installed() {
-    if [ "$mac" = 1 ]; then [ -f "$plist_file" ] && grep -q "<string>$dir/bin/server</string>" "$plist_file"
-    else [ -f "$unit_file" ] && grep -q "^ExecStart=\"$dir/bin/server\"" "$unit_file"; fi
+    if [ "$mac" = 1 ]; then [ -f "$plist_file" ] && grep -q "<string>$dir/bin/weird-streamer</string>" "$plist_file"
+    else [ -f "$unit_file" ] && grep -q "^ExecStart=\"$dir/bin/weird-streamer\"" "$unit_file"; fi
 }
 
-# Puts a backup back (cli backup restore), with the server stopped: a service of this folder is
+# Puts a backup back (wscli backup restore), with the server stopped: a service of this folder is
 # stopped first (asking) and started again after.
 restore() {
     local file="" with_config="" arg
@@ -633,7 +633,7 @@ restore() {
     done
     if [ -z "$file" ]; then
         local list
-        list=$(./bin/cli backup list) || { echo "$list" >&2; return 1; }
+        list=$(./bin/wscli backup list) || { echo "$list" >&2; return 1; }
         echo "$list"
         local names=() name # (no mapfile: macOS's bash 3.2)
         while read -r name; do names+=("$name"); done < <(sed -n 's/^  \(weirdstreamer-backup-[^ ]*\).*/\1/p' <<<"$list")
@@ -655,7 +655,7 @@ restore() {
         else as_root systemctl stop "$service"; fi
     fi
     local ok=0
-    ./bin/cli backup restore "$file" $with_config || ok=1
+    ./bin/wscli backup restore "$file" $with_config || ok=1
     if [ "$was_running" = 1 ]; then
         echo "== Starting the server again"
         if [ "$mac" = 1 ]; then as_root launchctl bootstrap system "$plist_file"
@@ -674,7 +674,7 @@ restart_service() {
 # The Guide's extras (docs/GUIDE.md), listed with their checksums in guide-extras.tsv: voice-overs on
 # the credits (Piper, a pinned piper-tts in var/piper, and two announcers' voices in var/piper-voices:
 # about 180 MB with Piper's own) and the music under the Weather channel and the Guide channel's cards
-# (20 tracks, about 140 MB, in var/guide-music). Each is asked about; config.yml is set through bin/cli
+# (20 tracks, about 140 MB, in var/guide-music). Each is asked about; config.yml is set through bin/wscli
 # (guide.piperCommand and piperVoices, guide.musicPath). The files are in var/, which upgrades keep.
 #   guide_setup         ask, then install (a running service is restarted after, asking if someone watches)
 #   guide_setup flow    the same, from setup (the server isn't running yet)
@@ -747,7 +747,7 @@ guide_setup() {
     # Voice-overs: Piper in its own Python environment, and the announcers' voices
     if [ $have_piper = 1 ] && [ $have_voices = 1 ]; then
         echo "Voice-overs: Piper and its voices are installed."
-        if ! grep -q '^  piperCommand:' config.yml; then ./bin/cli config set-piper "$piper/bin/piper" "$voices" && changed=1; fi
+        if ! grep -q '^  piperCommand:' config.yml; then ./bin/wscli config set-piper "$piper/bin/piper" "$voices" && changed=1; fi
     elif ask_yes "Set up the Guide's voice-overs (\"Stay tuned for…\" over the credits): Piper and two voices, about 180 MB?" y; then
         if ! python_ok; then
             if [ "$apt" = 1 ] && ask_yes "Piper needs Python 3 with venv: install python3-venv (asks for sudo)?" y; then
@@ -763,7 +763,7 @@ guide_setup() {
             if { [ -x "$piper/bin/pip" ] || python3 -m venv "$piper"; } &&
                 "$piper/bin/pip" install -q --disable-pip-version-check --force-reinstall "piper-tts==$piper_version" &&
                 echo "Downloading the voices" && fetch_checked voice "$voices" && piper_works "$piper" "$voices"; then
-                ./bin/cli config set-piper "$piper/bin/piper" "$voices" && changed=1
+                ./bin/wscli config set-piper "$piper/bin/piper" "$voices" && changed=1
                 echo "Voice-overs are set up: the announcers and their fixes are in guide-voices.yml beside config.yml."
             else
                 echo "Setting up voice-overs failed (see above); ./setup.sh guide tries again." >&2
@@ -774,7 +774,7 @@ guide_setup() {
     # Music
     if [ $have_music = 1 ]; then
         echo "Music: the tracks are downloaded."
-        if ! grep -q '^  musicPath:' config.yml; then ./bin/cli config set-guide-music "$music" && changed=1; fi
+        if ! grep -q '^  musicPath:' config.yml; then ./bin/wscli config set-guide-music "$music" && changed=1; fi
     elif ask_yes "Download the Guide's music (Kevin MacLeod's smooth jazz, CC BY: 20 tracks, about 140 MB)?" y; then
         echo "Downloading the music"
         if fetch_checked music "$music"; then
@@ -783,10 +783,10 @@ guide_setup() {
                 printf '"%s" by Kevin MacLeod (incompetech.com), licensed under Creative Commons: By Attribution 4.0\n' \
                     "${name%.mp3}" >"$music/${name%.mp3}.txt"
             done < <(guide_extra music)
-            ./bin/cli config set-guide-music "$music" && changed=1
+            ./bin/wscli config set-guide-music "$music" && changed=1
         else
             echo "Some tracks couldn't be downloaded; ./setup.sh guide tries again (the rest play meanwhile)." >&2
-            ./bin/cli config set-guide-music "$music" && changed=1
+            ./bin/wscli config set-guide-music "$music" && changed=1
         fi
     fi
 
@@ -804,6 +804,60 @@ guide_setup() {
         echo "Restart the server for these to take effect."
     fi
 }
+
+# The programs were bin/server and bin/cli until 0.0.1.640. A package unpacked over an older one
+# leaves them beside bin/weird-streamer and bin/wscli: they're removed here. A service of this folder
+# that still starts bin/server is pointed at bin/weird-streamer first (asking: that restarts it);
+# while it isn't, bin/server stays, and the next run of setup.sh asks again.
+old_names() {
+    [ -x bin/weird-streamer ] || return 0
+    local file=$unit_file old="ExecStart=\"$dir/bin/server\"" new="ExecStart=\"$dir/bin/weird-streamer\""
+    if [ "$mac" = 1 ]; then
+        file=$plist_file old="<string>$dir/bin/server</string>" new="<string>$dir/bin/weird-streamer</string>"
+    fi
+    if [ -f "$file" ] && grep -qF "$old" "$file"; then
+        echo "The service still starts bin/server, which is bin/weird-streamer now."
+        local active prompt="Point it at bin/weird-streamer and restart the server?" default=y
+        active=$(active_streams)
+        if [ "${active:-0}" -gt 0 ]; then
+            prompt="$active stream(s) are being watched; restarting the server ends them. Point the service at bin/weird-streamer and restart it now?"
+            default=n
+        fi
+        if ! ask_yes "$prompt" "$default"; then
+            echo "Left as it is: bin/server stays until then."
+            return 0
+        fi
+        local tmp
+        tmp=$(mktemp)
+        while IFS= read -r line || [ -n "$line" ]; do
+            line=${line//"$old"/"$new"}
+            printf '%s\n' "$line"
+        done <"$file" >"$tmp"
+        echo "== Updating $file (asks for sudo)"
+        if [ "$mac" = 1 ]; then
+            as_root install -m 644 -o root -g wheel "$tmp" "$file"
+            as_root launchctl bootout "system/$label" 2>/dev/null || true
+            as_root launchctl bootstrap system "$file"
+        else
+            as_root install -m 644 "$tmp" "$file"
+            as_root systemctl daemon-reload
+            as_root systemctl restart "$service"
+        fi
+        rm -f "$tmp"
+        [ -f "$service.service" ] && [ "$mac" = 0 ] && cp "$file" "$service.service"
+        [ -f "$label.plist" ] && [ "$mac" = 1 ] && cp "$file" "$label.plist"
+    fi
+    local f
+    for f in bin/server bin/cli; do
+        [ -e "$f" ] || continue
+        rm -f "$f" && echo "Removed $f (the programs are bin/weird-streamer and bin/wscli now)."
+    done
+}
+
+case "${1:-}" in
+    -h|--help|remove-service) ;;
+    *) old_names ;;
+esac
 
 case "${1:-}" in
     service) install_service; exit ;;
@@ -919,7 +973,7 @@ echo "== Admin user"
 admin=""
 if ask_yes "Create an admin user now?" y; then
     admin=$(ask "Admin username" "admin")
-    ./bin/cli user create "$admin" --admin
+    ./bin/wscli user create "$admin" --admin
 fi
 
 echo "== The Guide's voice-overs and music (optional)"
@@ -975,7 +1029,7 @@ echo "for movie and TV libraries) while there are none."
 if [ "$service_running" = 1 ]; then
     offer_browser
 elif ask_yes "Start the server now, in this terminal (Ctrl-C stops it)?" y; then
-    ./bin/server &
+    ./bin/weird-streamer &
     server=$!
     if wait_for_server; then
         offer_browser
@@ -984,5 +1038,5 @@ elif ask_yes "Start the server now, in this terminal (Ctrl-C stops it)?" y; then
     fi
     wait "$server"
 else
-    echo "Start it with ./bin/server (from this folder). ./setup.sh service sets it up to start at boot."
+    echo "Start it with ./bin/weird-streamer (from this folder). ./setup.sh service sets it up to start at boot."
 fi

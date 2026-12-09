@@ -72,7 +72,7 @@ fi
 
 echo ""
 echo "=== Verification Checklist ==="
-echo "✓ Check server binary date: ls -lah ./bin/server"
+echo "✓ Check server binary date: ls -lah ./bin/weird-streamer"
 echo "✓ Check if 'getMediaTypeFromExtension' exists: grep -n getMediaTypeFromExtension src/internal/handlers/media.go"
-echo "✓ Restart server to load new code: killall server && ./bin/server"
+echo "✓ Restart server to load new code: killall weird-streamer && ./bin/weird-streamer"
 echo "✓ Check server logs for errors during browsing"

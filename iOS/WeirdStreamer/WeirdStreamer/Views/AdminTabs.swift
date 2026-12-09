@@ -217,7 +217,7 @@ struct ServerSettingsTab: View {
     /// Backups: the schedule, Back up now, and the backups made.
     @ViewBuilder private var backupSection: some View {
         SectionTitle(text: "Backups")
-        Text("Both databases (accounts, watch progress, matches, marked intros and credits) and config.yml. Restore one with bin/cli backup restore, with the server stopped.")
+        Text("Both databases (accounts, watch progress, matches, marked intros and credits) and config.yml. Restore one with bin/wscli backup restore, with the server stopped.")
             .font(.caption).foregroundStyle(Palette.muted)
         OptionMenu(label: "Back up", options: BackupSettings.schedules, value: $backupSchedule)
         if backupSchedule == "weekly" {

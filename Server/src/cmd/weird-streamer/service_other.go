@@ -4,7 +4,7 @@ package main
 
 import "context"
 
-// runService is Windows' (cli service install); elsewhere systemd and launchd run the server
+// runService is Windows' (wscli service install); elsewhere systemd and launchd run the server
 // as a program, so it's never a service here.
 func runService(func(context.Context)) bool { return false }
 

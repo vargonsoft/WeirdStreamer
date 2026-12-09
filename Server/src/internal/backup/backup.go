@@ -1,6 +1,6 @@
 // Package backup copies the server's databases and config.yml into one .tar.gz in the backup
 // folder (database.backupPath), on the schedule Settings sets (database.backupSchedule, Time,
-// Day) and on demand, keeping the newest backupKeep, and restores one (cli backup restore).
+// Day) and on demand, keeping the newest backupKeep, and restores one (wscli backup restore).
 //
 // A backup holds users.db and media.db (consistent copies, made while the server runs: SQLite's
 // VACUUM INTO), config.yml and manifest.json (the server's version and when). It's readable by

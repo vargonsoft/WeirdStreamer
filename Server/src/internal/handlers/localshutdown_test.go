@@ -9,7 +9,7 @@ import (
 	"github.com/weirdstreamer/server/internal/media"
 )
 
-// cli server stop|restart: only this machine with the key, refused while someone watches unless
+// wscli server stop|restart: only this machine with the key, refused while someone watches unless
 // forced, and the stop or restart asked for is the one done.
 func TestLocalShutdown(t *testing.T) {
 	oldKey, oldShutdown := localKey, Shutdown

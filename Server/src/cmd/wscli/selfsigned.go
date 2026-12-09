@@ -78,10 +78,10 @@ func writeSelfSigned(dir, host string) error {
 	return os.WriteFile(certPath, certPEM, 0o644)
 }
 
-// handleSelfSigned is `cli config self-signed <dir> [host]`.
+// handleSelfSigned is `wscli config self-signed <dir> [host]`.
 func handleSelfSigned(args []string) {
 	if len(args) < 1 || args[0] == "" {
-		fmt.Fprintln(os.Stderr, "Usage: cli config self-signed <dir> [host]   (host: this machine's name by default)")
+		fmt.Fprintln(os.Stderr, "Usage: wscli config self-signed <dir> [host]   (host: this machine's name by default)")
 		os.Exit(2)
 	}
 	dir := args[0]

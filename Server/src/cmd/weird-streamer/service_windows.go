@@ -12,14 +12,14 @@ import (
 	"golang.org/x/sys/windows/svc"
 )
 
-// asService is set when Windows' service manager started the server (cli service install).
+// asService is set when Windows' service manager started the server (wscli service install).
 var asService bool
 
 // runService runs serve as a Windows service when the service manager started this process, and
 // returns true once it has stopped; false when started some other way (a console). The service
-// works from the package's folder (bin\server.exe's parent), as setup.sh's systemd unit does: a
+// works from the package's folder (bin\weird-streamer.exe's parent), as setup.sh's systemd unit does: a
 // service starts in System32, and config.yml and the data folders are relative to the package.
-// Windows' Stop (and shutting down) stops it cleanly; cli server stop ends it as stopped, and cli
+// Windows' Stop (and shutting down) stops it cleanly; wscli server stop ends it as stopped, and wscli
 // server restart exits with RestartExitCode, which the service's recovery actions start again.
 func runService(serve func(context.Context)) bool {
 	is, err := svc.IsWindowsService()
@@ -53,7 +53,7 @@ func (s *service) Execute(_ []string, requests <-chan svc.ChangeRequest, status 
 	for {
 		select {
 		case <-done:
-			return false, 0 // cli server stop
+			return false, 0 // wscli server stop
 		case r := <-requests:
 			switch r.Cmd {
 			case svc.Interrogate:

@@ -70,7 +70,7 @@ On ARM, use the `linux-arm64` package. The Linux packages need glibc 2.34 or lat
 [ffmpeg](#ffmpeg)), and HEIC photos need `heif-convert` (see [HEIC photos](#heic-photos)).
 
 The service is a systemd one. `./setup.sh service` installs it later, and `./setup.sh
-remove-service` removes it. Without it, run `./bin/server` from the server's folder.
+remove-service` removes it. Without it, run `./bin/weird-streamer` from the server's folder.
 
 Setup asks which user and group the service runs as. Each can be a name or a number, and the
 default is you. Another account needs the server's folder, so setup offers to give it the folder. If
@@ -126,7 +126,7 @@ Read server logs with: journalctl -u weirdstreamer -f
 Auth and access logs are in the folder server.logsPath names in config.yml
 Stop the server with: sudo systemctl stop weirdstreamer
 Remove the service with: ./setup.sh remove-service
-Restart the server (no sudo needed) with: bin/cli server restart
+Restart the server (no sudo needed) with: bin/wscli server restart
 
 The web UI: https://localhost:9000 (from other devices: https://192.168.1.20:9000)
 With a self-signed certificate, the browser asks you to accept it first.
@@ -169,7 +169,7 @@ The service is a launchd one (`/Library/LaunchDaemons/com.weirdstreamer.server.p
 boot before anyone logs in. Setup asks which user and group it runs as, as on Linux.
 
 macOS doesn't let a service read Desktop, Documents, Downloads, or external and network drives until
-it's allowed. If a library is in one of those, add the package's `bin/server` to System Settings ›
+it's allowed. If a library is in one of those, add the package's `bin/weird-streamer` to System Settings ›
 Privacy & Security › Full Disk Access, then restart the server. Shares you mount in Finder when you
 log in aren't there at boot, so their libraries stay empty until they're mounted.
 
@@ -204,16 +204,16 @@ Installing the service needs an administrator PowerShell. If you ran `setup.cmd`
 already installed it. Otherwise, open an administrator PowerShell in the server's folder and run:
 
 ```powershell
-.\bin\cli.exe service install
+.\bin\wscli.exe service install
 ```
 
 It asks for your Windows password once, to give to the service. To remove the service:
 
 ```powershell
-.\bin\cli.exe service remove
+.\bin\wscli.exe service remove
 ```
 
-To run the server without the service, run `.\bin\server.exe` from the server's folder.
+To run the server without the service, run `.\bin\weird-streamer.exe` from the server's folder.
 
 To set up the Guide's voice-overs and music later, run `.\setup.cmd guide`.
 
@@ -428,7 +428,7 @@ go vet ./internal/... ./cmd/... && go test ./internal/...
 
 | Folder | What's in it |
 | --- | --- |
-| `Server/src` | The Go server and its CLI (`cmd/server`, `cmd/cli`, `internal/…`) |
+| `Server/src` | The Go server and its CLI (`cmd/weird-streamer`, `cmd/wscli`, `internal/…`) |
 | `Server/web` | The web UI (HTML, CSS and JavaScript, no build step) |
 | `Server/scripts`, `Server/package` | Building, running and setting up the server |
 | `Server/docker` | Running the server in a container |

@@ -18,7 +18,7 @@
 #                               put a backup back (asks which one without <file>)
 #   setup.ps1 help              this text
 #
-# Without the service, run the server with .\bin\server.exe from this folder.
+# Without the service, run the server with .\bin\weird-streamer.exe from this folder.
 
 param([string]$Command = '', [string]$File = '', [switch]$Check, [switch]$WithConfig)
 
@@ -42,12 +42,12 @@ function Fail($message) {
     exit 1
 }
 
-# Invoke-Cli runs bin\cli.exe with these arguments in this window and returns its exit status. Not with
-# & (which would pipe its output inside a function): the cli asks for passwords on the console,
+# Invoke-Cli runs bin\wscli.exe with these arguments in this window and returns its exit status. Not with
+# & (which would pipe its output inside a function): wscli asks for passwords on the console,
 # and its "Password: " prompt (no newline) wouldn't show through a pipe.
 function Invoke-Cli {
     $quoted = ($args | ForEach-Object { '"' + ($_ -replace '"', '\"') + '"' }) -join ' '
-    $p = Start-Process -FilePath (Join-Path $PSScriptRoot 'bin\cli.exe') -ArgumentList $quoted `
+    $p = Start-Process -FilePath (Join-Path $PSScriptRoot 'bin\wscli.exe') -ArgumentList $quoted `
         -WorkingDirectory $PSScriptRoot -NoNewWindow -Wait -PassThru
     return $p.ExitCode
 }
@@ -61,11 +61,11 @@ function Test-Elevated {
 # This folder's server's Windows service, or $null (another folder's service of that name isn't ours).
 function Get-OurService {
     $svc = Get-CimInstance Win32_Service -Filter "Name='WeirdStreamer'" -ErrorAction SilentlyContinue
-    if ($svc -and $svc.PathName -and $svc.PathName.ToLower().Contains((Join-Path $PSScriptRoot 'bin\server.exe').ToLower())) { return $svc }
+    if ($svc -and $svc.PathName -and $svc.PathName.ToLower().Contains((Join-Path $PSScriptRoot 'bin\weird-streamer.exe').ToLower())) { return $svc }
     return $null
 }
 
-# Restarts a running service of this folder's server (cli server restart: no administrator needed,
+# Restarts a running service of this folder's server (wscli server restart: no administrator needed,
 # the service's recovery actions start it again), asking first if someone is watching.
 function Restart-OurService($why) {
     $svc = Get-OurService
@@ -74,7 +74,7 @@ function Restart-OurService($why) {
     if ($status -eq 2 -and (AskYes 'Restarting the server ends what''s being watched. Restart it now?' $false)) {
         $status = Invoke-Cli server restart --force
     }
-    if ($status -ne 0) { Write-Host "Restart the server when no one is watching (.\bin\cli.exe server restart) $why." }
+    if ($status -ne 0) { Write-Host "Restart the server when no one is watching (.\bin\wscli.exe server restart) $why." }
 }
 
 function Step-FFmpeg {
@@ -125,7 +125,7 @@ function Step-Admin {
     if (-not (AskYes 'Create the admin user now?' $true)) { return }
     $admin = Ask 'Admin username' 'admin'
     if ((Invoke-Cli user create $admin --admin) -ne 0) {
-        Write-Host "Couldn't create $admin (see above). Add it later with: .\bin\cli.exe user create $admin --admin" -ForegroundColor Yellow
+        Write-Host "Couldn't create $admin (see above). Add it later with: .\bin\wscli.exe user create $admin --admin" -ForegroundColor Yellow
     }
 }
 
@@ -138,7 +138,7 @@ function Step-Service {
     } else {
         Write-Host 'Installing a service needs an administrator PowerShell: open one (Run as administrator), then run:'
         Write-Host "  cd `"$PSScriptRoot`""
-        Write-Host '  .\bin\cli.exe service install'
+        Write-Host '  .\bin\wscli.exe service install'
     }
     return $true
 }
@@ -165,7 +165,7 @@ function Step-Address {
 # guide step: voice-overs on the credits (Piper, a pinned piper-tts in var\piper, and two announcers'
 # voices in var\piper-voices: about 180 MB with Piper's own) and the music under the Weather channel and
 # the Guide channel's cards (20 tracks, about 140 MB, in var\guide-music). Each is asked about;
-# config.yml is set through bin\cli.exe. $Mode: ask (a running service restarts after), flow (from
+# config.yml is set through bin\wscli.exe. $Mode: ask (a running service restarts after), flow (from
 # setup: the server isn't running yet) or check (only report).
 $PiperVersion = '1.8.0'
 
@@ -389,9 +389,9 @@ function Step-Upgrade($Mode) {
         Fail "Can't unpack the download."
     }
     $new = Get-ChildItem -Path $work -Directory -Filter 'weirdstreamer-*' | Select-Object -First 1
-    if (-not $new -or -not (Test-Path (Join-Path $new.FullName 'bin\server.exe'))) {
+    if (-not $new -or -not (Test-Path (Join-Path $new.FullName 'bin\weird-streamer.exe'))) {
         Remove-Item -Recurse -Force -ErrorAction SilentlyContinue $work
-        Fail 'The download has no bin\server.exe.'
+        Fail 'The download has no bin\weird-streamer.exe.'
     }
 
     # The databases and config first, in case the new version isn't wanted after all.
@@ -426,11 +426,11 @@ function Step-Upgrade($Mode) {
     Restart-OurService "to run $latest"
 }
 
-# Puts a backup back (cli backup restore), with the server stopped: a running service of this folder
+# Puts a backup back (wscli backup restore), with the server stopped: a running service of this folder
 # is stopped first and started again after, which needs an administrator PowerShell.
 function Step-Restore($file, $withConfig) {
     if (-not $file) {
-        $list = & (Join-Path $PSScriptRoot 'bin\cli.exe') backup list 2>&1
+        $list = & (Join-Path $PSScriptRoot 'bin\wscli.exe') backup list 2>&1
         $list | ForEach-Object { Write-Host $_ }
         $names = @($list | ForEach-Object { if ("$_" -match '^\s+(weirdstreamer-backup-\S+)') { $matches[1] } })
         if ($names.Count -eq 0) { exit 1 }
@@ -480,6 +480,59 @@ function Show-Help {
     Write-Host '  help              this text'
 }
 
+# The programs were bin\server.exe and bin\cli.exe until 0.0.1.640. A package unzipped over an older
+# one leaves them beside bin\weird-streamer.exe and bin\wscli.exe: they're removed here. A service of
+# this folder that still runs bin\server.exe is pointed at bin\weird-streamer.exe first, with its
+# firewall rule (an administrator PowerShell; asking, as that restarts it); while it isn't,
+# bin\server.exe stays, and the next run of setup.cmd asks again. setup.sh's old_names does the same.
+function Step-OldNames {
+    $new = Join-Path $PSScriptRoot 'bin\weird-streamer.exe'
+    $old = Join-Path $PSScriptRoot 'bin\server.exe'
+    if (-not (Test-Path $new)) { return }
+    $svc = Get-CimInstance Win32_Service -Filter "Name='WeirdStreamer'" -ErrorAction SilentlyContinue
+    if ($svc -and $svc.PathName -and $svc.PathName.ToLower().Contains($old.ToLower())) {
+        Write-Host 'The service still runs bin\server.exe, which is bin\weird-streamer.exe now.'
+        if (-not (Test-Elevated)) {
+            Write-Host 'Pointing it at bin\weird-streamer.exe needs an administrator PowerShell: run setup.cmd from one. bin\server.exe stays until then.'
+            return
+        }
+        if (-not (AskYes 'Point it at bin\weird-streamer.exe and restart the server?' $true)) {
+            Write-Host 'Left as it is: bin\server.exe stays until then.'
+            return
+        }
+        $path = $svc.PathName -replace [regex]::Escape($old), $new
+        $result = Invoke-CimMethod -InputObject $svc -MethodName Change -Arguments @{ PathName = $path }
+        if ($result.ReturnValue -ne 0) {
+            Write-Host "Windows didn't change the service (error $($result.ReturnValue)): bin\server.exe stays." -ForegroundColor Yellow
+            return
+        }
+        $out = & netsh advfirewall firewall set rule 'name=WeirdStreamer server' new "program=$new" 2>&1
+        if ($LASTEXITCODE -ne 0) { Write-Host "Warning: couldn't change the server's firewall rule: $out" -ForegroundColor Yellow }
+        Write-Host 'The service runs bin\weird-streamer.exe now.'
+        if ($svc.State -eq 'Running') {
+            Restart-OurService 'to run bin\weird-streamer.exe'
+            # The old server exits before the service starts the new one
+            for ($i = 0; $i -lt 20 -and (Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $old }); $i++) { Start-Sleep -Milliseconds 500 }
+        }
+    }
+    foreach ($name in 'server.exe', 'cli.exe') {
+        $f = Join-Path $PSScriptRoot "bin\$name"
+        if (-not (Test-Path $f)) { continue }
+        Remove-Item -Force $f -ErrorAction SilentlyContinue
+        if (Test-Path $f) {
+            # Still running (a server not yet restarted): Windows renames a running program, so it goes to .previous
+            $keep = Join-Path $PSScriptRoot '.previous\bin'
+            New-Item -ItemType Directory -Force $keep | Out-Null
+            Move-Item -Force $f (Join-Path $keep $name)
+            Write-Host "Moved bin\$name to .previous\bin (it's running; the programs are bin\weird-streamer.exe and bin\wscli.exe now)."
+        } else {
+            Write-Host "Removed bin\$name (the programs are bin\weird-streamer.exe and bin\wscli.exe now)."
+        }
+    }
+}
+
+if ($Command -notin @('help', 'remove-service')) { Step-OldNames }
+
 switch ($Command) {
     '' {
         Step-FFmpeg
@@ -495,9 +548,9 @@ switch ($Command) {
         Step-Address
         if ($startNow) {
             Write-Host ''
-            & .\bin\server.exe
+            & .\bin\weird-streamer.exe
         } elseif (-not $service) {
-            Write-Host 'Start it with .\bin\server.exe (from this folder). setup.cmd service sets it up to start at boot.'
+            Write-Host 'Start it with .\bin\weird-streamer.exe (from this folder). setup.cmd service sets it up to start at boot.'
         }
     }
     'service' {

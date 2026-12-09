@@ -25,7 +25,7 @@ fi
 echo "== Checking what the server needs"
 # A release package comes built: then Go and gcc aren't needed.
 build_needed=1
-[ -x bin/server ] && [ -x bin/cli ] && build_needed=0
+[ -x bin/weird-streamer ] && [ -x bin/wscli ] && build_needed=0
 missing=() packages=()
 if [ "$build_needed" = 1 ] && ! command -v gcc >/dev/null; then missing+=(gcc); packages+=(build-essential); fi
 command -v ffmpeg >/dev/null || { missing+=(ffmpeg); packages+=(ffmpeg); }
@@ -67,7 +67,7 @@ if [ "$need_go" = 1 ]; then
 fi
 
 # The CLI writes the config (and creates the admin user)
-if [ ! -x bin/cli ]; then
+if [ ! -x bin/wscli ]; then
     echo "== Building"
     scripts/build.sh
 fi
@@ -128,13 +128,13 @@ fi
 for entry in ${libraries[@]+"${libraries[@]}"}; do
     options+=(-library "$entry")
 done
-WEIRDSTREAMER_TMDB_TOKEN=${tmdb_token:-} ./bin/cli config init config.example.yml "${options[@]}"
+WEIRDSTREAMER_TMDB_TOKEN=${tmdb_token:-} ./bin/wscli config init config.example.yml "${options[@]}"
 echo "config.yml is owner-only: it holds the JWT secret."
 
 echo "== Admin user"
 if ask_yes "Create an admin user now?" y; then
     admin=$(ask "Admin username" "admin")
-    ./bin/cli user create "$admin" --admin --group parents
+    ./bin/wscli user create "$admin" --admin --group parents
 fi
 
 echo

@@ -5,7 +5,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-if [ ! -x bin/server ] || [ ! -x bin/cli ]; then
+if [ ! -x bin/weird-streamer ] || [ ! -x bin/wscli ]; then
     scripts/build.sh
 fi
 if [ ! -f config.yml ]; then

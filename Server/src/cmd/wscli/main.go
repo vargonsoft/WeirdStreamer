@@ -119,46 +119,46 @@ func main() {
 func printUsage() {
 	fmt.Println("Media Server CLI")
 	fmt.Println("\nUsage:")
-	fmt.Println("  cli user create <username> [--group <group>] [--admin] - Create a new user (default: the first group)")
-	fmt.Println("  cli user list                                          - List all users")
-	fmt.Println("  cli user delete <username>                             - Delete a user")
-	fmt.Println("  cli user change-password <username>                    - Change user password")
-	fmt.Println("  cli user set-group <username> <group>                  - Set user group")
+	fmt.Println("  wscli user create <username> [--group <group>] [--admin] - Create a new user (default: the first group)")
+	fmt.Println("  wscli user list                                          - List all users")
+	fmt.Println("  wscli user delete <username>                             - Delete a user")
+	fmt.Println("  wscli user change-password <username>                    - Change user password")
+	fmt.Println("  wscli user set-group <username> <group>                  - Set user group")
 	fmt.Println("  cli scan                                               - Scan media directories")
-	fmt.Println("  cli trickplay [options]                                - Generate trickplay frames")
+	fmt.Println("  wscli trickplay [options]                                - Generate trickplay frames")
 	fmt.Println("      --video <path>                                     - Generate for a specific video")
 	fmt.Println("      --dir <path>                                       - Generate for all videos in a directory")
 	fmt.Println("      --library <name>                                   - Generate for a specific media library")
 	fmt.Println("      (no options)                                       - Generate for all videos in database")
-	fmt.Println("  cli trickplay clean                                    - Remove trickplay images for non-existent paths")
+	fmt.Println("  wscli trickplay clean                                    - Remove trickplay images for non-existent paths")
 	fmt.Println("  cli cleanup [--force]                                  - Forget files that are gone (thumbnails, frames too)")
 	fmt.Println("      --force                                            - Even from a library losing more than half its files")
-	fmt.Println("  cli config init <template> [options]                   - Write a new config (CONFIG_PATH, else")
+	fmt.Println("  wscli config init <template> [options]                   - Write a new config (CONFIG_PATH, else")
 	fmt.Println("                                                           config.yml) from the template")
 	fmt.Println("                                                           (config.example.yml); -h for the options")
-	fmt.Println("  cli config self-signed <dir> [host]                    - Write a self-signed cert.pem and key.pem")
+	fmt.Println("  wscli config self-signed <dir> [host]                    - Write a self-signed cert.pem and key.pem")
 	fmt.Println("                                                           there (HTTPS; for host, localhost, 127.0.0.1)")
-	fmt.Println("  cli config tidy [--check]                              - Rewrite config.yml one setting a line (settings")
+	fmt.Println("  wscli config tidy [--check]                              - Rewrite config.yml one setting a line (settings")
 	fmt.Println("                                                           written on one line, {…} and […], as blocks),")
 	fmt.Println("                                                           comments kept; the original is kept as")
 	fmt.Println("                                                           config.yml.before-tidy; --check only says whether")
 	fmt.Println("                                                           it would change")
-	fmt.Println("  cli config add-path <path>                             - Add media directory")
-	fmt.Println("  cli config list-paths                                  - List media directories")
-	fmt.Println("  cli config set-cjk-font <path>                         - Set media.cjkFontPath (\"\" for the default)")
-	fmt.Println("  cli config set-subset-command <command>                - Set media.subsetCommand (\"\" for the default)")
-	fmt.Println("  cli config set-piper <command> <voices folder>         - Set guide.piperCommand and piperVoices, for the")
+	fmt.Println("  wscli config add-path <path>                             - Add media directory")
+	fmt.Println("  wscli config list-paths                                  - List media directories")
+	fmt.Println("  wscli config set-cjk-font <path>                         - Set media.cjkFontPath (\"\" for the default)")
+	fmt.Println("  wscli config set-subset-command <command>                - Set media.subsetCommand (\"\" for the default)")
+	fmt.Println("  wscli config set-piper <command> <voices folder>         - Set guide.piperCommand and piperVoices, for the")
 	fmt.Println("                                                           Guide's voice-overs (\"\" \"\" for none)")
-	fmt.Println("  cli config set-guide-music <folder>                    - Set guide.musicPath (\"\" for the default)")
-	fmt.Println("  cli server restart [--force]                           - Restart the server running here (no root needed;")
+	fmt.Println("  wscli config set-guide-music <folder>                    - Set guide.musicPath (\"\" for the default)")
+	fmt.Println("  wscli server restart [--force]                           - Restart the server running here (no root needed;")
 	fmt.Println("                                                           --force even while someone is watching)")
-	fmt.Println("  cli server stop [--force]                              - Stop it (a service starts it again only when told)")
-	fmt.Println("  cli service install [--user <DOMAIN\\name>]             - Windows: run the server as a service, as this")
+	fmt.Println("  wscli server stop [--force]                              - Stop it (a service starts it again only when told)")
+	fmt.Println("  wscli service install [--user <DOMAIN\\name>]             - Windows: run the server as a service, as this")
 	fmt.Println("                                                           user (asks for the account's password), at boot")
-	fmt.Println("  cli service remove | start | stop | status             - Windows: remove, start, stop or show it")
-	fmt.Println("  cli backup now                                         - Back up the databases and config.yml now")
-	fmt.Println("  cli backup list                                        - List the backups (database.backupPath)")
-	fmt.Println("  cli backup restore <file> [--with-config]              - Put a backup's databases back (the server")
+	fmt.Println("  wscli service remove | start | stop | status             - Windows: remove, start, stop or show it")
+	fmt.Println("  wscli backup now                                         - Back up the databases and config.yml now")
+	fmt.Println("  wscli backup list                                        - List the backups (database.backupPath)")
+	fmt.Println("  wscli backup restore <file> [--with-config]              - Put a backup's databases back (the server")
 	fmt.Println("                                                           stopped); --with-config its config.yml too")
 }
 
@@ -258,7 +258,7 @@ func handleUserCommand(db *database.DB, args []string) {
 
 	case "set-group":
 		if len(args) < 3 {
-			fmt.Println("Usage: cli user set-group <username> <group>")
+			fmt.Println("Usage: wscli user set-group <username> <group>")
 			os.Exit(1)
 		}
 		username := args[1]
@@ -451,7 +451,7 @@ func handleConfigCommand(args []string) {
 	case "set-cjk-font", "set-subset-command":
 		// The CJK subtitle font and its subsetter (setup.sh sets them when it installs them)
 		if len(args) != 2 {
-			fmt.Printf("Usage: cli config %s <value>\n", subcommand)
+			fmt.Printf("Usage: wscli config %s <value>\n", subcommand)
 			os.Exit(1)
 		}
 		key := "cjkFontPath"
@@ -469,7 +469,7 @@ func handleConfigCommand(args []string) {
 	case "set-piper":
 		// The Guide's voice-overs: Piper and its voices (setup.sh's Guide step sets them when it installs them)
 		if len(args) != 3 {
-			fmt.Println("Usage: cli config set-piper <command> <voices folder>")
+			fmt.Println("Usage: wscli config set-piper <command> <voices folder>")
 			os.Exit(1)
 		}
 		config.GlobalConfig.Guide.PiperCommand, config.GlobalConfig.Guide.PiperVoices = args[1], args[2]
@@ -480,7 +480,7 @@ func handleConfigCommand(args []string) {
 
 	case "set-guide-music":
 		if len(args) != 2 {
-			fmt.Println("Usage: cli config set-guide-music <folder>")
+			fmt.Println("Usage: wscli config set-guide-music <folder>")
 			os.Exit(1)
 		}
 		config.GlobalConfig.Guide.MusicPath = args[1]
@@ -503,7 +503,7 @@ func handleConfigCommand(args []string) {
 func initConfig(args []string, path string) {
 	fs := flag.NewFlagSet("config init", flag.ExitOnError)
 	fs.Usage = func() {
-		fmt.Fprintln(os.Stderr, "Usage: cli config init <template> [options]")
+		fmt.Fprintln(os.Stderr, "Usage: wscli config init <template> [options]")
 		fs.PrintDefaults()
 	}
 	name := fs.String("name", "", "the server's name, which the apps show (default: the template's)")
@@ -628,7 +628,7 @@ func newPassword(prompt, confirm string) string {
 	return password
 }
 
-// tidyConfig is "cli config tidy [--check]": config.Tidy on the config file.
+// tidyConfig is "wscli config tidy [--check]": config.Tidy on the config file.
 func tidyConfig(args []string, configPath string) {
 	check := false
 	for _, a := range args {
@@ -636,7 +636,7 @@ func tidyConfig(args []string, configPath string) {
 		case "--check":
 			check = true
 		default:
-			log.Fatalf("Unknown option %q (cli config tidy [--check])", a)
+			log.Fatalf("Unknown option %q (wscli config tidy [--check])", a)
 		}
 	}
 	_, changed, err := config.Tidy(configPath, !check)
@@ -646,7 +646,7 @@ func tidyConfig(args []string, configPath string) {
 	case !changed:
 		fmt.Printf("%s is tidy already.\n", configPath)
 	case check:
-		fmt.Printf("%s has settings written on one line; cli config tidy rewrites them.\n", configPath)
+		fmt.Printf("%s has settings written on one line; wscli config tidy rewrites them.\n", configPath)
 		os.Exit(1)
 	default:
 		fmt.Printf("Tidied %s (the original is %s.before-tidy). A running server reads it when it next starts.\n", configPath, configPath)

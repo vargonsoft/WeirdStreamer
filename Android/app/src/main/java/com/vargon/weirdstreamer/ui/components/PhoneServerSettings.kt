@@ -334,7 +334,7 @@ fun ServerSettingsTab(server: ServerRepository, onPlay: (path: String, name: Str
             item { SectionTitle("Backups") }
             item {
                 Text("Both databases (accounts, watch progress, matches, marked intros and credits) and config.yml. " +
-                    "Restore one with bin/cli backup restore, with the server stopped.",
+                    "Restore one with bin/wscli backup restore, with the server stopped.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     LibraryOptionMenu("Back up", BackupSettings.schedules, m.backupSchedule) { m.backupSchedule = it }

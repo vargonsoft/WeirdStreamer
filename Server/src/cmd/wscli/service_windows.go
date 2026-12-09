@@ -22,19 +22,19 @@ import (
 const (
 	serviceName    = "WeirdStreamer"
 	firewallRule   = "WeirdStreamer server"
-	serviceUsage   = "Usage: cli service install [--user <DOMAIN\\name>] | remove | start | stop | status"
+	serviceUsage   = "Usage: wscli service install [--user <DOMAIN\\name>] | remove | start | stop | status"
 	logonAsService = "SeServiceLogonRight"
 
 	// How to start and stop the server's service, for messages.
-	startHint = "cli service start"
-	stopHint  = "cli service stop"
+	startHint = "wscli service start"
+	stopHint  = "wscli service stop"
 )
 
 // handleServiceCommand installs, removes, starts, stops or shows the Windows service that runs
-// this package's bin\server.exe: as the user who installs it (Windows asks for the account's
+// this package's bin\weird-streamer.exe: as the user who installs it (Windows asks for the account's
 // password to start it; it's handed to Windows and kept nowhere here), from the package folder,
 // started at boot once the network is up, and started again after it stops by itself (a crash, or
-// cli server restart). Installing also lets the server through Windows Firewall. An elevated
+// wscli server restart). Installing also lets the server through Windows Firewall. An elevated
 // (administrator) prompt is needed for install, remove, start and stop.
 func handleServiceCommand(args []string) {
 	if len(args) < 1 {
@@ -73,19 +73,19 @@ func handleServiceCommand(args []string) {
 	}
 }
 
-// packageServer is the server beside this cli (bin\server.exe), and the package folder.
+// packageServer is the server beside this wscli (bin\weird-streamer.exe), and the package folder.
 func packageServer() (exe, dir string, err error) {
 	self, err := os.Executable()
 	if err != nil {
 		return "", "", err
 	}
-	exe = filepath.Join(filepath.Dir(self), "server.exe")
+	exe = filepath.Join(filepath.Dir(self), "weird-streamer.exe")
 	if _, err := os.Stat(exe); err != nil {
-		return "", "", fmt.Errorf("no server.exe beside cli.exe: %w", err)
+		return "", "", fmt.Errorf("no weird-streamer.exe beside wscli.exe: %w", err)
 	}
 	dir = filepath.Dir(filepath.Dir(exe))
 	if _, err := os.Stat(filepath.Join(dir, "config.yml")); err != nil {
-		return "", "", fmt.Errorf("no config.yml in %s (the service runs the server there): write one first, cli config init", dir)
+		return "", "", fmt.Errorf("no config.yml in %s (the service runs the server there): write one first, wscli config init", dir)
 	}
 	return exe, dir, nil
 }
@@ -109,7 +109,7 @@ func installService(account string) error {
 	defer m.Disconnect()
 	if s, err := m.OpenService(serviceName); err == nil {
 		s.Close()
-		return fmt.Errorf("the %s service is already installed (cli service remove first)", serviceName)
+		return fmt.Errorf("the %s service is already installed (wscli service remove first)", serviceName)
 	}
 	fmt.Printf("The service runs the server as %s. Windows needs that account's password to start it.\n", account)
 	fmt.Print("Password: ")
@@ -146,7 +146,7 @@ func installService(account string) error {
 		return err
 	}
 	defer s.Close()
-	// Started again when it stops by itself (cli server restart exits with status 3, a crash):
+	// Started again when it stops by itself (wscli server restart exits with status 3, a crash):
 	// at once, then after 10 s, then each minute; the count starts over after a day.
 	if err := s.SetRecoveryActions([]mgr.RecoveryAction{
 		{Type: mgr.ServiceRestart, Delay: time.Second},
@@ -235,7 +235,7 @@ func withService(do func(*mgr.Service) error) error {
 	defer m.Disconnect()
 	s, err := m.OpenService(serviceName)
 	if err != nil {
-		return fmt.Errorf("no %s service is installed (cli service install)", serviceName)
+		return fmt.Errorf("no %s service is installed (wscli service install)", serviceName)
 	}
 	defer s.Close()
 	return do(s)

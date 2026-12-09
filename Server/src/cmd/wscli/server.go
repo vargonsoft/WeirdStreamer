@@ -15,14 +15,14 @@ import (
 	"github.com/weirdstreamer/server/internal/config"
 )
 
-// handleServerCommand is `cli server stop|restart [--force]`: it asks the server running here with
+// handleServerCommand is `wscli server stop|restart [--force]`: it asks the server running here with
 // this config to stop, or to restart (it exits with handlers.RestartExitCode, and its service or
 // live.sh starts it again), through POST /local/stop|restart with local.key. No root needed, so the
 // server's own account can do it. While anyone is watching it lists the streams and exits 2 unless
 // --force.
 func handleServerCommand(args []string, configPath string) {
 	if len(args) == 0 || (args[0] != "stop" && args[0] != "restart") {
-		fmt.Fprintln(os.Stderr, "Usage: cli server stop|restart [--force]")
+		fmt.Fprintln(os.Stderr, "Usage: wscli server stop|restart [--force]")
 		os.Exit(1)
 	}
 	restart, force := args[0] == "restart", false

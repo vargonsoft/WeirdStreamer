@@ -17,7 +17,7 @@ and serves the web UI. The Android TV and phone app talks to the same API.
 
 Without Docker, `./start-server.sh` does everything:
 
-- If `bin/` is missing, it runs `scripts/build.sh`, which builds `bin/server` and `bin/cli`.
+- If `bin/` is missing, it runs `scripts/build.sh`, which builds `bin/weird-streamer` and `bin/wscli`.
 - The first time, there's no `config.yml`, so it runs `scripts/create-config.sh`. That checks the
   tools (Go, gcc, ffmpeg, PyYAML, and openssl for a certificate), asks for the port, the libraries
   and whether to use HTTPS, generates a self-signed certificate if you want one, and writes
@@ -29,7 +29,7 @@ Without Docker, `./start-server.sh` does everything:
 You can also build with `make build` or `scripts/build.sh`, and create `config.yml` with
 `scripts/create-config.sh` or by copying `config.example.yml` and editing it. The server reads
 `./config.yml`, or the file named by `CONFIG_PATH`. It serves the web UI from `./web`, so run it from
-this directory. Create the admin user with `./bin/cli user create <name> --admin --group parents`.
+this directory. Create the admin user with `./bin/wscli user create <name> --admin --group parents`.
 
 If `streaming.enableHTTP2` is on and the certificate and key files (`server.certFile` and
 `server.keyFile`, default `cert.pem` and `key.pem`) exist, the server uses HTTPS (with HTTP/2).
@@ -52,7 +52,7 @@ the server at boot: systemd, or on macOS a launchd daemon (later: `./setup.sh se
 package (`build-ffmpeg.sh`, about 10 minutes with Homebrew), since Homebrew's lacks the DVD reader,
 chromaprint and libass; the server uses `ffmpeg/bin` beside its `bin` folder first. A Mac's
 service can't read Desktop, Documents, Downloads or removable and network volumes until
-`bin/server` has Full Disk Access (System Settings › Privacy & Security).
+`bin/weird-streamer` has Full Disk Access (System Settings › Privacy & Security).
 Where it finds Intel, AMD or NVIDIA graphics, it lists what hardware encoding needs and offers to
 set it up: on Debian and Ubuntu it installs the missing packages (Intel's media driver and Quick
 Sync runtime, Mesa's VA-API drivers, NVIDIA's encode library or a kernel module for the running
@@ -63,14 +63,14 @@ extras: voice-overs on the credits (Piper and two voices, about 180 MB, in `var/
 `var/guide-music`), each file checked against its checksum; `./setup.sh guide` does that step alone
 (`setup.cmd guide` on Windows). Backups of the databases and
 config.yml are made on Settings' schedule (Server › Backups; nightly by default) into
-`database.backupPath`; `./setup.sh restore` (or `bin/cli backup restore <file>`, with the server
+`database.backupPath`; `./setup.sh restore` (or `bin/wscli backup restore <file>`, with the server
 stopped) puts one back. `./setup.sh upgrade` installs the
 latest GitHub release over the package (keeping config.yml, the data and the service, and the files
 it replaced in `.previous/`) and restarts the service; `--check` only says whether there's a newer one. AMD's needs are assumed (Mesa's
 VA-API), not tested on a card.
 Then it prints the web UI's address and offers to start the server and open it. Sign in as the
 admin: while there are no libraries, Settings opens at Media Paths to add them (and the TMDB token).
-Otherwise run `./bin/server` from that folder. It needs ffmpeg, nothing else.
+Otherwise run `./bin/weird-streamer` from that folder. It needs ffmpeg, nothing else.
 
 ## Docker
 
@@ -85,7 +85,7 @@ choose without the prompt. Run it again after changing the libraries. For your o
 copy `docker/docker-compose.extra.example.yml` to `docker/docker-compose.extra.yml` and add them there.
 The generated files are rewritten, so don't edit them. The generated files are git-ignored,
 and the container config holds the secrets. Create the admin user with
-`docker compose -f docker/docker-compose.yml -f docker/docker-compose.override.yml exec weirdstreamer /app/cli user create admin --admin`.
+`docker compose -f docker/docker-compose.yml -f docker/docker-compose.override.yml exec weirdstreamer /app/wscli user create admin --admin`.
 
 ## Configuration
 
@@ -110,7 +110,7 @@ See `config.example.yml`, which explains each setting in its comments. The main 
 Admins can also change libraries, groups and the TMDB token from the web UI's Settings. A change
 there starts a metadata sync without a restart.
 
-The server saves the file too (Settings, the Jobs page, `cli config add-path`). A save changes
+The server saves the file too (Settings, the Jobs page, `wscli config add-path`). A save changes
 only the values that changed: your comments, blank lines, the order of settings and anything the
 server doesn't know stay as you wrote them.
 
@@ -193,19 +193,19 @@ server can't be reached around it.
 Each user has one group, and sees a library only if that group is in the library's `groups`.
 
 ```bash
-./bin/cli user create <name> [--admin] [--group <group>]
-./bin/cli user list
-./bin/cli user set-group <name> <group>
-./bin/cli user change-password <name>
-./bin/cli user delete <name>
+./bin/wscli user create <name> [--admin] [--group <group>]
+./bin/wscli user list
+./bin/wscli user set-group <name> <group>
+./bin/wscli user change-password <name>
+./bin/wscli user delete <name>
 ```
 
-The CLI can also scan libraries (`./bin/cli scan`) and generate trickplay frames ahead of time
-(`./bin/cli trickplay [--video P | --dir P | --library NAME]`, `./bin/cli trickplay clean`).
+The CLI can also scan libraries (`./bin/wscli scan`) and generate trickplay frames ahead of time
+(`./bin/wscli trickplay [--video P | --dir P | --library NAME]`, `./bin/wscli trickplay clean`).
 
 ## Code layout
 
-- `src/cmd/server/main.go`: startup and all routes. `src/cmd/cli`: the admin CLI.
+- `src/cmd/weird-streamer/main.go`: startup and all routes. `src/cmd/wscli`: the admin CLI.
 - `src/internal/handlers`: the HTTP API. Browse and stream, library and title pages, playback
   progress and Continue Watching, the admin Streams page, downloads, TMDB match fixing, users,
   config and access checks.

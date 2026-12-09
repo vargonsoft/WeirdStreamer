@@ -25,7 +25,7 @@ go -C src mod download
 
 # Build server
 echo "Building server..."
-CGO_ENABLED=1 go -C src build -ldflags "-X main.version=$(scripts/version.sh)" -o ../bin/server ./cmd/server
+CGO_ENABLED=1 go -C src build -ldflags "-X main.version=$(scripts/version.sh)" -o ../bin/weird-streamer ./cmd/weird-streamer
 if [ $? -ne 0 ]; then
     echo "Error: Failed to build server"
     exit 1
@@ -33,7 +33,7 @@ fi
 
 # Build CLI
 echo "Building CLI tool..."
-CGO_ENABLED=1 go -C src build -ldflags "-X main.version=$(scripts/version.sh)" -o ../bin/cli ./cmd/cli
+CGO_ENABLED=1 go -C src build -ldflags "-X main.version=$(scripts/version.sh)" -o ../bin/wscli ./cmd/wscli
 if [ $? -ne 0 ]; then
     echo "Error: Failed to build CLI"
     exit 1
@@ -44,6 +44,6 @@ echo "Build successful!"
 echo ""
 echo "Next steps:"
 echo "1. Create config.yml: scripts/create-config.sh (or copy config.example.yml and edit it)"
-echo "2. Create an admin user: ./bin/cli user create admin --admin --group parents"
+echo "2. Create an admin user: ./bin/wscli user create admin --admin --group parents"
 echo "3. Start the server: ./start-server.sh"
 echo ""

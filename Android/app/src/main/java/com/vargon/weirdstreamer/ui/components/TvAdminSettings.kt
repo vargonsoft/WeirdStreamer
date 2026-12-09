@@ -388,7 +388,7 @@ fun TvServerTab(server: ServerRepository, first: FocusRequester, up: FocusReques
 
     TvSectionTitle("Backups")
     TvNote("Both databases (accounts, watch progress, matches, marked intros and credits) and config.yml. " +
-        "Restore one with bin/cli backup restore, with the server stopped.")
+        "Restore one with bin/wscli backup restore, with the server stopped.")
     TvSettingsRow("Back up", optionLabel(BackupSettings.schedules, m.backupSchedule), onClick = {
         choice = ChoiceEntry("Back up", BackupSettings.schedules, m.backupSchedule) { m.backupSchedule = it; m.save() }
     }) { TvChevron() }

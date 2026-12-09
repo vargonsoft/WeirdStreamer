@@ -249,12 +249,12 @@ func (h *MediaHandler) LocalStreamSummary(w http.ResponseWriter, r *http.Request
 // RestartExitCode so whatever runs it (systemd, launchd, live.sh) starts it again.
 var Shutdown func(restart bool)
 
-// RestartExitCode is the server's exit status when it stops to be started again (cli server
+// RestartExitCode is the server's exit status when it stops to be started again (wscli server
 // restart): not 0, so systemd's Restart=on-failure and launchd's KeepAlive start it again.
 const RestartExitCode = 3
 
 // LocalShutdown stops (POST /local/stop) or restarts (POST /local/restart) the server, for
-// `cli server stop|restart` on the server itself. While anyone is watching it refuses (409, with
+// `wscli server stop|restart` on the server itself. While anyone is watching it refuses (409, with
 // the streams) unless ?force=1.
 func (h *MediaHandler) LocalShutdown(w http.ResponseWriter, r *http.Request) {
 	if !localRequest(r) || Shutdown == nil {
