@@ -220,7 +220,8 @@ the repo. It also publishes the APK to the web download links (`--no-web`
 doesn't). The version is the app's (`0.0.1.<commit count>`). It refuses uncommitted changes
 (`--allow-dirty` builds them as `<version>-dirty`) and installs on no device. Artifacts stay out of git.
 `--publish` then tags the commit `v<version>`, pushes the tag to the `github` remote and creates the
-GitHub Release with the files (`gh`, signed in; checked before building; it never replaces a
+GitHub Release with the files and, as its notes, each commit since the last release (subject and message,
+`release_notes`) (`gh`, signed in; checked before building; it never replaces a
 release, nor moves a tag that's on another commit).
 
 The package's `setup.sh` (`Server/package/setup.sh`) asks only for the name, port and HTTPS and
