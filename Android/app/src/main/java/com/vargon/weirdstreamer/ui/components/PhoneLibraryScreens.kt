@@ -469,8 +469,9 @@ private fun androidx.compose.foundation.lazy.LazyListScope.phoneShowSections(vie
 @Composable
 private fun PhoneSeasons(viewModel: MediaViewModel, title: TitleDetail) {
     val seasons = title.seasons.orEmpty()
-    // The season where the show picks up (the latest episode played, or the next), else the first.
-    val pick = remember(title.tmdbId) { upNext(seasons, viewModel.lastPlayedFile) }
+    // The season of the episode Jump to Episode opened it for; else where the show picks up (the latest
+    // episode played, or the next), else the first.
+    val pick = remember(title.tmdbId) { episodeAt(seasons, viewModel.takeTitleFocus()) ?: upNext(seasons, viewModel.lastPlayedFile) }
     var selected by rememberSaveable(title.tmdbId) { mutableIntStateOf(pick?.first ?: 0) }
     // That episode is scrolled into view once, on opening (the phone has no focus to show it by).
     var scrolled by remember(title.tmdbId) { mutableStateOf(false) }

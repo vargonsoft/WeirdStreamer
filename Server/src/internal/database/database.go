@@ -121,6 +121,9 @@ func (db *DB) initSchema() error {
 	if err := db.initPlaybackSchema(); err != nil {
 		return err
 	}
+	if err := db.initAddedHiddenSchema(); err != nil {
+		return err
+	}
 	if err := db.initSegmentSchema(); err != nil {
 		return err
 	}
@@ -307,6 +310,7 @@ func (db *DB) RenameGroup(from, to string) error {
 
 func (db *DB) DeleteUser(username string) error {
 	for _, q := range []string{"DELETE FROM playback WHERE user_id = (SELECT id FROM users WHERE username = ?)",
+		"DELETE FROM added_hidden WHERE user_id = (SELECT id FROM users WHERE username = ?)",
 		"DELETE FROM sessions WHERE user_id = (SELECT id FROM users WHERE username = ?)"} {
 		if _, err := db.userConn.Exec(q, username); err != nil {
 			return err

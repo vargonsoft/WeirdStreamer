@@ -667,8 +667,10 @@ final class AppModel {
         }
     }
 
-    func openLibraryTitle(kind: String, tmdbId: Int) {
+    /// Opens a title page; a show's starts on the episode with the file `focus` (a Jump) when given.
+    func openLibraryTitle(kind: String, tmdbId: Int, focus: String? = nil) {
         guard let client, let lib = currentLibraryId else { return }
+        titleFocus = focus
         Task {
             do {
                 openTitle = try await client.get("/api/library/title",
@@ -846,6 +848,50 @@ final class AppModel {
         Task { try? await client.execute("DELETE", "/api/playback/continue", query: [("path", ServerClient.encodePath(item.path))]) }
     }
 
+    /// Leaves a video out of this account's Recently Added; the next arrival fills its row.
+    func removeFromNewAdditions(_ item: ContinueItem) {
+        guard let client else { return }
+        newRows = newRows.compactMap { row in
+            let items = row.items.filter { $0.path != item.path }
+            return items.isEmpty ? nil : (row.heading, items)
+        }
+        Task {
+            try? await client.execute("DELETE", "/api/library/new", query: [("path", ServerClient.encodePath(item.path))])
+            loadContinueWatching()
+        }
+    }
+
+    /// A Continue Watching or Recently Added card's Jump: shows the video where its library shows it. In Library
+    /// view, its title page (an episode's show on its season, the episode scrolled to; Back goes to the posters
+    /// at the title) or, unmatched, the posters at the file; else its folder, scrolled to it.
+    func jumpToContinue(_ item: ContinueItem) {
+        guard let slash = item.path.lastIndex(of: "/"), let address = currentAddress else { return }
+        let folder = String(item.path[..<slash])
+        let lib = String(folder.prefix(while: { $0 != "/" }))
+        openTitle = nil; openCollection = nil; openUserCollection = nil
+        let posters = libraryTypes[lib] != nil && setting("library_mode_\(address)|\(lib)") != "false"
+        guard posters else {
+            folderScrollTo = item.path
+            if path != folder { loadPath(folder) }
+            return
+        }
+        let subViewKey = "library_subview_\(address)|\(lib)"
+        if (setting(subViewKey) ?? "posters") != "posters" { setSetting(subViewKey, "posters") }
+        if path != lib { loadPath(lib) }
+        if let title = item.jumpTitle {
+            posterScrollTo = "\(title.kind):\(title.id)"
+            openLibraryTitle(kind: title.kind, tmdbId: title.id, focus: item.path)
+        } else {
+            posterScrollTo = "file:\(item.path)"
+        }
+    }
+
+    /// The file a title page opens on (a Jump), else nil: it opens where the show picks up.
+    private(set) var titleFocus: String?
+
+    /// The video folder view scrolls to once it's listed (a Jump).
+    var folderScrollTo: String?
+
     // MARK: Playing
 
     /// Folder view: plays a video, first asking whether to resume when it's partly watched.
@@ -866,8 +912,9 @@ final class AppModel {
     }
 
     /// A Continue Watching entry, or (with `ask` false, going on by itself) the show's next episode.
-    func playContinue(_ item: ContinueItem, ask: Bool = true) {
-        play(item.path, name: item.metadata?.playerTitle ?? item.name, from: resumeSeconds(item.path, item.playback), ask: ask)
+    func playContinue(_ item: ContinueItem, ask: Bool = true, fromStart: Bool = false) {
+        play(item.path, name: item.metadata?.playerTitle ?? item.name,
+             from: fromStart ? 0 : resumeSeconds(item.path, item.playback), ask: ask)
     }
 
     /// The Guide's "Jump to Original" (Android's jumpToOriginal): leaves the Guide and plays the file `path` in the

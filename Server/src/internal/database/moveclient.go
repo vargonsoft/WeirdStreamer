@@ -5,10 +5,11 @@ import (
 	"unicode/utf8"
 )
 
-// MoveClientPaths gives what's stored by client path in the library libID (progress, intros and
-// credits, subtitle timing, disc titles, title folders, episode matches, the Guide's slots) the new
-// client path move returns (false: it stays), when a library's folder is shown differently (merged
-// into the library, or as a folder of its own). It returns how many paths moved.
+// MoveClientPaths gives what's stored by client path in the library libID (progress, Recently Added
+// removals, intros and credits, subtitle timing, disc titles, title folders, episode matches, the
+// Guide's slots) the new client path move returns (false: it stays), when a library's folder is
+// shown differently (merged into the library, or as a folder of its own). It returns how many paths
+// moved.
 func (db *DB) MoveClientPaths(libID string, move func(old string) (string, bool)) (int, error) {
 	return db.moveClientPaths(libID, move, false)
 }
@@ -29,6 +30,7 @@ func (db *DB) moveClientPaths(libID string, move func(old string) (string, bool)
 		table, field string
 	}{
 		{true, "playback", "path"},
+		{true, "added_hidden", "path"},
 		{false, "segments", "path"},
 		{false, "subtitle_offsets", "path"},
 		{false, "dvd_discs", "path"},

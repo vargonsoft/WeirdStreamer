@@ -247,6 +247,14 @@ class ServerRepository(
         runCatching { apiService.removeFromContinue(encode(originalPath)); Unit }
     }
 
+    /** Takes a video off this account's Recently Added (others still see it). */
+    suspend fun removeFromNewAdditions(originalPath: String): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            val r = apiService.removeFromNewAdditions(encode(originalPath))
+            if (!r.isSuccessful) throw Exception("Server error: ${r.code()}")
+        }
+    }
+
     /** Sends progress recorded offline; the server keeps whichever report is newer. */
     suspend fun syncPlayback(items: List<SyncedPlayback>): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {

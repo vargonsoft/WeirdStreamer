@@ -154,7 +154,7 @@ fun LibraryScreen(viewModel: MediaViewModel, toolbarFocusRequester: FocusRequest
             }
             // A card removed from Continue Watching took focus with it: onto the next, or the posters.
             LaunchedEffect(viewModel.continueRemovals) {
-                if (viewModel.continueRemovals == 0) return@LaunchedEffect
+                if (viewModel.continueRemovals == 0 || viewModel.removedFromRow != null) return@LaunchedEffect
                 awaitFrame()
                 val onRow = hasContinue && runCatching { requesters[CONTINUE_ROW]?.requestFocus() }.getOrNull() != null
                 if (!onRow) runCatching { firstRequester.requestFocus() }
@@ -777,9 +777,10 @@ private fun SeasonsAndEpisodes(
     playRequester: FocusRequester
 ) {
     val seasons = title.seasons.orEmpty()
-    // Start where the show picks up: the latest episode played if unfinished, else the next (back from
-    // the player, the one just played counts as the latest); else the first season.
-    val pick = remember(title) { upNext(seasons, viewModel.lastPlayedFile) }
+    // Start on the episode Jump to Episode opened it for; else where the show picks up: the latest
+    // episode played if unfinished, else the next (back from the player, the one just played counts as
+    // the latest); else the first season.
+    val pick = remember(title) { episodeAt(seasons, viewModel.takeTitleFocus()) ?: upNext(seasons, viewModel.lastPlayedFile) }
     var selected by rememberSaveable(title.tmdbId) { mutableIntStateOf(pick?.first ?: 0) }
     val season = seasons[selected.coerceIn(seasons.indices)]
     val queue = remember(season) { season.episodes.flatMap { it.files } }

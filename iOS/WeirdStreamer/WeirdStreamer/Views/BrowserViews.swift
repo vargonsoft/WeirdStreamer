@@ -55,6 +55,9 @@ struct FileBrowserScreen: View {
                     }
                 }
                 .refreshable { model.loadPath(model.path, displayName: model.pathDisplayName) }
+                .onAppear { scrollToJumped(proxy, items) }
+                .onChange(of: model.isLoading) { scrollToJumped(proxy, items) }
+                .onChange(of: model.folderScrollTo) { scrollToJumped(proxy, items) }
                 if letters.count > 1 {
                     IndexBar(letters: letters) { entry in
                         withAnimation { proxy.scrollTo(items[entry.position].path, anchor: .top) }
@@ -63,6 +66,15 @@ struct FileBrowserScreen: View {
                 }
             }
         }
+    }
+}
+
+extension FileBrowserScreen {
+    /// A Jump's video, once its folder is listed.
+    func scrollToJumped(_ proxy: ScrollViewProxy, _ items: [FileEntry]) {
+        guard let target = model.folderScrollTo, !model.isLoading, items.contains(where: { $0.path == target }) else { return }
+        model.folderScrollTo = nil
+        DispatchQueue.main.async { withAnimation { proxy.scrollTo(target, anchor: .center) } }
     }
 }
 
@@ -293,6 +305,26 @@ struct ContinueCard: View {
             .frame(width: 200, alignment: .leading)
         }
         .buttonStyle(.plain)
+        // Holding a card (Android's long press): play, Jump to the episode or movie, and Remove.
+        .contextMenu {
+            let at = model.resumeSeconds(item.path, item.playback)
+            if at > 0 {
+                Button { model.playContinue(item) } label: { Label("Resume from \(clockText(at))", systemImage: "play.fill") }
+                Button { model.playContinue(item, fromStart: true) } label: { Label("Play from start", systemImage: "arrow.counterclockwise") }
+            } else {
+                Button { model.playContinue(item) } label: { Label("Play", systemImage: "play.fill") }
+            }
+            Button { model.jumpToContinue(item) } label: { Label(item.jumpLabel, systemImage: "list.bullet") }
+            if item.addedAt != nil {
+                Button(role: .destructive) { model.removeFromNewAdditions(item) } label: {
+                    Label("Remove from Recently Added", systemImage: "xmark")
+                }
+            } else {
+                Button(role: .destructive) { model.removeFromContinue(item) } label: {
+                    Label("Remove from Continue Watching", systemImage: "xmark")
+                }
+            }
+        }
     }
 }
 

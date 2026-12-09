@@ -71,6 +71,26 @@ data class ContinueItem(
     // On Recently Added: when it arrived (Unix seconds)
     @SerializedName("added_at") val addedAt: Long? = null
 ) {
+    /** The title page a menu's Jump opens: ("show", the show's TMDB ID) for an episode, ("movie", ID); else none. */
+    val jumpTitle: Pair<String, Int>?
+        get() {
+            val md = metadata ?: return null
+            val id = md.tmdbId?.takeIf { it > 0 } ?: return null
+            return when (md.kind) {
+                "episode" -> "show" to id
+                "movie" -> "movie" to id
+                else -> null
+            }
+        }
+
+    /** The menu's Jump button: "Jump to Episode", "Jump to Movie", or "Jump to Video" (no TMDB match: its folder). */
+    val jumpLabel: String
+        get() = when (jumpTitle?.first) {
+            "show" -> "Jump to Episode"
+            "movie" -> "Jump to Movie"
+            else -> "Jump to Video"
+        }
+
     /** "Example Show" and "S01E02 · Example Episode", or "Example Movie (2008)" and the file name. */
     val titleLines: Pair<String, String?>
         get() {
@@ -89,6 +109,8 @@ data class UpcomingEpisodes(@SerializedName("episodes") val episodes: List<Conti
 
 data class ContinueMetadata(
     @SerializedName("kind") val kind: String? = null,
+    // The movie's, or for an episode its show's
+    @SerializedName("tmdb_id") val tmdbId: Int? = null,
     @SerializedName("title") val title: String? = null,
     @SerializedName("year") val year: Int? = null,
     @SerializedName("show_title") val showTitle: String? = null,

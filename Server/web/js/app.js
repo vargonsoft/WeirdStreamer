@@ -776,6 +776,7 @@ function folderPreview(url, name) {
 function createMediaElement(item, { cornerButtons = true, filmstrip = false } = {}) {
     const div = document.createElement('div');
     div.className = 'media-item';
+    div.dataset.path = item.path; // for a jump to it
     div.onclick = () => handleMediaClick(item);
     
     const thumbnail = document.createElement('div');
@@ -2601,6 +2602,8 @@ const MATERIAL_ICONS = {
     check: 'M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z',
     chevronLeft: 'M15.41 7.41L14 6l-6 6 6 6 1.41-1.41L10.83 12z',
     chevronRight: 'M10 6L8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z',
+    list: 'M3 13h2v-2H3v2zm0 4h2v-2H3v2zm0-8h2V7H3v2zm4 4h14v-2H7v2zm0 4h14v-2H7v2zM7 7v2h14V7H7z',
+    moreVert: 'M12 8c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z',
     close: 'M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z',
     add: 'M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z',
     warning: 'M1 21h22L12 2 1 21zm12-3h-2v-2h2v2zm0-4h-2v-4h2v4z',
@@ -6206,15 +6209,26 @@ function createSeasonsSection(t) {
     section.append(seasonActions, picker, count, list);
     // A refresh (after playing or marking) stays on the season that was showing; opening the show
     // starts where it picks up, with that episode scrolled into view.
-    const fresh = state.titleSeasonFor !== t.tmdb_id;
-    const pick = fresh ? upNext(seasons) : null;
+    // A jump to an episode (jumpToContinue) starts on it instead.
+    const focus = state.titleFocusPath;
+    state.titleFocusPath = null;
+    let pick = null;
+    if (focus) {
+        seasons.forEach((se, s) => se.episodes.forEach((ep, e) => {
+            if (!pick && ep.files.some(f => f.path === focus)) pick = { season: s, episode: e };
+        }));
+    }
+    const fresh = !!pick || state.titleSeasonFor !== t.tmdb_id;
+    if (!pick && fresh) pick = upNext(seasons);
     const keep = fresh ? (pick ? pick.season : 0) : state.seasonIndex;
     state.titleSeasonFor = t.tmdb_id;
     select(Math.min(keep || 0, seasons.length - 1));
     if (pick) {
         // Once the page is laid out (the section isn't on it yet).
-        requestAnimationFrame(() => requestAnimationFrame(() =>
-            list.children[pick.episode]?.scrollIntoView({ block: 'center', behavior: 'smooth' })));
+        const row = list.children[pick.episode];
+        if (focus && row) markJumpTarget(row);
+        else requestAnimationFrame(() => requestAnimationFrame(() =>
+            row?.scrollIntoView({ block: 'center', behavior: 'smooth' })));
     }
     return section;
 }
@@ -6463,14 +6477,17 @@ function createPlayButtons(item, label = '') {
     return group;
 }
 
-// Resume or Play from start, for a partly watched video opened from a folder.
-function showResumeChoice(item) {
+// Resume or Play from start, for a partly watched video opened from a folder. A Continue Watching or
+// Recently Added card's menu also has Jump ([jump]) and Remove ([remove]), and Play for one not started.
+function showResumeChoice(item, { jump = null, remove = null } = {}) {
     document.querySelector('.resume-choice')?.remove();
     const overlay = el('div', 'resume-choice');
     const box = el('div', 'resume-choice-box');
     box.setAttribute('role', 'dialog');
-    box.setAttribute('aria-label', item.name);
-    box.appendChild(el('div', 'resume-choice-title', item.name));
+    const card = jump ? continueTitle(item) : { title: item.name, subtitle: '' };
+    box.setAttribute('aria-label', card.title);
+    box.appendChild(el('div', 'resume-choice-title', card.title));
+    if (card.subtitle) box.appendChild(el('div', 'resume-choice-meta', card.subtitle));
     const left = timeLeftText(item);
     if (left) box.appendChild(el('div', 'resume-choice-meta', left));
     const close = () => { overlay.remove(); document.removeEventListener('keydown', onKey); };
@@ -6482,9 +6499,13 @@ function showResumeChoice(item) {
         box.appendChild(b);
         return b;
     };
-    const resume = button('play', `Resume from ${clock(resumePosition(item))}`, 'btn',
-        () => playVideo(item, false, resumePosition(item)));
-    button('replay', 'Play from start', 'btn secondary', () => playVideo(item, false, 0));
+    const at = resumePosition(item);
+    const resume = at ? button('play', `Resume from ${clock(at)}`, 'btn', () => playVideo(item, false, at))
+        : button('play', 'Play', 'btn', () => playVideo(item, false, 0));
+    if (at) button('replay', 'Play from start', 'btn secondary', () => playVideo(item, false, 0));
+    if (jump) button('list', jumpLabel(item), 'btn secondary', jump);
+    if (remove) button('close', item.added_at ? 'Remove from Recently Added' : 'Remove from Continue Watching',
+        'btn secondary', remove);
     const onKey = (e) => { if (e.key === 'Escape') close(); };
     document.addEventListener('keydown', onKey);
     overlay.onclick = (e) => { if (e.target === overlay) close(); };
@@ -6518,7 +6539,7 @@ async function createNewAdditionsRow(lib) {
     } catch (error) {
         return null;
     }
-    return newAdditionsSection('Recently Added', items);
+    return newAdditionsSection('Recently Added', items, () => createNewAdditionsRow(lib));
 }
 
 // The home screen's: a Recently Added row for each library that shows there.
@@ -6529,15 +6550,36 @@ async function createNewAdditionsRows() {
     } catch (error) {
         return [];
     }
-    return (libraries || []).map(lib => newAdditionsSection(`Recently Added in ${lib.library_name}`, lib.items));
+    const row = (lib) => newAdditionsSection(`Recently Added in ${lib.library_name}`, lib.items,
+        () => api.newAdditionsByLibrary().then(all => {
+            const now = (all || []).find(l => l.library_id === lib.library_id);
+            return now ? row(now) : null;
+        }, () => null));
+    return (libraries || []).map(row);
 }
 
-function newAdditionsSection(heading, items) {
+// [reload] makes the row again from the server (after a card was removed from it: the next arrival fills in).
+function newAdditionsSection(heading, items, reload = null) {
     if (!items || !items.length) return null;
     const section = el('section', 'continue-row');
     section.appendChild(el('h2', 'library-section', heading));
     const row = el('div', 'continue-items');
-    items.forEach(item => row.appendChild(createContinueCard(item)));
+    const removed = async (card) => {
+        const at = [...row.children].indexOf(card);
+        if (!reload) {
+            card.remove();
+            if (!row.children.length) section.remove();
+            return;
+        }
+        const fresh = await reload();
+        if (!fresh) return section.remove(); // nothing left to show
+        const freshRow = fresh.querySelector('.continue-items');
+        section.replaceWith(fresh);
+        freshRow.scrollLeft = row.scrollLeft;
+        const next = freshRow.children[Math.min(at, freshRow.children.length - 1)];
+        next?.focus({ preventScroll: true });
+    };
+    items.forEach(item => row.appendChild(createContinueCard(item, removed)));
     section.appendChild(withScrollButtons(row));
     return section;
 }
@@ -6591,7 +6633,8 @@ function continueTitle(item) {
     return { title: item.name, subtitle: '' };
 }
 
-function createContinueCard(item) {
+// [removed] is a Recently Added row's: it's told when a card is removed from it.
+function createContinueCard(item, removed = null) {
     const card = el('div', 'continue-card');
     card.tabIndex = 0;
     const thumb = el('div', 'continue-thumb');
@@ -6620,6 +6663,25 @@ function createContinueCard(item) {
         };
         thumb.appendChild(remove);
     }
+    // ⋮ (or a right-click, or the menu key): play, Jump to the episode or movie, and Remove.
+    const remove = async () => {
+        if (item.added_at) {
+            await api.removeFromNewAdditions(item.path).catch(() => {});
+            if (removed) return removed(card);
+        } else {
+            await api.removeFromContinue(item.path).catch(() => {});
+        }
+        card.remove();
+    };
+    const menu = () => showResumeChoice(item, { jump: () => jumpToContinue(item), remove });
+    const more = el('button', 'card-action continue-more');
+    more.type = 'button';
+    more.title = 'More';
+    more.setAttribute('aria-label', 'More');
+    more.innerHTML = iconSvg('moreVert');
+    more.onclick = (e) => { e.stopPropagation(); menu(); };
+    thumb.appendChild(more);
+    card.oncontextmenu = (e) => { e.preventDefault(); menu(); };
     const { title, subtitle } = continueTitle(item);
     card.append(thumb, el('div', 'continue-title', title));
     if (subtitle) card.appendChild(el('div', 'continue-subtitle', subtitle));
@@ -6628,8 +6690,48 @@ function createContinueCard(item) {
     if (left) card.appendChild(el('div', 'continue-subtitle', left));
     const play = () => playVideo(item, false, resumePosition(item));
     card.onclick = play;
-    card.onkeydown = (e) => { if (e.key === 'Enter') play(); };
+    card.onkeydown = (e) => {
+        if (e.key === 'Enter') play();
+        else if (e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey)) { e.preventDefault(); menu(); }
+    };
     return card;
+}
+
+// "Jump to Episode" on a TV show's episode, "Jump to Movie" on a movie, else "Jump to Video".
+function jumpLabel(item) {
+    const md = item.metadata || {};
+    if (md.tmdb_id && md.kind === 'episode') return 'Jump to Episode';
+    if (md.tmdb_id && md.kind === 'movie') return 'Jump to Movie';
+    return 'Jump to Video';
+}
+
+// Shows a Continue Watching or Recently Added video where it lives: in Library view its title page (an
+// episode's season, the episode scrolled to); in folder view, or for a file with no title, its folder.
+async function jumpToContinue(item) {
+    const md = item.metadata || {};
+    const lib = item.path.split('/')[0];
+    const kind = md.tmdb_id && md.kind === 'episode' ? 'show' : md.tmdb_id && md.kind === 'movie' ? 'movie' : '';
+    if (kind && getLibraryMode(lib) !== 'folders') {
+        state.libraryName = '';
+        state.libraryType = '';
+        state.titleFocusPath = item.path;
+        await showTitle(lib, kind, md.tmdb_id);
+        return;
+    }
+    state.currentPath = item.path.split('/').slice(0, -1).join('/');
+    await loadMedia();
+    const target = [...mediaGrid.querySelectorAll('.media-item')].find(n => n.dataset.path === item.path);
+    if (target) markJumpTarget(target);
+}
+
+// Scrolls to what a jump landed on and flashes its outline.
+function markJumpTarget(node) {
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+        node.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        node.classList.remove('jump-target');
+        void node.offsetWidth; // restarts the flash
+        node.classList.add('jump-target');
+    }));
 }
 
 // ---------------------------------------------------------------------------------------------

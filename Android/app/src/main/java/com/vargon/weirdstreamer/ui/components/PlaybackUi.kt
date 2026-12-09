@@ -54,6 +54,10 @@ import com.vargon.weirdstreamer.downloads.downloadsInOrder
 import com.vargon.weirdstreamer.downloads.titleLines
 import com.vargon.weirdstreamer.ui.theme.WeirdStreamerTheme
 import java.util.Locale
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.material.icons.automirrored.filled.List
 
 // Playback progress, shared by the phone and TV screens: a progress line along the bottom of a
 // thumbnail or poster, a check once watched, and the Continue Watching row.
@@ -227,10 +231,17 @@ private fun PhoneVideoRow(viewModel: MediaViewModel, heading: String, items: Lis
     }
 }
 
+/**
+ * A Continue Watching or Recently Added card: a tap plays it (from where it stopped); a long press opens its menu:
+ * Resume and Play from start (or Play, not started), Jump to Episode (or Movie, or Video) and Remove from its row.
+ */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun PhoneContinueCard(viewModel: MediaViewModel, item: ContinueItem) {
     val (title, subtitle) = item.titleLines
-    Column(modifier = Modifier.width(200.dp).clickable { viewModel.playContinue(item) }) {
+    var menu by remember { mutableStateOf(false) }
+    Column(modifier = Modifier.width(200.dp).combinedClickable(onClick = { viewModel.playContinue(item) }, onLongClick = { menu = true })) {
+        PhoneContinueMenu(viewModel, item, menu) { menu = false }
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(8.dp))
@@ -261,6 +272,27 @@ private fun PhoneContinueCard(viewModel: MediaViewModel, item: ContinueItem) {
         continueNote(item)?.let {
             Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+    }
+}
+
+/** A card's long-press menu (see [PhoneContinueCard]). */
+@Composable
+private fun PhoneContinueMenu(viewModel: MediaViewModel, item: ContinueItem, expanded: Boolean, close: () -> Unit) {
+    val resumeAt = item.playback?.resumeAt ?: 0.0
+    androidx.compose.material3.DropdownMenu(expanded = expanded, onDismissRequest = close) {
+        val entry = @Composable { text: String, icon: androidx.compose.ui.graphics.vector.ImageVector, action: () -> Unit ->
+            androidx.compose.material3.DropdownMenuItem(text = { Text(text) }, leadingIcon = { Icon(icon, contentDescription = null) },
+                onClick = { close(); action() })
+        }
+        if (resumeAt > 0) {
+            entry("Resume from ${clockText(resumeAt)}", Icons.Default.PlayArrow) { viewModel.playContinue(item) }
+            entry("Play from start", Icons.Default.Replay) { viewModel.playContinue(item, fromStart = true) }
+        } else {
+            entry("Play", Icons.Default.PlayArrow) { viewModel.playContinue(item) }
+        }
+        entry(item.jumpLabel, Icons.AutoMirrored.Filled.List) { viewModel.jumpToContinue(item) }
+        if (item.addedAt != null) entry("Remove from Recently Added", Icons.Default.Close) { viewModel.removeFromNewAdditions(item) }
+        else entry("Remove from Continue Watching", Icons.Default.Close) { viewModel.removeFromContinue(item) }
     }
 }
 
@@ -359,6 +391,15 @@ fun SeasonProgressRing(fraction: Float, color: Color, modifier: Modifier = Modif
 
 /** "10 Episodes", or "1 Episode". */
 fun episodeCountText(count: Int) = if (count == 1) "1 Episode" else "$count Episodes"
+
+/** The episode with the file [path] (a client path), as (season index, episode index), or null. */
+fun episodeAt(seasons: List<com.vargon.weirdstreamer.api.models.LibrarySeason>, path: String?): Pair<Int, Int>? {
+    if (path == null) return null
+    seasons.forEachIndexed { si, s ->
+        s.episodes.forEachIndexed { ei, e -> if (e.files.any { it.path == path }) return si to ei }
+    }
+    return null
+}
 
 /**
  * Where a show picks up, as (season index, episode index): the episode played most recently if it's

@@ -700,10 +700,83 @@ class MediaViewModel(application: Application) : AndroidViewModel(application) {
         openTitle = null; openCollection = null; openUserCollection = null
         val libraryId = repo.libraryIdOf(folder)
         val key = "${source.serverAddress}|$libraryId"
-        val posters = repo.libraryTypeFor(libraryId) != null &&
-            (libraryModeMap[key] ?: libraryModeCache.getOrPut(key) { credentialManager.isLibraryMode(key) })
-        if (posters) jumpIntoLibrary(source, repo, libraryId, key, clientPath, atMs, program)
+        if (showsPosters(repo, libraryId, key)) jumpIntoLibrary(source, repo, libraryId, key, clientPath, atMs, program)
         else jumpIntoFolder(source, repo, folder, clientPath, atMs)
+    }
+
+    /** Whether the library [libraryId] ([key]: the server and it) is shown in Library view (posters), not as folders. */
+    private fun showsPosters(repo: ServerRepository, libraryId: String, key: String): Boolean =
+        repo.libraryTypeFor(libraryId) != null &&
+            (libraryModeMap[key] ?: libraryModeCache.getOrPut(key) { credentialManager.isLibraryMode(key) })
+
+    /** The episode a title page opened by Jump to Episode starts on (its client path), taken once. */
+    private var titleFocus: String? = null
+
+    fun takeTitleFocus(): String? = titleFocus.also { titleFocus = null }
+
+    /**
+     * A Continue Watching or Recently Added card's "Jump to Episode" (or Movie, or Video): shows it where its library
+     * does, without playing. A library in Library view opens the title's page, an episode on its season with it
+     * selected (Back goes to the posters with the title selected); an unmatched file is selected among the posters.
+     * A library shown as folders opens the file's folder with it selected.
+     */
+    fun jumpToContinue(item: ContinueItem) {
+        val source = currentSource ?: return
+        val repo = serverRepository ?: return
+        continueChoice = null
+        resumeChoice = null
+        playbackQueue = emptyList()
+        val clientPath = item.path
+        val folder = clientPath.substringBeforeLast("/", "")
+        if (folder.isEmpty()) return
+        openTitle = null; openCollection = null; openUserCollection = null
+        val libraryId = item.libraryId
+        val key = "${source.serverAddress}|$libraryId"
+        if (!showsPosters(repo, libraryId, key)) {
+            if (currentPath != folder) {
+                currentPathDisplayName = getDisplayName(folder)
+                loadPath(source, folder)
+            }
+            val stream = repo.getStreamUrl(clientPath)
+            recordSelection(folder, stream)
+            folderScroll.remove(folder)
+            scrollTo = folder to stream
+            return
+        }
+        // Collections (made or TMDB's) can't show the title selected: back to posters
+        if ((subViewMap[key] ?: credentialManager.librarySubView(key)) != "posters") {
+            subViewMap = subViewMap + (key to "posters")
+            credentialManager.setLibrarySubView(key, "posters")
+        }
+        val title = item.jumpTitle
+        val tileKey = if (title != null) "${title.first}:${title.second}" else "file:$clientPath"
+        libraryReturn = LibraryReturn(libraryId, tileKey, 0, 0)
+        if (currentPath != libraryId) {
+            currentPathDisplayName = null
+            loadPath(source, libraryId)
+        }
+        viewModelScope.launch {
+            withTimeoutOrNull(15_000) {
+                while (currentPath != libraryId || isLoading || libraryListing?.libraryId != libraryId) delay(100)
+            }
+            if (currentPath != libraryId || selectedVideoPath != null) return@launch
+            // Where the tile is in the grid (after a Continue Watching row, and the Unmatched heading)
+            libraryListing?.takeIf { it.libraryId == libraryId }?.let { l ->
+                val top = if (hasTopRows) 1 else 0
+                val t = l.titles.indexOfFirst { "${it.kind}:${it.tmdbId}" == tileKey }
+                val u = l.unmatched.indexOfFirst { "file:${it.path}" == tileKey }
+                val index = when {
+                    t >= 0 -> top + t
+                    u >= 0 -> top + l.titles.size + 1 + u
+                    else -> 0
+                }
+                libraryReturn = LibraryReturn(libraryId, tileKey, index, 0)
+            }
+            if (title != null) {
+                titleFocus = clientPath
+                openLibraryTitle(title.first, title.second)
+            }
+        }
     }
 
     private fun jumpIntoFolder(source: MediaSource, repo: ServerRepository, folder: String, clientPath: String, atMs: Long) {
@@ -862,12 +935,12 @@ class MediaViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    /** Plays a Continue Watching entry (or the show's next episode) from where it stopped. */
-    fun playContinue(item: ContinueItem, ask: Boolean = true, fromDownload: Boolean = true) {
+    /** Plays a Continue Watching entry (or the show's next episode) from where it stopped, or [fromStart]. */
+    fun playContinue(item: ContinueItem, ask: Boolean = true, fromDownload: Boolean = true, fromStart: Boolean = false) {
         val repo = serverRepository ?: return
         val file = repo.fileItemFor(item)
         playbackQueue = listOf(file)
-        playVideo(file.path, ask = ask, fromDownload = fromDownload)
+        playVideo(file.path, fromStart = fromStart, ask = ask, fromDownload = fromDownload)
     }
 
     /** Plays a library video from the start by its client path (Settings' Damaged videos). */
@@ -883,6 +956,15 @@ class MediaViewModel(application: Application) : AndroidViewModel(application) {
         val repo = serverRepository ?: return
         continueItems = continueItems - item
         viewModelScope.launch { repo.removeFromContinue(item.path) }
+    }
+
+    /** Takes a video off this account's Recently Added rows; then they're asked again, so the next arrival fills in. */
+    fun removeFromNewAdditions(item: ContinueItem) {
+        val repo = serverRepository ?: return
+        newRows = newRows.map { (heading, items) -> heading to items.filter { it.path != item.path } }.filter { it.second.isNotEmpty() }
+        viewModelScope.launch {
+            if (repo.removeFromNewAdditions(item.path).isSuccess) loadContinueWatching()
+        }
     }
 
     /** Marks videos (server paths) watched or unwatched, then shows it. */
@@ -1672,9 +1754,27 @@ class MediaViewModel(application: Application) : AndroidViewModel(application) {
         resumeChoice = file
     }
 
-    /** Answers the choice with Remove from Continue Watching. */
+    /**
+     * TV: the Recently Added row a card was just removed from (its heading), which keeps focus, on the card that took
+     * its place; null after a Continue Watching removal, whose focus the screen puts on the top row.
+     */
+    var removedFromRow: String? = null
+        private set
+
+    /** Answers the choice with Remove from Continue Watching (or from Recently Added, for its cards). */
     fun removeChoice() {
-        continueChoice?.let { removeFromContinue(it) }
+        removedFromRow = null
+        continueChoice?.let { card ->
+            if (card.addedAt == null) removeFromContinue(card)
+            else {
+                newRows.firstOrNull { (_, items) -> items.any { it.path == card.path } }?.let { (heading, items) ->
+                    val at = items.indexOfFirst { it.path == card.path }
+                    (items.getOrNull(at + 1) ?: items.getOrNull(at - 1))?.let { rowFocus[heading] = it.path }
+                    removedFromRow = heading
+                }
+                removeFromNewAdditions(card)
+            }
+        }
         continueChoice = null
         resumeChoice = null
         continueRemovals++

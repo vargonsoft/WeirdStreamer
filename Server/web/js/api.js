@@ -368,6 +368,11 @@ class MediaAPI {
         return this.request('/api/library/new?by=library');
     }
 
+    // Leaves a video out of this account's Recently Added
+    async removeFromNewAdditions(path) {
+        return this.request(`/api/library/new?path=${encodeURIComponent(this.encodePath(path))}`, { method: 'DELETE' });
+    }
+
     async removeFromContinue(path) {
         return this.request(`/api/playback/continue?path=${encodeURIComponent(this.encodePath(path))}`, { method: 'DELETE' });
     }

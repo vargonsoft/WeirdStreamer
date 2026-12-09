@@ -79,6 +79,8 @@ struct ContinueMetadata: Decodable, Hashable {
     let still: String?
     let backdrop: String?
     let poster: String?
+    /// The movie's, or an episode's show's
+    let tmdbId: Int?
 
     /// The player's title: "Example Show · S01E02 · Example Episode", or "Example Movie (2008)".
     var playerTitle: String? {
@@ -105,6 +107,24 @@ struct ContinueItem: Decodable, Hashable {
     let addedAt: Int64?
 
     var stableID: String { path }
+
+    /// The title page a Jump opens: an episode's show or a movie, by TMDB ID (nil for an unmatched file).
+    var jumpTitle: (kind: String, id: Int)? {
+        guard let md = metadata, let id = md.tmdbId, id > 0 else { return nil }
+        switch md.kind {
+        case "episode": return ("show", id)
+        case "movie": return ("movie", id)
+        default: return nil
+        }
+    }
+
+    var jumpLabel: String {
+        switch jumpTitle?.kind {
+        case "show": return "Jump to Episode"
+        case "movie": return "Jump to Movie"
+        default: return "Jump to Video"
+        }
+    }
 
     /// "Example Show" and "S01E02 · Example Episode", or "Example Movie (2008)" and the file name.
     var titleLines: (String, String?) {

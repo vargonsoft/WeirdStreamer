@@ -332,6 +332,9 @@ interface ApiService {
     @GET("/api/library/new?by=library")
     suspend fun newAdditionsByLibrary(): Response<List<com.vargon.weirdstreamer.api.models.LibraryAdditions>>
 
+    @DELETE("/api/library/new")
+    suspend fun removeFromNewAdditions(@Query("path") path: String): Response<Unit>
+
     // The Guide (lib: a library's own Guide)
     @GET("/api/guide/available")
     suspend fun guideAvailable(@Query("lib") libraryId: String? = null): Response<com.vargon.weirdstreamer.api.models.GuideAvailable>

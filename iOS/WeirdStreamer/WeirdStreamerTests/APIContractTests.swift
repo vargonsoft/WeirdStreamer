@@ -366,4 +366,18 @@ struct APIContractTests {
         #expect(episode.credits?.sceneAfter != true)
         #expect(episode.intro?.end == 90)
     }
+
+    /// Continue Watching and Recently Added cards (handlers.ContinueItem): the metadata's tmdb_id is the title a Jump opens.
+    @Test func continueItemsJumpToTheirTitle() throws {
+        let items = try decode([ContinueItem].self, """
+        [{"path":"lib/Show/S01E02.mkv","name":"S01E02.mkv","library_id":"lib","added_at":1765000000,
+          "metadata":{"kind":"episode","title":"Two","show_title":"Show","season":1,"episode":2,"tmdb_id":46296}},
+         {"path":"lib/Film.mkv","name":"Film.mkv","library_id":"lib","metadata":{"kind":"movie","title":"Film","tmdb_id":9476}},
+         {"path":"lib/clip.mp4","name":"clip.mp4","library_id":"lib"}]
+        """)
+        #expect(items[0].jumpTitle.map { "\($0.kind):\($0.id)" } == "show:46296" && items[0].jumpLabel == "Jump to Episode")
+        #expect(items[0].addedAt == 1_765_000_000)
+        #expect(items[1].jumpTitle.map { "\($0.kind):\($0.id)" } == "movie:9476" && items[1].jumpLabel == "Jump to Movie")
+        #expect(items[2].jumpTitle == nil && items[2].jumpLabel == "Jump to Video")
+    }
 }

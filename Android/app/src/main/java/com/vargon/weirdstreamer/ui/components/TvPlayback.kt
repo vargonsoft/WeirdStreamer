@@ -23,6 +23,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Replay
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import kotlinx.coroutines.delay
@@ -46,6 +47,7 @@ import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.vargon.weirdstreamer.MediaViewModel
+import androidx.compose.material.icons.automirrored.filled.List
 
 /** Progress lines and checks on TV: white reads on every theme's dark backgrounds. */
 /**
@@ -77,6 +79,13 @@ fun TvContinueRow(
         if (i == 0) add(topRequester)
         if (i == count - 1) add(bottomRequester)
         if (isEmpty()) add(middle[i])
+    }
+    // A card removed from Recently Added: focus stays in its row (on the card that took its place).
+    LaunchedEffect(viewModel.continueRemovals) {
+        val heading = viewModel.removedFromRow ?: return@LaunchedEffect
+        withFrameNanos { }
+        val i = rows.indexOfFirst { it.first == heading }
+        if (i >= 0) requestersOf(i).first().tryFocus()
     }
     Column(modifier = modifier) {
         rows.forEachIndexed { i, (heading, items) ->
@@ -148,7 +157,8 @@ private fun TvVideoRow(
             itemsIndexed(items, key = { _, it -> it.path }) { index, item ->
                 val (title, subtitle) = item.titleLines
                 Column(modifier = Modifier.width(260.dp)) {
-                    // A press resumes; holding OK opens Resume / Play from start / Remove. The key
+                    // A press resumes; holding OK opens the card's menu (Resume, Play from start, Jump to
+                    // Episode, Remove from Continue Watching or Recently Added). The key
                     // repeats while held: the first repeat opens the menu, and the release that
                     // follows is swallowed so it doesn't also play.
                     var held by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
@@ -163,7 +173,7 @@ private fun TvVideoRow(
                             .onPreviewKeyEvent { e ->
                                 val select = e.key == Key.DirectionCenter || e.key == Key.Enter || e.key == Key.NumPadEnter
                                 when {
-                                    !select || item.addedAt != null -> false // Recently Added has nothing to remove
+                                    !select -> false
                                     e.type == KeyEventType.KeyDown && e.nativeKeyEvent.repeatCount > 0 -> {
                                         if (!held) {
                                             held = true
@@ -199,7 +209,11 @@ private fun TvVideoRow(
     }
 }
 
-/** TV folder view: Resume or Play from start, for a partly watched video. */
+/**
+ * TV folder view: Resume or Play from start, for a partly watched video. Held on a Continue Watching or Recently
+ * Added card, also Jump to Episode (or Movie, or Video) and Remove from the card's row; Play alone when it isn't
+ * started.
+ */
 @Composable
 fun TvResumeDialog(viewModel: MediaViewModel) {
     val item = viewModel.resumeChoice ?: return
@@ -230,18 +244,25 @@ fun TvResumeDialog(viewModel: MediaViewModel) {
                     modifier = Modifier.fillMaxWidth().focusRequester(resumeRequester)) {
                     Icon(androidx.compose.material.icons.Icons.Default.PlayArrow, contentDescription = null)
                     androidx.compose.foundation.layout.Spacer(Modifier.width(8.dp))
-                    Text("Resume from ${clockText(resumeAt)}")
+                    Text(if (resumeAt > 0) "Resume from ${clockText(resumeAt)}" else "Play")
                 }
-                androidx.tv.material3.Button(shape = tvButtonShape(), colors = tvButtonColors(), onClick = { viewModel.chooseResume(true) }, modifier = Modifier.fillMaxWidth()) {
-                    Icon(androidx.compose.material.icons.Icons.Default.Replay, contentDescription = null)
-                    androidx.compose.foundation.layout.Spacer(Modifier.width(8.dp))
-                    Text("Play from start")
+                if (resumeAt > 0) {
+                    androidx.tv.material3.Button(shape = tvButtonShape(), colors = tvButtonColors(), onClick = { viewModel.chooseResume(true) }, modifier = Modifier.fillMaxWidth()) {
+                        Icon(androidx.compose.material.icons.Icons.Default.Replay, contentDescription = null)
+                        androidx.compose.foundation.layout.Spacer(Modifier.width(8.dp))
+                        Text("Play from start")
+                    }
                 }
-                if (viewModel.continueChoice != null) {
+                viewModel.continueChoice?.let { card ->
+                    androidx.tv.material3.Button(shape = tvButtonShape(), colors = tvButtonColors(), onClick = { viewModel.jumpToContinue(card) }, modifier = Modifier.fillMaxWidth()) {
+                        Icon(androidx.compose.material.icons.Icons.AutoMirrored.Filled.List, contentDescription = null)
+                        androidx.compose.foundation.layout.Spacer(Modifier.width(8.dp))
+                        Text(card.jumpLabel)
+                    }
                     androidx.tv.material3.Button(shape = tvButtonShape(), colors = tvButtonColors(), onClick = { viewModel.removeChoice() }, modifier = Modifier.fillMaxWidth()) {
                         Icon(androidx.compose.material.icons.Icons.Default.Close, contentDescription = null)
                         androidx.compose.foundation.layout.Spacer(Modifier.width(8.dp))
-                        Text("Remove from Continue Watching")
+                        Text(if (card.addedAt != null) "Remove from Recently Added" else "Remove from Continue Watching")
                     }
                 }
             }

@@ -638,7 +638,7 @@ private fun FileBrowserScreen(
     // A card removed from Continue Watching took focus with it: onto the row's first card, or
     // the folder when the row is gone.
     LaunchedEffect(viewModel.continueRemovals) {
-        if (viewModel.continueRemovals == 0) return@LaunchedEffect
+        if (viewModel.continueRemovals == 0 || viewModel.removedFromRow != null) return@LaunchedEffect
         withFrameNanos { }
         if (!(showContinue && continueRequester.tryFocus())) gridEntry.focusTop?.invoke()
     }

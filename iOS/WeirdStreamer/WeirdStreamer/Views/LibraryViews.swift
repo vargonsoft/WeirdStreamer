@@ -557,7 +557,7 @@ struct SeasonsSection: View {
     @State private var selected: Int?
 
     var body: some View {
-        let pick = upNext(seasons, justPlayed: model.lastPlayedFile)
+        let pick = episodeAt(seasons, model.titleFocus) ?? upNext(seasons, justPlayed: model.lastPlayedFile)
         let index = min(max(selected ?? pick?.season ?? 0, 0), seasons.count - 1)
         let season = seasons[index]
         let episodes = season.episodes ?? []
@@ -735,6 +735,17 @@ struct EpisodeDetails: View {
 /// Where a show picks up, as (season index, episode index): the episode played most recently if
 /// it's unfinished, else the one after it (on into the next season, skipping specials unless it
 /// is one). Nil when none has been played.
+/// The season and episode holding the file `path` (a Jump's), if any.
+func episodeAt(_ seasons: [LibrarySeason], _ path: String?) -> (season: Int, episode: Int)? {
+    guard let path else { return nil }
+    for (s, season) in seasons.enumerated() {
+        if let e = (season.episodes ?? []).firstIndex(where: { ($0.files ?? []).contains { $0.path == path } }) {
+            return (s, e)
+        }
+    }
+    return nil
+}
+
 func upNext(_ seasons: [LibrarySeason], justPlayed: String?) -> (season: Int, episode: Int)? {
     struct At { let season: Int; let episode: Int; let ep: LibraryEpisode; let number: Int }
     var all: [At] = []

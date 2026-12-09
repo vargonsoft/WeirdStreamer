@@ -76,6 +76,12 @@ struct PlaybackLogicTests {
         #expect(upNext(s, justPlayed: nil).map { [$0.season, $0.episode] } == [2, 0])
     }
 
+    @Test func aJumpOpensOnItsEpisode() throws {
+        let s = try show([(0, [nil, nil]), (1, [watched, nil])])
+        #expect(episodeAt(s, "s0e2").map { [$0.season, $0.episode] } == [0, 1])
+        #expect(episodeAt(s, "elsewhere") == nil && episodeAt(s, nil) == nil)
+    }
+
     @Test func nothingPlayedHasNoUpNext() throws {
         #expect(upNext(try show([(1, [nil, nil])]), justPlayed: nil) == nil)
     }

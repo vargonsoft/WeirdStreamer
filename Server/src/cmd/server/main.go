@@ -300,6 +300,7 @@ func serve(parent context.Context) {
 	api.HandleFunc("/admin/guide/voices/fix", guideHandler.SaveVoiceFix).Methods("POST")
 	api.HandleFunc("/admin/guide/voices/report", guideHandler.DeleteVoiceReport).Methods("DELETE")
 	api.HandleFunc("/library/new", mediaHandler.NewAdditions).Methods("GET")
+	api.HandleFunc("/library/new", mediaHandler.RemoveFromNewAdditions).Methods("DELETE")
 	api.HandleFunc("/playback/watched", mediaHandler.SetWatched).Methods("POST")
 	api.HandleFunc("/playback/sync", mediaHandler.SyncPlayback).Methods("POST")
 	api.HandleFunc("/playback/continue", mediaHandler.ContinueWatching).Methods("GET")

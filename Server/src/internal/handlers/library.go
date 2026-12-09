@@ -508,7 +508,27 @@ func (h *MediaHandler) NewAdditions(w http.ResponseWriter, r *http.Request) {
 	respondJSON(w, http.StatusOK, items)
 }
 
-// newAdditions lists the last videos to arrive in libs, blended: the newest days first.
+// RemoveFromNewAdditions takes a video off the user's Recently Added (others still see it):
+// DELETE /api/library/new?path=<base64>
+func (h *MediaHandler) RemoveFromNewAdditions(w http.ResponseWriter, r *http.Request) {
+	uid, ok := userID(r)
+	if !ok {
+		respondError(w, http.StatusUnauthorized, "Not signed in")
+		return
+	}
+	path, ok := h.decodeMediaPath(w, r, r.URL.Query().Get("path"))
+	if !ok {
+		return
+	}
+	if err := h.db.HideFromAdded(uid, clientPath(path)); err != nil {
+		respondError(w, http.StatusInternalServerError, "Failed to save")
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// newAdditions lists the last videos to arrive in libs, blended: the newest days first, leaving out
+// those the user took off the list.
 func (h *MediaHandler) newAdditions(r *http.Request, libs []config.MediaPath) ([]continueItem, error) {
 	type arrival struct {
 		database.AddedMedia
@@ -533,8 +553,15 @@ func (h *MediaHandler) newAdditions(r *http.Request, libs []config.MediaPath) ([
 	}
 	items := []continueItem{}
 	pb := h.requestPlayback(r)
+	hidden := map[string]bool{} // the user's removals
+	if uid, ok := userID(r); ok {
+		var err error
+		if hidden, err = h.db.HiddenFromAdded(uid); err != nil {
+			return nil, err
+		}
+	}
 	for _, a := range arrivals {
-		if !media.Answers(a.Path) {
+		if hidden[clientPath(a.Path)] || !media.Answers(a.Path) {
 			continue
 		}
 		if _, err := os.Stat(a.Path); err != nil || media.IsLivePhotoPartner(a.Path) {

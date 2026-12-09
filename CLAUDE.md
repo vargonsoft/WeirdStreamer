@@ -341,7 +341,7 @@ destination that isn't connected, or a failed install, makes it exit non-zero.
   `MoveClientPathsAcross`: not the old library's title folders or Guide slots; progress at both keeps the newer).
   Stored user data is keyed by client path too, never a disk path (`config/clientpath.go`:
   `ClientPath` / `DiskPath`; `database/keys.go` refuses a disk path): `playback.path`,
-  `segments.path`, `dvd_discs.path`, `subtitle_offsets.path`, `metadata_folders.folder_path`,
+  `added_hidden.path`, `segments.path`, `dvd_discs.path`, `subtitle_offsets.path`, `metadata_folders.folder_path`,
   `episode_overrides.file_path`. Only the scanner's own records keep disk paths: `media_items` and
   `media_added`, which describe the files on disk. A library's folder can move without touching the
   stored data. A file outside every library has no client path, so nothing is stored for it.
@@ -888,6 +888,16 @@ destination that isn't connected, or a failed install, makes it exit non-zero.
   the first 10 minutes after start) as well as on Scan Media. The newest day comes first, and a day's videos in viewing order (show,
   season, episode). `media_items`' `created_at` is no use for this: every save replaces the
   row. Clients turn `added_at` into "Added 2 days ago" on their own calendar.
+  Remove from Recently Added leaves a video out for that account only (`DELETE /api/library/new?path=`,
+  the `added_hidden` table in the users DB, `database/addedhidden.go`), and the next arrival fills the row.
+- **The cards' menu** (Continue Watching and Recently Added; the TV's hold OK, `TvResumeDialog`; the phone's
+  long press, `PhoneContinueMenu`; the iPhone's context menu on `ContinueCard`; the web's ⋮, right-click or
+  menu key, `showResumeChoice`): Resume and Play from start (Play for one not started), Jump and Remove.
+  Jump to Episode (or Movie: the item's `metadata.tmdb_id` is the show's or the movie's; Jump to Video for an
+  unmatched file) shows the video where its library shows it (`jumpToContinue` in every client): in Library view
+  its title page, a show's on the episode's season with the episode focused or scrolled to (`takeTitleFocus` /
+  `titleFocus`, `episodeAt`; the web's `state.titleFocusPath`), Back going to the posters at the title; in folder
+  view, or for an unmatched file, its folder with the file selected.
 - **Update banners:** the apps run `AppUpdater`'s check when they open, on another server and every
   6 hours (`UpdateChecks`), and `UpdateBanner` points to Settings: on the TV only to read, gone
   after 15 seconds; on the phone a tap opens Settings and X closes it for that version. The web
