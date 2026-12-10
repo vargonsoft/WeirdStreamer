@@ -236,7 +236,8 @@ Each phase ends working on every client it touches, with its tests, CLAUDE.md no
    from folders and tags, the browse API, audio streams and transcodes, play counts. Sample music for the
    e2e server (below). *Built on the `music` branch (2026-12-09); see "Phase 1 as built".*
 2. **Web player and views:** every view, album and artist pages, the mini player and now-playing screen,
-   the queue, shuffle, repeat, gapless, Recently Added albums and Recently Played.
+   the queue, shuffle, repeat, gapless, Recently Added albums and Recently Played. *Built (2026-12-10);
+   see "Phase 2 as built".*
 3. **Matching:** MusicBrainz, the Cover Art Archive, AcoustID fingerprints, the job, the Fix dialog on the
    web.
 4. **Playlists:** API and web.
@@ -278,8 +279,34 @@ Where it differs from the plan above:
 - **API:** as planned, plus `more_by_artist` on the album page, `appears_on` on the artist page,
   `sort=plays` for songs, `scope=album` for shuffle and `GET /api/music/recent`. Each track carries its
   `format`, `plays`, `last_played` and ReplayGain.
-- **Not yet:** the e2e sample music, Recently Added albums in `/api/library/new`, and gapless
-  checks (phase 2, with the players).
+- **Not yet:** the e2e sample music.
+
+## Phase 2 as built
+
+- **Views** (`js/music.js`, `showMusic(lib, view, id)`): `?view=musicalbums|musicartists|musicgenres|musicsongs`
+  and `musicalbum|musicartist|musicgenre&id=`, switched by the library's view buttons (Albums, Artists, Genres,
+  Songs, Folders; `createViewToggle`). Albums has Recently Played (`/api/music/recent`) and Recently Added
+  rows, Shuffle all, a sort (kept per browser, `musicSort:<view>`) and A–Z; Songs loads 500 at a time. A
+  track's ⋮ has Play next, Add to queue and Go to album. Folder view plays an audio file with its folder's
+  after it (`playFolderAudio`). No separate now-playing screen yet: the bar has the controls, the queue is a
+  panel over the page.
+- **Player:** a bar along the page's bottom (`#music-bar`: cover and titles opening the album, shuffle,
+  previous, play, next, repeat off/all/one, the seek bar, the queue, volume, close) and `#music-queue`
+  (jump, remove, clear what's next). Two `<audio>` elements: the next track loads in the other during the
+  last 20 s and starts by a timer set in the last second (`player.handoff`), not on `ended`, which comes up
+  to 250 ms late; measured in Chromium on MP3s, it starts about 40 ms before `ended` fires. Web Audio, for
+  a sample-exact join, only if that's heard on live albums. Originals play where `canPlayType` takes the
+  track's `codec`; otherwise, or after an error, AAC at 256k. Settings › My Account › Playback has Music
+  stream quality (original, 320k, 256k, 128k; `localStorage.musicQuality`). A transcode's seek past what
+  has arrived restarts it with `start=`. A play counts (`POST /api/music/played`) at half the track or 4
+  minutes. `navigator.mediaSession` gives the media keys and the system's controls. The video player and
+  the Guide pause it.
+- **Home screen:** `/api/library/new?by=library` gives a music library's entry `library_type` and `albums`
+  (its 10 newest, `newAlbums`) instead of `items`; the web draws them as album cards.
+- **Tags:** placeholder values ("artist", "Unknown Album", "Track 01": `placeholderTag`) count as missing,
+  in the scan and in the index for tracks stored before. `fillFromName` reads "Album-05-Artist-Title"
+  (a compilation's, the album's name before the number) and takes the artist off a title tag that repeats
+  it.
 
 ## Testing
 

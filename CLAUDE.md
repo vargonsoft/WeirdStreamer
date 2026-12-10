@@ -1008,6 +1008,26 @@ destination that isn't connected, or a failed install, makes it exit non-zero.
 
 ## Notes on the TODO items
 
+### Music libraries
+
+The plan, its phases and what each phase built are in `docs/MUSIC.md`: keep it up to date as the work
+goes. Built so far (server and web):
+- A library of `type: music` holds audio files (`supportedAudioFormats`, `config.IsAudio`; `MediaType`
+  "audio"). The scanner reads each file's tags with ffprobe (`media/musictags.go`: `ProbeAudio`; placeholder
+  values count as missing; untagged files are read from their names, `fillFromName`) into `music_tracks` (media
+  DB, by disk path like `media_items`, moved and deleted with it).
+- Albums, artists and genres aren't stored: `media.MusicIndexes.For(lib)` groups the tracks in memory
+  (`musicindex.go`: album folder plus album name, disc folders and "(Disc 2)" names joined), rebuilt when
+  `database.MusicVersion` or the library's folders change. Their IDs are hashes, stable across rebuilds.
+- `/api/music/…` (`handlers/music.go`): albums, album, artists, artist, genres, songs, shuffle, cover (made on
+  request into `artwork/music/`), recent and `POST played` (`music_plays`, users DB, by client path).
+  `/api/library/new?by=library` gives a music library's newest `albums`.
+- Streams: an audio file's original as it is; `audiocodec=flac`, or AAC (`audiocodec=aac`, `bitrate=` 64k to
+  320k) in fragmented MP4 through the transcode cache (`media/musicstream.go`).
+- Web: `js/music.js`, loaded after app.js and guide.js: the views (`showMusic`, `?view=musicalbums…`), the
+  player bar and queue (two `<audio>` elements, the next started by a timer just before the end), the home
+  screen's album rows (`musicAlbumRow`).
+
 ### The Guide
 
 The plan, its settled decisions and open questions are in `docs/GUIDE.md`: keep it up to date as the

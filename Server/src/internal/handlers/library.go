@@ -472,12 +472,25 @@ func (h *MediaHandler) NewAdditions(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.URL.Query().Get("by") == "library" {
 		type libraryAdditions struct {
-			LibraryID   string         `json:"library_id"`
-			LibraryName string         `json:"library_name"`
-			Items       []continueItem `json:"items"`
+			LibraryID   string           `json:"library_id"`
+			LibraryName string           `json:"library_name"`
+			LibraryType string           `json:"library_type,omitempty"`
+			Items       []continueItem   `json:"items"`
+			Albums      []musicAlbumJSON `json:"albums,omitempty"` // a music library's, instead of items
 		}
 		out := []libraryAdditions{}
 		for _, lib := range libs {
+			if lib.Music() {
+				albums, err := h.newAlbums(lib)
+				if err != nil {
+					respondError(w, http.StatusInternalServerError, "Failed to list new additions")
+					return
+				}
+				if len(albums) > 0 {
+					out = append(out, libraryAdditions{lib.ID, lib.Name, lib.Type, []continueItem{}, albums})
+				}
+				continue
+			}
 			items, err := h.newAdditions(r, []config.MediaPath{lib})
 			if err != nil {
 				respondError(w, http.StatusInternalServerError, "Failed to list new additions")
@@ -485,13 +498,16 @@ func (h *MediaHandler) NewAdditions(w http.ResponseWriter, r *http.Request) {
 			}
 			if len(items) > 0 {
 				clientContinue(items)
-				out = append(out, libraryAdditions{lib.ID, lib.Name, items})
+				out = append(out, libraryAdditions{lib.ID, lib.Name, "", items, nil})
 			}
 		}
 		// The library with the newest arrival first; libraries' order in the config breaks ties.
 		newest := func(l libraryAdditions) (at int64) {
 			for _, item := range l.Items {
 				at = max(at, item.AddedAt)
+			}
+			for _, a := range l.Albums {
+				at = max(at, a.AddedAt)
 			}
 			return at
 		}

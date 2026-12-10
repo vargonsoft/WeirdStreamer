@@ -399,6 +399,16 @@ class MediaAPI {
         return this.request(`/api/library?lib=${encodeURIComponent(libId)}`);
     }
 
+    // Music libraries (docs/MUSIC.md): albums, artists, genres and songs; params are the query's
+    music(endpoint, libId, params = {}) {
+        const q = new URLSearchParams({ lib: libId, ...params });
+        return this.request(`/api/music/${endpoint}?${q}`);
+    }
+
+    async musicPlayed(path) {
+        return this.request('/api/music/played', { method: 'POST', body: JSON.stringify({ path: this.encodePath(path) }) });
+    }
+
     // Collections admins make in a movie library (titles are { kind, tmdb_id })
     async getUserCollection(libId, id) {
         return this.request(`/api/library/usercollection?lib=${encodeURIComponent(libId)}&id=${id}`);

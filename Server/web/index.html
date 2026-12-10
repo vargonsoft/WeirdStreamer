@@ -56,6 +56,9 @@
             </div>
             <!-- A–Z: jumps to the first item under each letter (setAzIndex) -->
             <nav id="az-bar" class="az-bar" aria-label="Jump to letter" hidden></nav>
+            <!-- Music: the queue (opened from the bar) and the player's bar along the bottom (js/music.js) -->
+            <section id="music-queue" class="music-queue" aria-label="Play queue" hidden></section>
+            <div id="music-bar" class="music-bar" role="region" aria-label="Music player" hidden></div>
         </div>
 
         <!-- The Guide: live channels (js/guide.js) -->
@@ -384,6 +387,7 @@
                         <label class="settings-check"><input type="checkbox" id="theme-music"> Play theme music on title pages</label>
                         <label class="settings-check" title="Shows the Guide plays to the end while you're on that channel are marked watched"><input type="checkbox" id="guide-marks-watched"> Mark Guide shows watched when they play to the end</label>
                         <label class="settings-check theme-volume-row">Theme music volume <select id="theme-volume" class="settings-input"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label>
+                        <label class="settings-check theme-volume-row">Music stream quality <select id="music-quality" class="settings-input"><option value="original">Original (converted only where needed)</option><option value="320k">AAC 320 kb/s</option><option value="256k">AAC 256 kb/s</option><option value="128k">AAC 128 kb/s</option></select></label>
                     </div>
                     <div class="settings-group app-download-group" hidden>
                         <h3>Android App</h3>
@@ -611,5 +615,6 @@
     <script src="js/pgs.js"></script>
     <script src="js/app.js"></script>
     <script src="js/guide.js"></script>
+    <script src="js/music.js"></script>
 </body>
 </html>

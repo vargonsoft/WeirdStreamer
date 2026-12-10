@@ -1,0 +1,847 @@
+// Music libraries (docs/MUSIC.md): their views (Albums, Artists, Genres, Songs; Folders is app.js's
+// folder view) and the music player, a bar along the bottom of the page that keeps playing while
+// the library is browsed, with its queue. Loaded after app.js and using its helpers (el, iconSvg,
+// formatDuration, setView, libraryBreadcrumb, pushLibraryHistory, withScrollButtons, setAzIndex).
+
+(() => {
+'use strict';
+
+// app.js calls these
+window.showMusic = showMusic;
+window.playFolderAudio = playFolderAudio;
+window.musicAlbumRow = (lib, heading, albums) => albumRow(lib, heading, albums);
+
+// ---------------------------------------------------------------------------------------------
+// Views
+
+// showMusic shows one of a music library's views: musicalbums, musicartists, musicgenres, musicsongs,
+// or one album, artist or genre (musicalbum, musicartist, musicgenre, with its id). keepScroll
+// re-renders in place.
+async function showMusic(libId, view = 'musicalbums', id = null, push = true, keepScroll = false) {
+    const container = document.getElementById('library-view');
+    const scroll = window.scrollY;
+    setView(view);
+    state.libraryId = libId;
+    state.libraryType = 'music';
+    state.musicId = id;
+    state.titleRef = null;
+    if (push) pushLibraryHistory(id ? { view, lib: libId, id } : { view, lib: libId });
+    if (!keepScroll) container.innerHTML = '<p class="library-empty">Loading…</p>';
+    const render = ++musicRenders;
+    let page;
+    try {
+        page = await MUSIC_PAGES[view](libId, id);
+    } catch (error) {
+        if (render === musicRenders) container.textContent = 'Could not load the library: ' + error.message;
+        return;
+    }
+    if (render !== musicRenders) return; // another view was asked for meanwhile
+    state.libraryName = page.libraryName || state.libraryName;
+    libraryBreadcrumb(page.title || null, () => showMusic(libId, 'musicalbums'));
+    container.innerHTML = '';
+    container.append(...page.parts.filter(Boolean));
+    setAzIndex(page.az || []);
+    markPlayingTrack();
+    if (keepScroll) window.scrollTo(0, scroll);
+    else if (push) window.scrollTo(0, 0);
+    restorePendingScroll();
+}
+let musicRenders = 0;
+
+const MUSIC_PAGES = {
+    musicalbums: albumsPage,
+    musicartists: artistsPage,
+    musicgenres: genresPage,
+    musicsongs: songsPage,
+    musicalbum: albumPage,
+    musicartist: artistPage,
+    musicgenre: genrePage,
+};
+
+// An album's cover at size (300, 600 or 1200), "" when it has none.
+function coverUrl(cover, size = 300) {
+    return cover ? `${API_BASE}${cover}&size=${size}` : '';
+}
+
+function coverBox(cover, size, icon = 'album') {
+    const box = el('div', 'music-cover');
+    if (cover) {
+        const img = el('img');
+        img.src = coverUrl(cover, size);
+        img.alt = '';
+        img.loading = 'lazy';
+        img.onerror = () => { box.classList.add('no-cover'); box.innerHTML = placeholderIcon(icon); };
+        box.appendChild(img);
+    } else {
+        box.classList.add('no-cover');
+        box.innerHTML = placeholderIcon(icon);
+    }
+    return box;
+}
+
+// A card: a square cover, a title and a line under it; a click opens it.
+function musicCard(cover, title, line, open, { icon = 'album', round = false } = {}) {
+    const card = el('button', 'poster-card music-card' + (round ? ' round' : ''));
+    card.type = 'button';
+    card.title = title;
+    card.appendChild(coverBox(cover, 300, icon));
+    card.appendChild(el('div', 'poster-title', title));
+    card.appendChild(el('div', 'poster-year', line));
+    card.onclick = open;
+    return card;
+}
+
+function albumCard(lib, a, line = null) {
+    return musicCard(a.cover, a.title, line ?? [a.artist, a.year].filter(Boolean).join(' · '),
+        () => showMusic(lib, 'musicalbum', a.id));
+}
+
+function albumGrid(lib, albums, line = null) {
+    const grid = el('div', 'poster-grid music-grid');
+    albums.forEach(a => grid.appendChild(albumCard(lib, a, line ? line(a) : null)));
+    return grid;
+}
+
+function albumRow(lib, heading, albums) {
+    if (!albums || !albums.length) return null;
+    const section = el('section', 'continue-row music-row');
+    section.appendChild(el('h2', 'library-section', heading));
+    const row = el('div', 'continue-items');
+    albums.forEach(a => row.appendChild(albumCard(lib, a)));
+    section.appendChild(withScrollButtons(row));
+    return section;
+}
+
+// A row of buttons above a list: Play, Shuffle and the like.
+function musicActions(...buttons) {
+    const bar = el('div', 'music-actions');
+    buttons.filter(Boolean).forEach(([icon, label, onClick, secondary]) => {
+        const b = el('button', 'btn' + (secondary ? ' btn-secondary' : ''));
+        b.type = 'button';
+        b.innerHTML = iconSvg(icon) + `<span>${escapeHtml(label)}</span>`;
+        b.onclick = onClick;
+        bar.appendChild(b);
+    });
+    return bar;
+}
+
+function sortSelect(options, value, onChange) {
+    const select = el('select', 'settings-input music-sort');
+    select.setAttribute('aria-label', 'Sort by');
+    options.forEach(([v, label]) => select.appendChild(Object.assign(el('option', '', label), { value: v })));
+    select.value = value;
+    select.onchange = () => onChange(select.value);
+    return select;
+}
+
+function musicSort(view, fallback) {
+    try { return localStorage.getItem(`musicSort:${view}`) || fallback; } catch (e) { return fallback; }
+}
+
+function setMusicSort(view, value) {
+    try { localStorage.setItem(`musicSort:${view}`, value); } catch (e) { /* not kept */ }
+}
+
+async function shuffleFrom(lib, scope = 'library', id = '') {
+    const data = await api.music('shuffle', lib, { scope, id, count: 200 });
+    playTracks(data.tracks, 0, { lib });
+}
+
+// Albums: Recently Played and Recently Added rows, then every album.
+async function albumsPage(lib) {
+    const sort = musicSort('albums', 'artist');
+    const [all, recent] = await Promise.all([api.music('albums', lib, { sort }), api.music('recent', lib).catch(() => null)]);
+    const added = [...all.albums].sort((a, b) => (b.added_at || 0) - (a.added_at || 0)).slice(0, 15);
+    const grid = albumGrid(lib, all.albums);
+    const label = { artist: a => azLabel(a.artist, true), title: a => azLabel(a.title, true) }[sort];
+    return {
+        libraryName: all.library_name,
+        parts: [
+            albumRow(lib, 'Recently Played', recent?.albums),
+            albumRow(lib, 'Recently Added', added),
+            el('h2', 'library-section', `Albums (${all.albums.length})`),
+            musicActions(['shuffle', 'Shuffle all', () => shuffleFrom(lib)]),
+            sortSelect([['artist', 'Artist'], ['title', 'Title'], ['year', 'Year'], ['added', 'Recently added']], sort,
+                v => { setMusicSort('albums', v); showMusic(lib, 'musicalbums', null, false); }),
+            grid,
+        ],
+        az: label ? [...grid.children].map((card, i) => ({ el: card, label: label(all.albums[i]), run: 0 })) : [],
+    };
+}
+
+async function artistsPage(lib) {
+    const data = await api.music('artists', lib);
+    const grid = el('div', 'poster-grid music-grid');
+    data.artists.forEach(ar => grid.appendChild(musicCard(ar.cover, ar.name,
+        `${ar.album_count} album${ar.album_count === 1 ? '' : 's'}`, () => showMusic(lib, 'musicartist', ar.id),
+        { icon: 'person', round: true })));
+    return {
+        libraryName: data.library_name,
+        parts: [el('h2', 'library-section', `Artists (${data.artists.length})`), grid],
+        az: [...grid.children].map((card, i) => ({ el: card, label: azLabel(data.artists[i].name, true), run: 0 })),
+    };
+}
+
+async function genresPage(lib) {
+    const data = await api.music('genres', lib);
+    const grid = el('div', 'poster-grid music-grid');
+    data.genres.forEach(g => grid.appendChild(musicCard(g.cover, g.name,
+        `${g.album_count} album${g.album_count === 1 ? '' : 's'}`, () => showMusic(lib, 'musicgenre', g.id), { icon: 'category' })));
+    return {
+        libraryName: data.library_name,
+        parts: [el('h2', 'library-section', `Genres (${data.genres.length})`), grid],
+        az: [...grid.children].map((card, i) => ({ el: card, label: azLabel(data.genres[i].name), run: 0 })),
+    };
+}
+
+// Songs: every track, 500 at a time ("Show more" loads the next).
+async function songsPage(lib) {
+    const sort = musicSort('songs', 'title');
+    const first = await api.music('songs', lib, { sort, limit: 500 });
+    const tracks = [...first.tracks];
+    const list = trackList(tracks, { lib, showAlbum: true, showArtist: true });
+    const more = el('button', 'btn btn-secondary music-more', 'Show more');
+    more.type = 'button';
+    more.hidden = tracks.length >= first.total;
+    more.onclick = async () => {
+        more.disabled = true;
+        const next = await api.music('songs', lib, { sort, offset: tracks.length, limit: 500 });
+        const rows = trackList(next.tracks, { lib, showAlbum: true, showArtist: true, queue: tracks, offset: tracks.length });
+        tracks.push(...next.tracks);
+        list.append(...rows.children);
+        more.disabled = false;
+        more.hidden = tracks.length >= next.total;
+    };
+    return {
+        libraryName: first.library_name,
+        parts: [
+            el('h2', 'library-section', `Songs (${first.total})`),
+            musicActions(['shuffle', 'Shuffle all', () => shuffleFrom(lib)]),
+            sortSelect([['title', 'Title'], ['artist', 'Artist'], ['album', 'Album'], ['added', 'Recently added'], ['plays', 'Most played']], sort,
+                v => { setMusicSort('songs', v); showMusic(lib, 'musicsongs', null, false); }),
+            list, more,
+        ],
+    };
+}
+
+async function albumPage(lib, id) {
+    const data = await api.music('album', lib, { id });
+    const a = data.album;
+    const head = el('div', 'music-head');
+    head.appendChild(coverBox(a.cover, 600));
+    const info = el('div', 'music-head-info');
+    info.appendChild(el('div', 'music-kind', a.compilation ? 'Compilation' : 'Album'));
+    info.appendChild(el('h1', 'music-title', a.title));
+    const artist = el('a', 'music-artist-link', a.artist);
+    artist.href = '#';
+    artist.onclick = (e) => { e.preventDefault(); showMusic(lib, 'musicartist', a.artist_id); };
+    info.appendChild(artist);
+    const facts = [a.year, `${a.track_count} track${a.track_count === 1 ? '' : 's'}`, formatLength(a.duration), (a.genres || []).join(', ')];
+    info.appendChild(el('div', 'music-facts', facts.filter(Boolean).join(' · ')));
+    info.appendChild(musicActions(
+        ['play', 'Play', () => playTracks(data.tracks, 0, { lib })],
+        ['shuffle', 'Shuffle', () => playTracks(shuffled(data.tracks), 0, { lib }), true],
+        ['playlistAdd', 'Add to queue', () => addToQueue(data.tracks), true]));
+    head.appendChild(info);
+    const discs = new Set(data.tracks.map(t => t.disc || 1)).size > 1;
+    return {
+        libraryName: data.library_name,
+        title: a.title,
+        parts: [
+            head,
+            trackList(data.tracks, { lib, discs, showArtist: data.tracks.some(t => t.artist && t.artist !== a.artist), numbers: true }),
+            data.more_by_artist?.length ? el('h2', 'library-section', `More by ${a.artist}`) : null,
+            data.more_by_artist?.length ? albumGrid(lib, data.more_by_artist) : null,
+        ],
+    };
+}
+
+async function artistPage(lib, id) {
+    const data = await api.music('artist', lib, { id });
+    const ar = data.artist;
+    const head = el('div', 'music-head');
+    const cover = coverBox(ar.cover, 600, 'person');
+    cover.classList.add('round');
+    head.appendChild(cover);
+    const info = el('div', 'music-head-info');
+    info.appendChild(el('div', 'music-kind', 'Artist'));
+    info.appendChild(el('h1', 'music-title', ar.name));
+    info.appendChild(el('div', 'music-facts', `${ar.album_count} album${ar.album_count === 1 ? '' : 's'}`));
+    info.appendChild(musicActions(['shuffle', 'Shuffle', () => shuffleFrom(lib, 'artist', ar.id)]));
+    head.appendChild(info);
+    return {
+        libraryName: data.library_name,
+        title: ar.name,
+        parts: [
+            head,
+            el('h2', 'library-section', 'Albums'),
+            albumGrid(lib, data.albums, a => [a.year, `${a.track_count} tracks`].filter(Boolean).join(' · ')),
+            data.appears_on?.length ? el('h2', 'library-section', 'Appears on') : null,
+            data.appears_on?.length ? trackList(data.appears_on, { lib, showAlbum: true }) : null,
+        ],
+    };
+}
+
+async function genrePage(lib, id) {
+    const [data, genres] = await Promise.all([api.music('albums', lib, { genre: id }), api.music('genres', lib)]);
+    const name = genres.genres.find(g => g.id === id)?.name || 'Genre';
+    return {
+        libraryName: data.library_name,
+        title: name,
+        parts: [
+            el('h2', 'library-section', `${name} (${data.albums.length} album${data.albums.length === 1 ? '' : 's'})`),
+            musicActions(['shuffle', 'Shuffle', () => shuffleFrom(lib, 'genre', id)]),
+            albumGrid(lib, data.albums),
+        ],
+    };
+}
+
+// A list of tracks: a click plays the list from that track. queue and offset: the list the rows belong
+// to (Songs shows it a page at a time).
+function trackList(tracks, { lib, discs = false, showArtist = false, showAlbum = false, numbers = false, queue = tracks, offset = 0 } = {}) {
+    const list = el('ol', 'music-tracks');
+    let disc = null;
+    tracks.forEach((t, i) => {
+        if (discs && (t.disc || 1) !== disc) {
+            disc = t.disc || 1;
+            list.appendChild(el('li', 'music-disc', `Disc ${disc}`));
+        }
+        const row = el('li', 'music-track');
+        row.dataset.path = t.path;
+        row.tabIndex = 0;
+        row.appendChild(el('span', 'music-track-no', numbers && t.track ? String(t.track) : String(offset + i + 1)));
+        const main = el('span', 'music-track-main');
+        main.appendChild(el('span', 'music-track-title', t.title));
+        const sub = [showArtist ? t.artist : '', showAlbum ? t.album : ''].filter(Boolean).join(' · ');
+        if (sub) main.appendChild(el('span', 'music-track-sub', sub));
+        row.appendChild(main);
+        row.appendChild(el('span', 'music-track-format', t.format));
+        row.appendChild(el('span', 'music-track-time', formatDuration(t.duration || 0)));
+        const menu = el('button', 'music-track-menu');
+        menu.type = 'button';
+        menu.innerHTML = iconSvg('moreVert');
+        menu.setAttribute('aria-label', 'More');
+        menu.onclick = (e) => { e.stopPropagation(); trackMenu(menu, t, lib); };
+        row.appendChild(menu);
+        const play = () => playTracks(queue, offset + i, { lib });
+        row.onclick = play;
+        row.onkeydown = (e) => { if (e.key === 'Enter') play(); };
+        list.appendChild(row);
+    });
+    return list;
+}
+
+// A track's ⋮: Play next, Add to queue, Go to album, Go to artist.
+function trackMenu(anchor, t, lib) {
+    document.querySelector('.music-menu')?.remove();
+    const menu = el('div', 'music-menu');
+    const item = (label, action) => {
+        const b = el('button', '', label);
+        b.type = 'button';
+        b.onclick = () => { menu.remove(); action(); };
+        menu.appendChild(b);
+    };
+    item('Play next', () => playNext([t]));
+    item('Add to queue', () => addToQueue([t]));
+    if (t.album_id) item('Go to album', () => showMusic(lib, 'musicalbum', t.album_id));
+    document.body.appendChild(menu);
+    const r = anchor.getBoundingClientRect();
+    menu.style.top = `${Math.min(r.bottom + window.scrollY, window.scrollY + window.innerHeight - menu.offsetHeight - 80)}px`;
+    menu.style.left = `${Math.max(8, r.right - menu.offsetWidth)}px`;
+    setTimeout(() => document.addEventListener('click', () => menu.remove(), { once: true }));
+}
+
+function formatLength(seconds) {
+    if (!seconds) return '';
+    const m = Math.round(seconds / 60);
+    return m >= 60 ? `${Math.floor(m / 60)} hr ${m % 60} min` : `${m} min`;
+}
+
+function shuffled(list) {
+    const out = [...list];
+    for (let i = out.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [out[i], out[j]] = [out[j], out[i]];
+    }
+    return out;
+}
+
+// Folder view: an audio file plays with the folder's audio files after it as the queue.
+function playFolderAudio(item) {
+    const files = state.mediaItems.filter(i => i.type === 'audio');
+    const tracks = files.map(f => ({ path: f.path, title: f.name.replace(/\.[^.]+$/, ''), duration: f.duration, format: f.format,
+        cover: '', artist: '', album: '' }));
+    playTracks(tracks, Math.max(0, files.indexOf(item)), { lib: state.libraryId });
+}
+
+// ---------------------------------------------------------------------------------------------
+// The player
+
+// Two <audio> elements: one plays, the other loads the next track during the last seconds of this one,
+// so the next starts as soon as this one ends.
+const player = {
+    queue: [],       // tracks
+    unshuffled: null, // the queue before Shuffle, to go back to
+    index: -1,
+    repeat: 'off',   // off, all, one
+    elements: [new Audio(), new Audio()],
+    active: 0,
+    preloaded: -1,   // the queue index the other element holds
+    offset: 0,       // where in the track a transcode's time 0 is (a seek restarts it there)
+    transcoded: false,
+    reported: false, // this play counted (api.musicPlayed)
+    lib: '',
+    seeking: false,
+};
+
+function audioEl() { return player.elements[player.active]; }
+function currentTrack() { return player.queue[player.index] || null; }
+
+// The types the browser is asked about, by ffprobe's codec name. Anything else is sent as AAC.
+const MUSIC_TYPES = {
+    mp3: 'audio/mpeg', aac: 'audio/mp4; codecs="mp4a.40.2"', alac: 'audio/mp4; codecs="alac"', flac: 'audio/flac',
+    opus: 'audio/ogg; codecs="opus"', vorbis: 'audio/ogg; codecs="vorbis"', pcm_s16le: 'audio/wav', pcm_s24le: 'audio/wav',
+};
+
+function musicQuality() {
+    try { return localStorage.getItem('musicQuality') || 'original'; } catch (e) { return 'original'; }
+}
+
+// Whether t plays as it is here: its codec is one the browser plays (unknown codecs, from folder view, are tried).
+function playsOriginal(t) {
+    if (musicQuality() !== 'original') return false;
+    if (!t.codec) return !t.failed;
+    const type = MUSIC_TYPES[t.codec];
+    return !!type && audioEl().canPlayType(type) !== '' && !t.failed;
+}
+
+function trackUrl(t, start = 0) {
+    let url = `${API_BASE}/api/media/stream?path=${encodeURIComponent(api.encodePath(t.path))}&auto-transcode=0`;
+    if (playsOriginal(t)) return { url, transcoded: false };
+    const q = musicQuality();
+    url += `&audiocodec=aac&bitrate=${q === 'original' ? '256k' : q}`;
+    if (start > 0) url += `&start=${start.toFixed(3)}`;
+    return { url, transcoded: true };
+}
+
+// playTracks plays tracks from index, replacing the queue.
+function playTracks(tracks, index = 0, { lib = state.libraryId } = {}) {
+    if (!tracks || !tracks.length) return;
+    player.queue = [...tracks];
+    player.unshuffled = null;
+    player.lib = lib;
+    renderShuffleButton();
+    playIndex(index);
+}
+
+function playNext(tracks) {
+    if (!player.queue.length) return playTracks(tracks);
+    player.queue.splice(player.index + 1, 0, ...tracks);
+    player.preloaded = -1;
+    renderQueue();
+}
+
+function addToQueue(tracks) {
+    if (!player.queue.length) return playTracks(tracks);
+    player.queue.push(...tracks);
+    renderQueue();
+}
+
+// gapless: the hand-off at a track's end, where the finishing track plays out its last milliseconds.
+function playIndex(index, start = 0, gapless = false) {
+    const t = player.queue[index];
+    if (!t) return;
+    if (typeof stopThemeMusic === 'function') stopThemeMusic();
+    clearTimeout(player.handoff);
+    player.handoff = null;
+    player.index = index;
+    player.reported = false;
+    if (player.preloaded === index && start === 0) {
+        if (!gapless) audioEl().pause();
+        player.active = 1 - player.active; // the element that loaded it takes over
+        player.transcoded = player.nextTranscoded;
+        player.offset = 0;
+    } else {
+        const audio = audioEl();
+        audio.pause();
+        const { url, transcoded } = trackUrl(t, start);
+        player.transcoded = transcoded;
+        player.offset = transcoded ? start : 0;
+        audio.src = url;
+        if (!transcoded && start > 0) audio.addEventListener('loadedmetadata', () => { audio.currentTime = start; }, { once: true });
+    }
+    player.preloaded = -1;
+    audioEl().volume = playerVolume();
+    audioEl().play().catch(() => {});
+    showBar();
+    updateNowPlaying();
+}
+
+function next(byUser = true) {
+    if (player.repeat === 'one' && !byUser) return playIndex(player.index);
+    if (player.index + 1 < player.queue.length) return playIndex(player.index + 1);
+    if (player.repeat === 'all' || (player.repeat === 'one' && byUser)) return playIndex(0);
+    // The end of the queue: stopped, ready to play it again
+    audioEl().pause();
+    if (byUser) playIndex(0);
+    updateNowPlaying();
+}
+
+function previous() {
+    // Back to this track's start, unless it has only just begun
+    if (position() > 3 || player.index === 0) return seekTo(0);
+    playIndex(player.index - 1);
+}
+
+function position() {
+    return player.offset + (audioEl().currentTime || 0);
+}
+
+function trackLength() {
+    const t = currentTrack();
+    const d = audioEl().duration;
+    return t?.duration || (isFinite(d) ? d : 0);
+}
+
+// A transcode can't seek past what has arrived: it starts again there.
+function seekTo(seconds) {
+    clearTimeout(player.handoff);
+    player.handoff = null;
+    const audio = audioEl();
+    if (!player.transcoded) {
+        audio.currentTime = seconds;
+        return;
+    }
+    const local = seconds - player.offset;
+    const buffered = audio.buffered;
+    for (let i = 0; i < buffered.length; i++) {
+        if (local >= buffered.start(i) && local <= buffered.end(i)) {
+            audio.currentTime = local;
+            return;
+        }
+    }
+    const wasPaused = audio.paused;
+    playIndex(player.index, seconds);
+    if (wasPaused) audioEl().pause();
+}
+
+function togglePlayback() {
+    const audio = audioEl();
+    if (audio.paused) audio.play().catch(() => {});
+    else audio.pause();
+}
+
+function toggleShuffle() {
+    const t = currentTrack();
+    if (player.unshuffled) {
+        // Back to the order it had, at the track playing
+        player.queue = player.unshuffled;
+        player.unshuffled = null;
+        player.index = Math.max(0, player.queue.indexOf(t));
+    } else {
+        player.unshuffled = [...player.queue];
+        const rest = shuffled(player.queue.filter((_, i) => i !== player.index));
+        player.queue = t ? [t, ...rest] : rest;
+        player.index = 0;
+    }
+    player.preloaded = -1;
+    renderShuffleButton();
+    renderQueue();
+}
+
+function cycleRepeat() {
+    player.repeat = { off: 'all', all: 'one', one: 'off' }[player.repeat];
+    renderRepeatButton();
+}
+
+function playerVolume() {
+    try { return Number(localStorage.getItem('musicVolume') ?? 1); } catch (e) { return 1; }
+}
+
+// Each element's events: only the active one's count.
+player.elements.forEach((audio, n) => {
+    audio.preload = 'auto';
+    audio.addEventListener('timeupdate', () => {
+        if (n !== player.active) return;
+        updateProgress();
+        const t = currentTrack();
+        const at = position();
+        const length = trackLength();
+        // A play counts once half of it (or 4 minutes) has played
+        if (t && !player.reported && length && at >= Math.min(length / 2, 240)) {
+            player.reported = true;
+            api.musicPlayed(t.path).catch(() => {});
+        }
+        // The next track loads in the other element during the last 20 seconds
+        const following = player.repeat === 'one' ? -1 : (player.index + 1 < player.queue.length ? player.index + 1 : (player.repeat === 'all' ? 0 : -1));
+        if (following >= 0 && player.preloaded !== following && length && length - at < 20) {
+            const other = player.elements[1 - player.active];
+            const { url, transcoded } = trackUrl(player.queue[following]);
+            other.src = url;
+            other.load();
+            player.preloaded = following;
+            player.nextTranscoded = transcoded;
+        }
+        // Gapless: 'ended' comes up to 250 ms late, so the next track starts by a timer set in the last
+        // second, from the element's own end where it knows it (an original), else the track's length
+        const other = player.elements[1 - player.active];
+        const end = isFinite(audio.duration) ? player.offset + audio.duration : length;
+        const left = end - at;
+        if (following >= 0 && player.preloaded === following && !player.handoff && !audio.paused && left < 1 && other.readyState >= 3) {
+            const from = player.index;
+            player.handoff = setTimeout(() => {
+                player.handoff = null;
+                if (player.index === from && !audioEl().paused) playIndex(following, 0, true);
+            }, Math.max(0, left * 1000)); // measured in Chromium: about 30 ms before the end
+        }
+    });
+    audio.addEventListener('ended', () => { if (n === player.active) next(false); });
+    audio.addEventListener('play', () => { if (n === player.active) updatePlayButton(); });
+    audio.addEventListener('pause', () => {
+        if (n !== player.active) return;
+        clearTimeout(player.handoff);
+        player.handoff = null;
+        updatePlayButton();
+    });
+    audio.addEventListener('error', () => {
+        if (n !== player.active || !audio.src) return;
+        const t = currentTrack();
+        if (!t) return;
+        if (!player.transcoded && musicQuality() === 'original') {
+            t.failed = true; // the browser can't play it after all: the server converts it
+            playIndex(player.index, position());
+            return;
+        }
+        showBarMessage(`Can't play ${t.title}`);
+        setTimeout(() => next(false), 1500);
+    });
+});
+
+// The video player and the Guide take over: music pauses
+['video-player', 'guide-video'].forEach(id => document.getElementById(id)?.addEventListener('play', () => audioEl().pause()));
+
+// ---------------------------------------------------------------------------------------------
+// The bar and the queue
+
+const bar = document.getElementById('music-bar');
+const queuePanel = document.getElementById('music-queue');
+
+function barButton(icon, label, onClick, cls = '') {
+    const b = el('button', 'music-bar-btn ' + cls);
+    b.type = 'button';
+    b.innerHTML = iconSvg(icon);
+    b.setAttribute('aria-label', label);
+    b.title = label;
+    b.onclick = onClick;
+    return b;
+}
+
+function buildBar() {
+    bar.innerHTML = '';
+    const now = el('div', 'music-now');
+    now.appendChild(el('div', 'music-cover music-bar-cover'));
+    const text = el('div', 'music-now-text');
+    text.appendChild(el('div', 'music-now-title'));
+    text.appendChild(el('div', 'music-now-artist'));
+    now.appendChild(text);
+    now.onclick = () => {
+        const t = currentTrack();
+        if (t?.album_id) showMusic(player.lib, 'musicalbum', t.album_id);
+    };
+    const controls = el('div', 'music-controls');
+    controls.append(
+        barButton('shuffle', 'Shuffle', toggleShuffle, 'music-shuffle'),
+        barButton('skipPrevious', 'Previous', previous),
+        barButton('play', 'Play', togglePlayback, 'music-play'),
+        barButton('skipNext', 'Next', () => next(true)),
+        barButton('repeat', 'Repeat', cycleRepeat, 'music-repeat'));
+    const seek = el('div', 'music-seek');
+    const range = el('input', 'music-seek-range');
+    Object.assign(range, { type: 'range', min: 0, max: 1000, value: 0 });
+    range.setAttribute('aria-label', 'Position');
+    range.oninput = () => { player.seeking = true; seek.querySelector('.music-time').textContent = formatDuration(range.value / 1000 * trackLength()); };
+    range.onchange = () => { player.seeking = false; seekTo(range.value / 1000 * trackLength()); };
+    seek.append(el('span', 'music-time', '0:00'), range, el('span', 'music-length', '0:00'));
+    const center = el('div', 'music-center');
+    center.append(controls, seek);
+    const side = el('div', 'music-side');
+    const volume = el('input', 'music-volume');
+    Object.assign(volume, { type: 'range', min: 0, max: 1, step: 0.01, value: playerVolume() });
+    volume.setAttribute('aria-label', 'Volume');
+    volume.oninput = () => {
+        player.elements.forEach(a => { a.volume = Number(volume.value); });
+        try { localStorage.setItem('musicVolume', volume.value); } catch (e) { /* not kept */ }
+    };
+    side.append(barButton('queueMusic', 'Queue', toggleQueue, 'music-queue-btn'), volume,
+        barButton('close', 'Stop and close', closePlayer));
+    bar.append(now, center, side);
+    renderShuffleButton();
+    renderRepeatButton();
+}
+
+function showBar() {
+    if (!bar.childElementCount) buildBar();
+    bar.hidden = false;
+    document.body.classList.add('has-music-bar');
+}
+
+function closePlayer() {
+    player.elements.forEach(a => { a.pause(); a.removeAttribute('src'); a.load(); });
+    player.queue = [];
+    player.index = -1;
+    player.preloaded = -1;
+    bar.hidden = true;
+    queuePanel.hidden = true;
+    document.body.classList.remove('has-music-bar');
+    if ('mediaSession' in navigator) navigator.mediaSession.metadata = null;
+    markPlayingTrack();
+}
+
+function showBarMessage(text) {
+    const title = bar.querySelector('.music-now-artist');
+    if (title) title.textContent = text;
+}
+
+function updatePlayButton() {
+    const b = bar.querySelector('.music-play');
+    if (!b) return;
+    const playing = !audioEl().paused;
+    b.innerHTML = iconSvg(playing ? 'pause' : 'play');
+    b.setAttribute('aria-label', playing ? 'Pause' : 'Play');
+    b.title = playing ? 'Pause' : 'Play';
+    if ('mediaSession' in navigator) navigator.mediaSession.playbackState = playing ? 'playing' : 'paused';
+}
+
+function renderShuffleButton() {
+    bar.querySelector('.music-shuffle')?.classList.toggle('on', !!player.unshuffled);
+}
+
+function renderRepeatButton() {
+    const b = bar.querySelector('.music-repeat');
+    if (!b) return;
+    b.innerHTML = iconSvg(player.repeat === 'one' ? 'repeatOne' : 'repeat');
+    b.classList.toggle('on', player.repeat !== 'off');
+    b.title = { off: 'Repeat', all: 'Repeat all', one: 'Repeat one' }[player.repeat];
+}
+
+function updateProgress() {
+    if (player.seeking) return;
+    const length = trackLength();
+    const at = position();
+    const range = bar.querySelector('.music-seek-range');
+    if (!range) return;
+    range.value = length ? Math.round(at / length * 1000) : 0;
+    bar.querySelector('.music-time').textContent = formatDuration(at);
+    bar.querySelector('.music-length').textContent = formatDuration(length);
+    if ('mediaSession' in navigator && length && navigator.mediaSession.setPositionState) {
+        try { navigator.mediaSession.setPositionState({ duration: length, position: Math.min(at, length), playbackRate: 1 }); } catch (e) { /* ignored */ }
+    }
+}
+
+function updateNowPlaying() {
+    const t = currentTrack();
+    if (!t) return;
+    const cover = bar.querySelector('.music-bar-cover');
+    cover.innerHTML = '';
+    cover.classList.toggle('no-cover', !t.cover);
+    if (t.cover) {
+        const img = el('img');
+        img.src = coverUrl(t.cover, 300);
+        img.alt = '';
+        cover.appendChild(img);
+    } else {
+        cover.innerHTML = placeholderIcon('musicNote');
+    }
+    bar.querySelector('.music-now-title').textContent = t.title;
+    bar.querySelector('.music-now-artist').textContent = [t.artist, t.album].filter(Boolean).join(' · ');
+    document.title = `${t.title}${t.artist ? ' · ' + t.artist : ''}`;
+    updatePlayButton();
+    updateProgress();
+    renderQueue();
+    markPlayingTrack();
+    if ('mediaSession' in navigator) {
+        navigator.mediaSession.metadata = new MediaMetadata({
+            title: t.title, artist: t.artist || '', album: t.album || '',
+            artwork: t.cover ? [300, 600].map(size => ({ src: coverUrl(t.cover, size), sizes: `${size}x${size}`, type: 'image/jpeg' })) : [],
+        });
+    }
+}
+
+// The rows of the track playing, wherever they're shown, are marked.
+function markPlayingTrack() {
+    const path = currentTrack()?.path;
+    document.querySelectorAll('.music-track.playing').forEach(r => r.classList.remove('playing'));
+    if (!path) return;
+    document.querySelectorAll('.music-track').forEach(r => { if (r.dataset.path === path) r.classList.add('playing'); });
+}
+
+function toggleQueue() {
+    queuePanel.hidden = !queuePanel.hidden;
+    bar.querySelector('.music-queue-btn')?.classList.toggle('on', !queuePanel.hidden);
+    renderQueue();
+}
+
+function renderQueue() {
+    if (queuePanel.hidden) return;
+    queuePanel.innerHTML = '';
+    const head = el('div', 'music-queue-head');
+    head.appendChild(el('h2', '', 'Queue'));
+    const clear = el('button', 'btn btn-secondary', 'Clear upcoming');
+    clear.type = 'button';
+    clear.onclick = () => { player.queue.splice(player.index + 1); player.preloaded = -1; renderQueue(); };
+    head.appendChild(clear);
+    queuePanel.appendChild(head);
+    const list = el('ol', 'music-queue-list');
+    player.queue.forEach((t, i) => {
+        const row = el('li', 'music-queue-item' + (i === player.index ? ' current' : '') + (i < player.index ? ' played' : ''));
+        const text = el('span', 'music-queue-text');
+        text.appendChild(el('span', 'music-track-title', t.title));
+        if (t.artist) text.appendChild(el('span', 'music-track-sub', t.artist));
+        row.appendChild(text);
+        row.appendChild(el('span', 'music-track-time', formatDuration(t.duration || 0)));
+        row.onclick = () => playIndex(i);
+        if (i !== player.index) {
+            const remove = el('button', 'music-track-menu');
+            remove.type = 'button';
+            remove.innerHTML = iconSvg('close');
+            remove.setAttribute('aria-label', 'Remove from the queue');
+            remove.onclick = (e) => {
+                e.stopPropagation();
+                player.queue.splice(i, 1);
+                if (i < player.index) player.index--;
+                player.preloaded = -1;
+                renderQueue();
+            };
+            row.appendChild(remove);
+        }
+        list.appendChild(row);
+    });
+    queuePanel.appendChild(list);
+    list.querySelector('.current')?.scrollIntoView({ block: 'nearest' });
+}
+
+// The keyboard's media keys and the system's media controls
+if ('mediaSession' in navigator) {
+    const actions = {
+        play: () => audioEl().play().catch(() => {}),
+        pause: () => audioEl().pause(),
+        previoustrack: previous,
+        nexttrack: () => next(true),
+        seekto: (d) => seekTo(d.seekTime),
+    };
+    Object.entries(actions).forEach(([action, handler]) => {
+        try { navigator.mediaSession.setActionHandler(action, handler); } catch (e) { /* not supported */ }
+    });
+}
+
+// Settings › My Account › Playback: Music stream quality (this browser's)
+(function setupMusicSettings() {
+    const select = document.getElementById('music-quality');
+    if (!select) return;
+    select.value = musicQuality();
+    select.onchange = () => {
+        try { localStorage.setItem('musicQuality', select.value); } catch (e) { /* not kept */ }
+    };
+})();
+
+})();

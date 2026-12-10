@@ -134,6 +134,10 @@ func BuildMusicIndex(tracks []models.MusicTrack, images []database.PathSize) *Mu
 		genres: map[string]*MusicGenre{}, albumOf: map[string]*MusicAlbum{}}
 	for i := range tracks {
 		t := &tracks[i]
+		// Tracks stored before placeholder values were read as missing
+		if cleared := clearPlaceholders(t); cleared {
+			fillFromName(t)
+		}
 		x.Tracks = append(x.Tracks, t)
 		dir := albumDir(filepath.Dir(t.Path))
 		title := t.Album

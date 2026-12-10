@@ -44,6 +44,7 @@ type musicTrackJSON struct {
 	Track      int      `json:"track,omitempty"`
 	Duration   float64  `json:"duration"`
 	Format     string   `json:"format"`
+	Codec      string   `json:"codec"` // ffprobe's name: the players decide from it whether to play the original
 	Cover      string   `json:"cover,omitempty"`
 	Plays      int      `json:"plays,omitempty"`
 	LastPlayed int64    `json:"last_played,omitempty"`
@@ -98,6 +99,12 @@ func (h *MediaHandler) musicLibrary(w http.ResponseWriter, r *http.Request) (*mu
 	return nil, false
 }
 
+// reply sends a reply about the library, with its name and ID.
+func (m *musicRequest) reply(w http.ResponseWriter, body map[string]any) {
+	body["library_id"], body["library_name"] = m.lib.ID, m.lib.Name
+	respondJSON(w, http.StatusOK, body)
+}
+
 func (m *musicRequest) coverURL(a *media.MusicAlbum) string {
 	if a == nil || a.Cover == "" {
 		return ""
@@ -122,7 +129,7 @@ func (m *musicRequest) albums(list []*media.MusicAlbum) []musicAlbumJSON {
 func (m *musicRequest) track(t *models.MusicTrack) musicTrackJSON {
 	a := m.index.AlbumOf(t.Path)
 	j := musicTrackJSON{Path: clientPath(t.Path), Title: t.Title, Artist: t.Artist, Disc: t.Disc, Track: t.Track,
-		Duration: t.Duration, Format: media.AudioFormat(t), TrackGain: t.TrackGain, AlbumGain: t.AlbumGain}
+		Duration: t.Duration, Format: media.AudioFormat(t), Codec: t.Codec, TrackGain: t.TrackGain, AlbumGain: t.AlbumGain}
 	if a != nil {
 		j.Album, j.AlbumID, j.Cover = a.Title, a.ID, m.coverURL(a)
 	}
@@ -171,7 +178,7 @@ func (h *MediaHandler) MusicAlbums(w http.ResponseWriter, r *http.Request) {
 		list = in
 	}
 	list = sortAlbums(list, q.Get("sort"))
-	respondJSON(w, http.StatusOK, map[string]any{"albums": m.albums(list)})
+	m.reply(w, map[string]any{"albums": m.albums(list)})
 }
 
 func containsAlbum(list []*media.MusicAlbum, a *media.MusicAlbum) bool {
@@ -184,6 +191,17 @@ func containsAlbum(list []*media.MusicAlbum, a *media.MusicAlbum) bool {
 }
 
 // sortAlbums orders albums by artist (the index's order), title, year (newest first) or arrival (newest first).
+// newAlbums lists a music library's last albums to arrive, for the home screen's Recently Added.
+func (h *MediaHandler) newAlbums(lib config.MediaPath) ([]musicAlbumJSON, error) {
+	x, err := h.music.For(lib)
+	if err != nil {
+		return nil, err
+	}
+	m := &musicRequest{lib: lib, index: x}
+	list := sortAlbums(x.Albums, "added")
+	return m.albums(list[:min(len(list), newAdditionsLimit)]), nil
+}
+
 func sortAlbums(list []*media.MusicAlbum, by string) []*media.MusicAlbum {
 	out := append([]*media.MusicAlbum{}, list...)
 	switch by {
@@ -216,7 +234,7 @@ func (h *MediaHandler) MusicAlbum(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	respondJSON(w, http.StatusOK, map[string]any{"album": m.album(a), "tracks": m.tracks(a.Tracks),
+	m.reply(w, map[string]any{"album": m.album(a), "tracks": m.tracks(a.Tracks),
 		"more_by_artist": m.albums(more)})
 }
 
@@ -230,7 +248,7 @@ func (h *MediaHandler) MusicArtists(w http.ResponseWriter, r *http.Request) {
 	for _, ar := range m.index.Artists {
 		out = append(out, musicArtistJSON{ID: ar.ID, Name: ar.Name, AlbumCount: len(ar.Albums), Cover: m.coverURL(newestWithCover(ar.Albums))})
 	}
-	respondJSON(w, http.StatusOK, map[string]any{"artists": out})
+	m.reply(w, map[string]any{"artists": out})
 }
 
 func newestWithCover(list []*media.MusicAlbum) *media.MusicAlbum {
@@ -260,7 +278,7 @@ func (h *MediaHandler) MusicArtist(w http.ResponseWriter, r *http.Request) {
 			appears = append(appears, t)
 		}
 	}
-	respondJSON(w, http.StatusOK, map[string]any{
+	m.reply(w, map[string]any{
 		"artist":     musicArtistJSON{ID: ar.ID, Name: ar.Name, AlbumCount: len(ar.Albums), Cover: m.coverURL(newestWithCover(ar.Albums))},
 		"albums":     m.albums(ar.Albums),
 		"appears_on": m.tracks(appears),
@@ -277,7 +295,7 @@ func (h *MediaHandler) MusicGenres(w http.ResponseWriter, r *http.Request) {
 	for _, g := range m.index.Genres {
 		out = append(out, musicGenreJSON{ID: g.ID, Name: g.Name, AlbumCount: len(g.Albums), Cover: m.coverURL(newestWithCover(g.Albums))})
 	}
-	respondJSON(w, http.StatusOK, map[string]any{"genres": out})
+	m.reply(w, map[string]any{"genres": out})
 }
 
 // MusicSongs lists every track, a page at a time: GET /api/music/songs?lib=&sort=title|artist|album|added|plays&offset=&limit=
@@ -323,7 +341,7 @@ func (h *MediaHandler) MusicSongs(w http.ResponseWriter, r *http.Request) {
 	}
 	offset = max(0, min(offset, len(list)))
 	end := min(offset+limit, len(list))
-	respondJSON(w, http.StatusOK, map[string]any{"total": len(list), "offset": offset, "tracks": m.tracks(list[offset:end])})
+	m.reply(w, map[string]any{"total": len(list), "offset": offset, "tracks": m.tracks(list[offset:end])})
 }
 
 // MusicShuffle is a shuffled set of tracks: GET /api/music/shuffle?lib=&scope=library|artist|genre|album&id=&count=
@@ -360,7 +378,7 @@ func (h *MediaHandler) MusicShuffle(w http.ResponseWriter, r *http.Request) {
 		count = 100
 	}
 	rand.Shuffle(len(pool), func(i, j int) { pool[i], pool[j] = pool[j], pool[i] })
-	respondJSON(w, http.StatusOK, map[string]any{"tracks": m.tracks(pool[:min(count, len(pool))])})
+	m.reply(w, map[string]any{"tracks": m.tracks(pool[:min(count, len(pool))])})
 }
 
 // MusicCover serves an album's cover: GET /api/music/cover?lib=&id=&size=300|600|1200
@@ -444,5 +462,5 @@ func (h *MediaHandler) MusicRecent(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	respondJSON(w, http.StatusOK, map[string]any{"albums": m.albums(list)})
+	m.reply(w, map[string]any{"albums": m.albums(list)})
 }

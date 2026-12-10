@@ -2,6 +2,10 @@
 console.log('app.js loaded');
 // Views of a movie or tv library (the URL's view=), as against folders.
 const LIBRARY_VIEWS = ['library', 'title', 'collections', 'collection', 'tmdbcollections', 'tmdbcollection'];
+// A music library's views (js/music.js): their history entries carry lib and, for one album, artist or
+// genre, its id (a string).
+const MUSIC_VIEWS = ['musicalbums', 'musicartists', 'musicgenres', 'musicsongs', 'musicalbum', 'musicartist', 'musicgenre'];
+LIBRARY_VIEWS.push(...MUSIC_VIEWS);
 
 const state = {
     currentType: 'all',
@@ -173,6 +177,10 @@ function setupEventListeners() {
             pendingScroll = typeof e.state.scrollY === 'number' ? e.state.scrollY : null;
             if (e.state.view === 'library') {
                 showLibrary(e.state.lib, false);
+                return;
+            }
+            if (MUSIC_VIEWS.includes(e.state.view)) {
+                showMusic(e.state.lib, e.state.view, e.state.id, false);
                 return;
             }
             if (e.state.view === 'title') {
@@ -403,12 +411,17 @@ function showMainScreen() {
         const initial = LIBRARY_VIEWS.includes(urlView)
             ? Object.fromEntries(['view', 'lib', 'kind', 'id'].filter(k => url.searchParams.has(k)).map(k => [k, url.searchParams.get(k)]))
             : { path: urlPath || '', type: urlType || 'all' };
-        if (initial.id !== undefined) initial.id = Number(initial.id);
+        if (initial.id !== undefined && !MUSIC_VIEWS.includes(urlView)) initial.id = Number(initial.id);
         history.replaceState(initial, '');
     }
     if (LIBRARY_VIEWS.includes(urlView)) {
         const lib = url.searchParams.get('lib');
-        if (urlView === 'title') {
+        if (MUSIC_VIEWS.includes(urlView)) {
+            // After every script has run: js/music.js is loaded after this one
+            const open = () => showMusic(lib, urlView, url.searchParams.get('id'), false);
+            if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', open, { once: true });
+            else open();
+        } else if (urlView === 'title') {
             showTitle(lib, url.searchParams.get('kind'), Number(url.searchParams.get('id')), false);
         } else if (urlView === 'collections') {
             showCollections(lib, false);
@@ -698,6 +711,10 @@ function createDirectoryElement(dir) {
     div.dataset.path = dir.path; // for live updates of its icon's picture
     div.onclick = () => {
         const mode = !state.currentPath && dir.library_type ? getLibraryMode(dir.path) : 'folders';
+        if (dir.library_type === 'music' && mode !== 'folders') {
+            showMusic(dir.path, MUSIC_VIEWS.includes(mode) ? mode : 'musicalbums');
+            return;
+        }
         const moviesOnly = mode === 'collections' || mode === 'tmdb';
         if (mode === 'library' || (moviesOnly && dir.library_type !== 'movie')) {
             showLibrary(dir.path);
@@ -725,10 +742,11 @@ function createDirectoryElement(dir) {
         thumbnail.innerHTML = placeholderIcon('folder');
     }
     // A TV Shows or Movies library has its kind's icon on its folder (in a corner badge over a picture)
-    if (!state.currentPath && (dir.library_type === 'tv' || dir.library_type === 'movie')) {
+    const kinds = { tv: ['tv', 'TV Shows'], movie: ['movie', 'Movies'], music: ['musicNote', 'Music'] };
+    if (!state.currentPath && kinds[dir.library_type]) {
         const badge = el('span', 'library-kind' + (dir.thumbnail_url ? ' library-kind-corner' : ''));
-        badge.innerHTML = iconSvg(dir.library_type === 'tv' ? 'tv' : 'movie');
-        badge.title = dir.library_type === 'tv' ? 'TV Shows' : 'Movies';
+        badge.innerHTML = iconSvg(kinds[dir.library_type][0]);
+        badge.title = kinds[dir.library_type][1];
         thumbnail.appendChild(badge);
     }
     if (dir.fixable && canFixMatches()) {
@@ -843,6 +861,8 @@ function handleMediaClick(item) {
         viewImage(item);
     } else if (item.type === 'document') {
         window.open(api.getStreamUrl(item.path), '_blank');
+    } else if (item.type === 'audio') {
+        playFolderAudio(item); // js/music.js: the folder's audio files as the queue
     }
 }
 
@@ -2608,6 +2628,17 @@ const MATERIAL_ICONS = {
     add: 'M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z',
     warning: 'M1 21h22L12 2 1 21zm12-3h-2v-2h2v2zm0-4h-2v-4h2v4z',
     android: 'M17.6 9.48l1.84-3.18c.16-.31.04-.69-.26-.85-.29-.15-.65-.06-.83.22l-1.88 3.24c-2.86-1.21-6.08-1.21-8.94 0L5.65 5.67c-.19-.29-.58-.38-.87-.2-.28.18-.37.54-.22.83L6.4 9.48C3.3 11.25 1.28 14.44 1 18h22c-.28-3.56-2.3-6.75-5.4-8.52zM7 15.25c-.69 0-1.25-.56-1.25-1.25s.56-1.25 1.25-1.25 1.25.56 1.25 1.25-.56 1.25-1.25 1.25zm10 0c-.69 0-1.25-.56-1.25-1.25s.56-1.25 1.25-1.25 1.25.56 1.25 1.25-.56 1.25-1.25 1.25z',
+    musicNote: 'M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z',
+    album: 'M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 14.5c-2.49 0-4.5-2.01-4.5-4.5S9.51 7.5 12 7.5s4.5 2.01 4.5 4.5-2.01 4.5-4.5 4.5zm0-5.5c-.55 0-1 .45-1 1s.45 1 1 1 1-.45 1-1-.45-1-1-1z',
+    person: 'M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z',
+    category: 'M12 2l-5.5 9h11L12 2zm5.5 11c-2.49 0-4.5 2.01-4.5 4.5s2.01 4.5 4.5 4.5 4.5-2.01 4.5-4.5-2.01-4.5-4.5-4.5zM3 21.5h8v-8H3v8z',
+    skipNext: 'M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z',
+    skipPrevious: 'M6 6h2v12H6zm3.5 6l8.5 6V6z',
+    shuffle: 'M10.59 9.17L5.41 4 4 5.41l5.17 5.17 1.42-1.41zM14.5 4l2.04 2.04L4 18.59 5.41 20 17.96 7.46 20 9.5V4h-5.5zm.33 9.41l-1.41 1.41 3.13 3.13L14.5 20H20v-5.5l-2.04 2.04-3.13-3.13z',
+    repeat: 'M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z',
+    repeatOne: 'M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4zm-4-2V9h-1l-2 1v1h1.5v4H13z',
+    queueMusic: 'M15 6H3v2h12V6zm0 4H3v2h12v-2zM3 16h8v-2H3v2zM17 6v8.18c-.31-.11-.65-.18-1-.18-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3V8h3V6h-5z',
+    playlistAdd: 'M14 10H2v2h12v-2zm0-4H2v2h12V6zm4 8v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4zM2 16h8v-2H2v2z',
     search: 'M15.5 14h-.79l-.28-.27C15.41 12.59 16 11.11 16 9.5 16 5.91 13.09 3 9.5 3S3 5.91 3 9.5 5.91 16 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z',
 };
 
@@ -3064,7 +3095,7 @@ livePhotoButton.addEventListener('click', () => playLivePhoto(false));
 
 // A large Material icon (HTML) standing in for a missing thumbnail.
 function getMediaIcon(type) {
-    const icons = { video: 'movie', image: 'image', document: 'description' };
+    const icons = { video: 'movie', image: 'image', document: 'description', audio: 'musicNote' };
     return placeholderIcon(icons[type] || 'folder');
 }
 
@@ -5136,6 +5167,7 @@ function refreshCurrentView() {
     else if (state.view === 'collection') showCollection(state.libraryId, state.collectionId, false, true);
     else if (state.view === 'tmdbcollections') showTmdbCollections(state.libraryId, false, true);
     else if (state.view === 'tmdbcollection') showTmdbCollection(state.libraryId, state.collectionId, false, true);
+    else if (MUSIC_VIEWS.includes(state.view)) showMusic(state.libraryId, state.view, state.musicId, false, true);
     else loadMedia(false);
 }
 
@@ -5169,11 +5201,16 @@ function createViewToggle() {
     toggle.className = 'view-toggle';
     toggle.setAttribute('role', 'group');
     toggle.setAttribute('aria-label', 'View');
-    // Movie libraries also show their films by collection (series).
-    const modes = [['folders', 'Folders'], ['library', 'Library']];
+    // Movie libraries also show their films by collection (series); music libraries have their own views.
+    let modes = [['folders', 'Folders'], ['library', 'Library']];
     if (state.libraryType === 'movie') modes.push(['collections', 'Collections'], ['tmdb', 'TMDB Collections']);
+    if (state.libraryType === 'music') {
+        modes = [['musicalbums', 'Albums'], ['musicartists', 'Artists'], ['musicgenres', 'Genres'], ['musicsongs', 'Songs'], ['folders', 'Folders']];
+    }
     const viewMode = { folders: 'folders', library: 'library', title: 'library', collections: 'collections', collection: 'collections',
-                       tmdbcollections: 'tmdb', tmdbcollection: 'tmdb' };
+                       tmdbcollections: 'tmdb', tmdbcollection: 'tmdb', musicalbums: 'musicalbums', musicalbum: 'musicalbums',
+                       musicartists: 'musicartists', musicartist: 'musicartists', musicgenres: 'musicgenres', musicgenre: 'musicgenres',
+                       musicsongs: 'musicsongs' };
     modes.forEach(([mode, label]) => {
         const btn = document.createElement('button');
         btn.type = 'button';
@@ -5184,7 +5221,9 @@ function createViewToggle() {
         btn.onclick = () => {
             if (active) return; // already showing
             setLibraryMode(state.libraryId, mode);
-            if (mode === 'library') {
+            if (MUSIC_VIEWS.includes(mode)) {
+                showMusic(state.libraryId, mode);
+            } else if (mode === 'library') {
                 showLibrary(state.libraryId);
             } else if (mode === 'collections') {
                 showCollections(state.libraryId);
@@ -6550,7 +6589,8 @@ async function createNewAdditionsRows() {
     } catch (error) {
         return [];
     }
-    const row = (lib) => newAdditionsSection(`Recently Added in ${lib.library_name}`, lib.items,
+    const row = (lib) => lib.albums ? musicAlbumRow(lib.library_id, `Recently Added in ${lib.library_name}`, lib.albums)
+        : newAdditionsSection(`Recently Added in ${lib.library_name}`, lib.items,
         () => api.newAdditionsByLibrary().then(all => {
             const now = (all || []).find(l => l.library_id === lib.library_id);
             return now ? row(now) : null;

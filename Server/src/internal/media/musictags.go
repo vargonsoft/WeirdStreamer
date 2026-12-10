@@ -105,7 +105,7 @@ func parseAudioProbe(path string, out []byte) (*models.MusicTrack, error) {
 
 	first := func(keys ...string) string {
 		for _, k := range keys {
-			if v := tags[k]; v != "" {
+			if v := tags[k]; v != "" && !placeholderTag(v) {
 				return v
 			}
 		}
@@ -190,6 +190,22 @@ func fillFromName(t *models.MusicTrack) {
 	if at < 0 && len(parts) > 1 {
 		before = parts[:len(parts)-1]
 	}
+	// "Album-05-Artist-Title" (a compilation's): the album's name before the number, the artist after it
+	folder := albumFolderName(filepath.Dir(t.Path))
+	if at == 1 && len(parts) >= 4 && strings.EqualFold(parts[0], folder) {
+		artist := parts[2]
+		title = strings.Join(parts[3:], " - ")
+		before = []string{artist, parts[0]}
+		// A title tag holding the artist too: "The Buggles-Video Killed the Radio Star"
+		if t.Artist == "" {
+			for _, sep := range []string{" - ", "-"} {
+				if rest, ok := strings.CutPrefix(t.Title, artist+sep); ok && rest != "" {
+					t.Title = strings.TrimSpace(rest)
+					break
+				}
+			}
+		}
+	}
 	if t.Title == "" {
 		t.Title = strings.TrimSpace(title)
 	}
@@ -200,7 +216,7 @@ func fillFromName(t *models.MusicTrack) {
 		t.Album = before[1]
 	}
 	if t.Album == "" {
-		t.Album = albumFolderName(filepath.Dir(t.Path))
+		t.Album = folder
 	}
 }
 
@@ -239,6 +255,33 @@ func albumFolderName(dir string) string {
 
 // discFolder matches a disc's folder inside an album's: "CD1", "CD 2", "Disc 1", "Disk2".
 var discFolder = regexp.MustCompile(`(?i)^(cd|dis[ck])\s*\d+$`)
+
+// placeholderTag: a value tagging tools leave in an empty field ("artist", "Unknown Album", "Track 01"),
+// read as no tag so the file's name and folder fill it instead.
+func placeholderTag(v string) bool {
+	v = strings.ToLower(strings.TrimSpace(v))
+	switch v {
+	case "artist", "album", "title", "genre", "unknown", "unknown artist", "unknown album", "unknown title",
+		"unknown genre", "<unknown>", "[unknown]", "untitled", "none", "n/a", "-":
+		return true
+	}
+	if rest, ok := strings.CutPrefix(v, "track"); ok {
+		rest = strings.TrimSpace(rest)
+		return rest != "" && strings.Trim(rest, "0123456789") == ""
+	}
+	return false
+}
+
+// clearPlaceholders empties a track's placeholder tags, saying whether it found any.
+func clearPlaceholders(t *models.MusicTrack) bool {
+	cleared := false
+	for _, f := range []*string{&t.Title, &t.Artist, &t.Album, &t.AlbumArtist, &t.Genre} {
+		if *f != "" && placeholderTag(*f) {
+			*f, cleared = "", true
+		}
+	}
+	return cleared
+}
 
 // tagKey is a tag's name for matching: lower case, without spaces, underscores and hyphens.
 func tagKey(k string) string {

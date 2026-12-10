@@ -50,6 +50,7 @@ func TestFillFromName(t *testing.T) {
 		{"/m/Depeche Mode/Violator/04 - Personal Jesus.mp3", "Personal Jesus", "", "Violator", 4},
 		{"/m/Depeche Mode/Violator/CD2/04. Personal Jesus.mp3", "Personal Jesus", "", "Violator", 4},
 		{"/m/Misc/They Might Be Giants - We Want A Rock.mp3", "We Want A Rock", "They Might Be Giants", "Misc", 0},
+		{"/m/Pure 80's/Pure 80's-01-The Buggles-Video Killed the Radio Star.wma", "Video Killed the Radio Star", "The Buggles", "Pure 80's", 1},
 	} {
 		tr := &models.MusicTrack{Path: c.path}
 		fillFromName(tr)
@@ -107,5 +108,14 @@ func TestBuildMusicIndex(t *testing.T) {
 	}
 	if x.Album(gh.ID) != gh || BuildMusicIndex(tracks, nil).AlbumOf("/m/AS/GH/CD1/01.flac").ID != gh.ID {
 		t.Error("IDs aren't stable")
+	}
+}
+
+func TestPlaceholderTag(t *testing.T) {
+	for v, want := range map[string]bool{"artist": true, "Unknown Artist": true, "Track 01": true, "track": false,
+		"Tracks": false, "The Artist": false, "Various Artists": false, "-": true} {
+		if got := placeholderTag(v); got != want {
+			t.Errorf("placeholderTag(%q) = %v, want %v", v, got, want)
+		}
 	}
 }
