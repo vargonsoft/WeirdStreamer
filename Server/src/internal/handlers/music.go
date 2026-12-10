@@ -32,6 +32,8 @@ type musicAlbumJSON struct {
 	Duration    float64  `json:"duration"`
 	AddedAt     int64    `json:"added_at,omitempty"`
 	Cover       string   `json:"cover,omitempty"` // add &size=300|600|1200
+	Match       string   `json:"match,omitempty"` // its MusicBrainz match: matched, none, tags; "" not looked up yet
+	ReleaseID   string   `json:"release_id,omitempty"`
 }
 
 type musicTrackJSON struct {
@@ -115,7 +117,7 @@ func (m *musicRequest) coverURL(a *media.MusicAlbum) string {
 func (m *musicRequest) album(a *media.MusicAlbum) musicAlbumJSON {
 	return musicAlbumJSON{ID: a.ID, Title: a.Title, Artist: a.Artist, ArtistID: a.ArtistID, Year: a.Year,
 		Genres: a.Genres, Compilation: a.Compilation, TrackCount: len(a.Tracks), Duration: a.Duration,
-		AddedAt: a.AddedAt, Cover: m.coverURL(a)}
+		AddedAt: a.AddedAt, Cover: m.coverURL(a), Match: a.MatchState, ReleaseID: a.ReleaseID}
 }
 
 func (m *musicRequest) albums(list []*media.MusicAlbum) []musicAlbumJSON {

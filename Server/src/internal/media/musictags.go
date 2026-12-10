@@ -272,6 +272,14 @@ func placeholderTag(v string) bool {
 	return false
 }
 
+// CleanTags reads a stored track's placeholder tags as missing, filling them from its file's name
+// (tracks stored before placeholders were known).
+func CleanTags(t *models.MusicTrack) {
+	if clearPlaceholders(t) {
+		fillFromName(t)
+	}
+}
+
 // clearPlaceholders empties a track's placeholder tags, saying whether it found any.
 func clearPlaceholders(t *models.MusicTrack) bool {
 	cleared := false

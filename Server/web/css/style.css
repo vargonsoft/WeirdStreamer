@@ -5218,3 +5218,27 @@ body.has-music-bar .az-bar { top: calc(50% - 40px); max-height: calc(100vh - 120
 .music-queue-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
 .music-queue-head h2 { margin: 0; font-size: 18px; color: var(--heading-color); }
 .music-actions .btn { display: inline-flex; align-items: center; gap: 6px; }
+
+/* The music Fix dialog (js/music.js, openMusicFix) */
+.music-match-note { margin-top: 6px; font-size: 13px; color: var(--muted-text); }
+.music-fix { width: min(760px, 94vw); max-height: 90vh; overflow-y: auto; }
+.music-fix-album { color: var(--muted-text); margin-top: -6px; }
+.music-fix-current { margin: 12px 0; padding: 12px; border-radius: 8px; background: var(--hover-bg); }
+.music-fix-current p { margin: 0 0 8px; }
+.music-fix-search { display: flex; flex-wrap: wrap; gap: 8px; }
+.music-fix-search .settings-input { flex: 1 1 180px; width: auto; }
+.music-fix-message { min-height: 1.2em; color: var(--muted-text); }
+.music-fix-results h3 { color: var(--heading-color); margin: 8px 0; }
+.music-fix-release { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--border-color); }
+.music-fix-cover { flex: 0 0 64px; width: 64px; box-shadow: none; }
+.music-fix-release-text { flex: 1; min-width: 0; }
+.music-fix-title { font-weight: 600; color: var(--text-color); }
+.music-fix-score { font-variant-numeric: tabular-nums; color: var(--muted-text); }
+.music-fix-score.good { color: var(--primary-color); font-weight: 600; }
+.music-fix-paired { color: var(--primary-color); }
+.music-fix-covers { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px; }
+.music-fix-cover-pick { background: none; border: 2px solid transparent; border-radius: 8px; padding: 4px; cursor: pointer; color: var(--text-color); display: flex; flex-direction: column; gap: 4px; }
+.music-fix-cover-pick img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 4px; }
+.music-fix-cover-pick.current, .music-fix-cover-pick:hover, .music-fix-cover-pick:focus-visible { border-color: var(--primary-color); outline: none; }
+.music-fix-tags { margin-top: 12px; }
+.music-fix-tags ol { padding-left: 1.2em; }

@@ -241,7 +241,12 @@ async function albumPage(lib, id) {
     info.appendChild(musicActions(
         ['play', 'Play', () => playTracks(data.tracks, 0, { lib })],
         ['shuffle', 'Shuffle', () => playTracks(shuffled(data.tracks), 0, { lib }), true],
-        ['playlistAdd', 'Add to queue', () => addToQueue(data.tracks), true]));
+        ['playlistAdd', 'Add to queue', () => addToQueue(data.tracks), true],
+        isAdminUser() && ['edit', 'Fix match', () => openMusicFix(lib, a), true]));
+    if (isAdminUser() && a.match !== 'matched') {
+        info.appendChild(el('div', 'music-match-note', a.match === 'tags' ? 'Names from the files\' tags'
+            : a.match === 'none' ? 'Not found on MusicBrainz' : 'Not looked up on MusicBrainz yet'));
+    }
     head.appendChild(info);
     const discs = new Set(data.tracks.map(t => t.disc || 1)).size > 1;
     return {
@@ -294,6 +299,210 @@ async function genrePage(lib, id) {
             albumGrid(lib, data.albums),
         ],
     };
+}
+
+function isAdminUser() {
+    try { return !!JSON.parse(localStorage.getItem('user') || '{}').is_admin; } catch (e) { return false; }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Fix match (admins): the album's MusicBrainz match, a search, a release group's other editions, the
+// Cover Art Archive's pictures, the files' own tags.
+
+async function openMusicFix(lib, album) {
+    const modal = el('div', 'modal active');
+    modal.innerHTML = `<div class="modal-content music-fix" role="dialog" aria-modal="true" aria-label="Fix match">
+        <span class="match-close" aria-label="Close" role="button" tabindex="0">&times;</span>
+        <h2>Fix match</h2>
+        <p class="music-fix-album"></p>
+        <div class="music-fix-current"></div>
+        <form class="music-fix-search">
+            <input class="settings-input" name="album" placeholder="Album" aria-label="Album">
+            <input class="settings-input" name="artist" placeholder="Artist" aria-label="Artist">
+            <button class="btn" type="submit">Search MusicBrainz</button>
+        </form>
+        <p class="music-fix-message" role="status"></p>
+        <div class="music-fix-results"></div>
+        <details class="music-fix-tags"><summary>The files' tags</summary><ol></ol></details>
+    </div>`;
+    const $ = sel => modal.querySelector(sel);
+    let changed = false;
+    const close = () => {
+        modal.remove();
+        document.removeEventListener('keydown', onKey);
+        if (changed) showMusic(lib, 'musicalbum', album.id, false, true);
+    };
+    const onKey = (e) => { if (e.key === 'Escape') close(); };
+    document.addEventListener('keydown', onKey);
+    $('.match-close').onclick = close;
+    modal.addEventListener('click', (e) => { if (e.target === modal) close(); });
+    document.body.appendChild(modal);
+    $('.music-fix-album').textContent = [album.title, album.artist].filter(Boolean).join(' · ');
+    const message = (text) => { $('.music-fix-message').textContent = text; };
+
+    const save = async (body, doneText) => {
+        message('Saving…');
+        try {
+            await api.request('/api/music/match', { method: 'POST', body: JSON.stringify({ lib, id: album.id, ...body }) });
+        } catch (error) {
+            message(error.message);
+            return;
+        }
+        changed = true;
+        message(doneText);
+        await load();
+    };
+
+    let info = null;
+    const load = async () => {
+        try {
+            info = await api.music('match', lib, { id: album.id });
+        } catch (error) {
+            message(error.message);
+            return;
+        }
+        renderCurrent();
+        const tags = $('.music-fix-tags ol');
+        tags.innerHTML = '';
+        info.tags.forEach(t => {
+            const li = el('li');
+            li.appendChild(el('span', '', [t.disc > 1 ? `${t.disc}-` : '', t.track ? `${t.track}. ` : '', t.title].join('')));
+            if (t.artist) li.appendChild(el('span', 'music-track-sub', ` · ${t.artist}`));
+            li.appendChild(el('span', 'music-track-sub', ` · ${formatDuration(t.duration)}`));
+            if (t.release_title && t.release_title !== t.title) li.appendChild(el('span', 'music-fix-paired', ` → ${t.release_title}`));
+            tags.appendChild(li);
+        });
+    };
+
+    const renderCurrent = () => {
+        const box = $('.music-fix-current');
+        box.innerHTML = '';
+        const m = info.match;
+        const how = { ids: 'by the MusicBrainz IDs in its tags', tags: 'by a search', fix: 'by hand' };
+        let text = 'Not looked up yet.';
+        if (m?.state === 'matched' && m.release) text = `Matched ${how[m.source] || ''}${m.source === 'tags' ? ` (${Math.round(m.score * 100)}%)` : ''}:`;
+        else if (m?.state === 'tags') text = 'Shows the names in its files\' tags' + (m.release ? ', with the art of:' : '.');
+        else if (m?.state === 'none') text = m.by_hand ? 'Set to no match.' : 'Not found on MusicBrainz.';
+        box.appendChild(el('p', '', text));
+        if (m?.release) box.appendChild(releaseRow(m.release, false));
+        const buttons = el('div', 'music-actions');
+        const button = (label, onClick) => {
+            const b = el('button', 'btn btn-secondary', label);
+            b.type = 'button';
+            b.onclick = onClick;
+            buttons.appendChild(b);
+        };
+        if (m?.release) button('Pick a cover', () => showCovers(m.release.id));
+        if (m?.release && m.release.group_id) button('Other editions', () => showGroup(m.release.group_id));
+        if (m?.state !== 'tags') button('Use the files\' tags', () => save({ action: 'tags' }, 'Its files\' tags are shown.'));
+        if (m?.state !== 'none') button('No match', () => save({ action: 'none' }, 'Left unmatched.'));
+        if (m?.by_hand) button('Reset to automatic', () => save({ action: 'reset' }, 'It will be looked up again shortly.'));
+        box.appendChild(buttons);
+    };
+
+    // A release: its cover, names and facts, and (in results) Match.
+    const releaseRow = (r, matchable) => {
+        const row = el('div', 'music-fix-release');
+        const cover = el('div', 'music-cover music-fix-cover no-cover');
+        cover.innerHTML = placeholderIcon('album');
+        if (r.cover) {
+            const img = el('img');
+            img.alt = '';
+            img.loading = 'lazy';
+            img.onload = () => { cover.classList.remove('no-cover'); cover.querySelector('.placeholder-icon')?.remove(); };
+            img.onerror = () => img.remove();
+            img.src = r.cover;
+            cover.appendChild(img);
+        }
+        row.appendChild(cover);
+        const text = el('div', 'music-fix-release-text');
+        const title = el('a', 'music-fix-title', r.title);
+        title.href = `https://musicbrainz.org/release/${r.id}`;
+        title.target = '_blank';
+        title.rel = 'noopener';
+        text.appendChild(title);
+        if (r.note) text.appendChild(el('span', 'music-track-sub', ` (${r.note})`));
+        text.appendChild(el('div', '', r.artist));
+        text.appendChild(el('div', 'music-track-sub', [r.date, r.country, r.label, r.formats,
+            `${r.track_count} track${r.track_count === 1 ? '' : 's'}`].filter(Boolean).join(' · ')));
+        row.appendChild(text);
+        if (matchable) {
+            if (r.score >= 0) row.appendChild(el('span', 'music-fix-score' + (r.score >= 0.75 ? ' good' : ''), `${Math.round(r.score * 100)}%`));
+            const b = el('button', 'btn', 'Match');
+            b.type = 'button';
+            b.onclick = () => save({ action: 'release', release: r.id }, `Matched to ${r.title}.`);
+            row.appendChild(b);
+        }
+        return row;
+    };
+
+    const showReleases = (heading, releases) => {
+        const box = $('.music-fix-results');
+        box.innerHTML = '';
+        box.appendChild(el('h3', '', heading));
+        if (!releases.length) box.appendChild(el('p', '', 'Nothing found.'));
+        releases.forEach(r => box.appendChild(releaseRow(r, true)));
+    };
+
+    const search = async () => {
+        message('Searching… (MusicBrainz takes a second a request)');
+        $('.music-fix-results').innerHTML = '';
+        try {
+            const data = await api.music('match/search', lib, { id: album.id, album: $('[name=album]').value, artist: $('[name=artist]').value });
+            message('');
+            showReleases('Results', data.releases);
+        } catch (error) {
+            message(error.message);
+        }
+    };
+
+    const showGroup = async (group) => {
+        message('Loading the album\'s editions…');
+        try {
+            const data = await api.music('match/group', lib, { id: album.id, group });
+            message('');
+            showReleases('Editions of this album', data.releases);
+        } catch (error) {
+            message(error.message);
+        }
+    };
+
+    const showCovers = async (release) => {
+        message('Loading the Cover Art Archive\'s pictures…');
+        const box = $('.music-fix-results');
+        box.innerHTML = '';
+        let data;
+        try {
+            data = await api.music('match/covers', lib, { id: album.id, release });
+        } catch (error) {
+            message(error.message);
+            return;
+        }
+        message(data.covers.length ? '' : 'The Cover Art Archive has no pictures of this release.');
+        box.appendChild(el('h3', '', 'Pick a cover'));
+        const grid = el('div', 'music-fix-covers');
+        data.covers.forEach(c => {
+            const b = el('button', 'music-fix-cover-pick' + (c.id === info.match?.cover || (!info.match?.cover && c.front) ? ' current' : ''));
+            b.type = 'button';
+            b.title = (c.types || []).join(', ');
+            const img = el('img');
+            img.alt = b.title;
+            img.loading = 'lazy';
+            img.src = c.thumb;
+            b.appendChild(img);
+            b.appendChild(el('span', 'music-track-sub', b.title));
+            b.onclick = () => save({ action: 'cover', cover: c.front ? '' : c.id }, 'Cover saved.');
+            grid.appendChild(b);
+        });
+        box.appendChild(grid);
+    };
+
+    $('.music-fix-search').onsubmit = (e) => { e.preventDefault(); search(); };
+    await load();
+    if (!info) return;
+    $('[name=album]').value = info.search_album || '';
+    $('[name=artist]').value = info.search_artist || '';
+    if (info.match?.state !== 'matched') search();
 }
 
 // A list of tracks: a click plays the list from that track. queue and offset: the list the rows belong

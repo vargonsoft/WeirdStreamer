@@ -43,6 +43,7 @@ type MediaHandler struct {
 	pruner             *media.Pruner          // nil until StartCleanup
 	trickplay          *media.TrickplayJob    // nil until StartTrickplay
 	assCache           *media.AssJob          // nil until StartAssCache
+	musicMatcher       *metadata.MusicMatcher // nil until StartMusicMatching
 	repairs            *media.RepairJob       // nil until StartRepairs
 	afterScan          []func()               // run after each scan (the Guide's planner)
 	thumbnails         *thumbnailQueue        // missing thumbnails pages asked for
@@ -65,6 +66,12 @@ func (h *MediaHandler) StartAssCache(ctx context.Context) {
 		return found
 	})
 	go h.assCache.Run(ctx)
+}
+
+// StartMusicMatching matches music albums with MusicBrainz in the background, until ctx ends.
+func (h *MediaHandler) StartMusicMatching(ctx context.Context) {
+	h.musicMatcher = metadata.NewMusicMatcher(h.db, h.music)
+	go h.musicMatcher.Run(ctx)
 }
 
 // StartCleanup forgets files that are gone, in the background until ctx ends.
@@ -992,6 +999,9 @@ func (h *MediaHandler) scan() {
 	}
 	if h.repairs != nil {
 		h.repairs.Wake() // and whether they're damaged
+	}
+	if h.musicMatcher != nil {
+		h.musicMatcher.Wake() // and new albums' MusicBrainz matches
 	}
 	for _, f := range h.afterScan {
 		f() // the Guide plans with what the scan found (new videos, lengths read)

@@ -214,6 +214,7 @@ func serve(parent context.Context) {
 	mediaHandler.StartTrickplay(ctx)
 	// Videos' styled (ASS/SSA) subtitle tracks, copied out of them for whole windows and downloads.
 	mediaHandler.StartAssCache(ctx)
+	mediaHandler.StartMusicMatching(ctx)
 	mediaHandler.StartRepairs(ctx)
 	// New files, found every hour (and on Scan Media).
 	go mediaHandler.StartScans(ctx)
@@ -282,6 +283,11 @@ func serve(parent context.Context) {
 	api.HandleFunc("/music/shuffle", mediaHandler.MusicShuffle).Methods("GET")
 	api.HandleFunc("/music/cover", mediaHandler.MusicCover).Methods("GET")
 	api.HandleFunc("/music/played", mediaHandler.MusicPlayed).Methods("POST")
+	api.HandleFunc("/music/match", mediaHandler.MusicMatch).Methods("GET")
+	api.HandleFunc("/music/match", mediaHandler.SetMusicMatch).Methods("POST")
+	api.HandleFunc("/music/match/search", mediaHandler.MusicMatchSearch).Methods("GET")
+	api.HandleFunc("/music/match/group", mediaHandler.MusicMatchGroup).Methods("GET")
+	api.HandleFunc("/music/match/covers", mediaHandler.MusicMatchCovers).Methods("GET")
 	api.HandleFunc("/music/recent", mediaHandler.MusicRecent).Methods("GET")
 	api.HandleFunc("/library/title", mediaHandler.GetLibraryTitle).Methods("GET")
 	api.HandleFunc("/library/collection", mediaHandler.GetLibraryCollection).Methods("GET")
@@ -537,7 +543,7 @@ func securityHeaders(next http.Handler) http.Handler {
 // builds have style attributes); images and media may also be blob: and data: URLs, and images
 // TMDB's (search results' and filmographies' posters). WebAssembly (JASSUB's libass) is allowed, and no site may frame the pages.
 const contentPolicy = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; " +
-	"style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://image.tmdb.org; media-src 'self' blob:; " +
+	"style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://image.tmdb.org https://coverartarchive.org https://archive.org https://*.archive.org; media-src 'self' blob:; " +
 	"font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; " +
 	"form-action 'self'; frame-ancestors 'none'"
 

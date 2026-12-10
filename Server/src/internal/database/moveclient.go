@@ -36,6 +36,7 @@ func (db *DB) moveClientPaths(libID string, move func(old string) (string, bool)
 		{false, "subtitle_offsets", "path"},
 		{false, "dvd_discs", "path"},
 		{false, "metadata_folders", "folder_path"},
+		{false, "music_matches", "folder"},
 		{false, "episode_overrides", "file_path"},
 		{false, "guide_slots", "path"},
 	}

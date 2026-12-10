@@ -84,7 +84,7 @@ func TestBuildMusicIndex(t *testing.T) {
 		{Path: "/m/Mix/2.mp3", Title: "y", Artist: "B", Album: "Mix"},
 		{Path: "/m/The Beatles/Help/1.mp3", Title: "Help", Artist: "The Beatles", Album: "Help!", OriginalDate: "1965"},
 	}
-	x := BuildMusicIndex(tracks, []database.PathSize{{Path: "/m/AS/GH/folder.jpg", Size: 10}, {Path: "/m/AS/GH/CD1/Cover.JPG", Size: 20}, {Path: "/m/Mix/back.jpg"}})
+	x := BuildMusicIndex(tracks, []database.PathSize{{Path: "/m/AS/GH/folder.jpg", Size: 10}, {Path: "/m/AS/GH/CD1/Cover.JPG", Size: 20}, {Path: "/m/Mix/back.jpg"}}, nil)
 	if len(x.Albums) != 3 {
 		t.Fatalf("%d albums", len(x.Albums))
 	}
@@ -106,7 +106,7 @@ func TestBuildMusicIndex(t *testing.T) {
 	if len(x.Genres) != 1 || len(x.Genres[0].Albums) != 2 {
 		t.Errorf("genres %+v", x.Genres)
 	}
-	if x.Album(gh.ID) != gh || BuildMusicIndex(tracks, nil).AlbumOf("/m/AS/GH/CD1/01.flac").ID != gh.ID {
+	if x.Album(gh.ID) != gh || BuildMusicIndex(tracks, nil, nil).AlbumOf("/m/AS/GH/CD1/01.flac").ID != gh.ID {
 		t.Error("IDs aren't stable")
 	}
 }

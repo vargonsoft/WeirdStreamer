@@ -239,7 +239,7 @@ Each phase ends working on every client it touches, with its tests, CLAUDE.md no
    the queue, shuffle, repeat, gapless, Recently Added albums and Recently Played. *Built (2026-12-10);
    see "Phase 2 as built".*
 3. **Matching:** MusicBrainz, the Cover Art Archive, AcoustID fingerprints, the job, the Fix dialog on the
-   web.
+   web. *Built without fingerprints (2026-12-10); see "Phase 3 as built".*
 4. **Playlists:** API and web.
 4a. **CD images:** the TOC readers, tracks streamed from the image, disc ID matching (after phase 3).
 5. **Android:** `MusicService`, the phone and TV screens, Fix and playlists there.
@@ -307,6 +307,37 @@ Where it differs from the plan above:
   in the scan and in the index for tracks stored before. `fillFromName` reads "Album-05-Artist-Title"
   (a compilation's, the album's name before the number) and takes the artist off a title tag that repeats
   it.
+
+## Phase 3 as built
+
+- **Not yet: fingerprints.** AcoustID needs an application key, which takes an account: the user's to
+  register. Until then albums whose tags find nothing stay unmatched.
+- **Storage** (`database/musicmatch.go`, media DB): `music_matches` by the album folder's client path and
+  its tags' album name folded (`MusicAlbum.MatchKey`; in `MoveClientPaths`), with the state (`matched`,
+  `none`, `tags`), `by_hand`, how it was found (`ids`, `tags`, `fix`), the score and a chosen cover; and
+  `music_releases` (each release's JSON as MusicBrainz gave it, `models.MBRelease`). No `music_artists`:
+  artists are the releases' credits. Unused releases are removed after each run.
+- **The index shows the match** (`media/musicmatch.go`, `applyMatch`): a matched album takes the release's
+  title, artist credit, year (the release group's first release), genres (up to 3, most voted), and each
+  paired track's title, artist, disc and number (`PairTracks`: by disc and track number when the lengths
+  agree, else in order when the counts are equal, else by title). `tags` keeps the files' names. Either
+  takes the release's Cover Art Archive picture where it was saved (`artwork/music/caa/<release>[-<image>].jpg`).
+  Album IDs don't change: they come from the tags' grouping.
+- **The job** ("Music matching", `metadata/musicmatch.go`): 2 minutes after start, after scans and every 6
+  hours. The release ID in the tags, else a search by the album's and the artist's words (not phrases: tags
+  differ, "Depeche Mode 101" is "101" there, and an album name led by the artist's loses it; the album alone
+  when that finds nothing), the 3 likeliest read in full and scored (`ScoreRelease`: track titles 30%, lengths within 3 s
+  25%, track count 20%, album title 15%, artist 10%; `Similarity` folds case, accents, punctuation, "&" and a
+  leading "The", and bracketed notes count nearly the same). 0.75 or more is taken. Not found: looked at
+  again after 30 days; releases refreshed after 90. MusicBrainz (`metadata/musicbrainz.go`, one client for
+  the server) gets a request every 1.1 s and, when it answers 503, 502 or 504 (it does for minutes when busy), five
+  retries 2 to 32 s apart.
+- **Fix** (admins; `handlers/musicmatch.go`, web `openMusicFix` from the album page's Fix match):
+  `GET /api/music/match?lib=&id=` (the match with its release, the files' own tags paired with the release's
+  titles, and what to search for), `/match/search?album=&artist=` (scored candidates first),
+  `/match/group?group=` (the release group's editions), `/match/covers?release=` (the Cover Art Archive's
+  pictures), and `POST /api/music/match {lib, id, action: release|cover|tags|none|reset, release, cover}`.
+  The web's policy allows images from `coverartarchive.org` and `archive.org` for its pictures.
 
 ## Testing
 

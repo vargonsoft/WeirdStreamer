@@ -1027,6 +1027,11 @@ goes. Built so far (server and web):
 - Web: `js/music.js`, loaded after app.js and guide.js: the views (`showMusic`, `?view=musicalbums…`), the
   player bar and queue (two `<audio>` elements, the next started by a timer just before the end), the home
   screen's album rows (`musicAlbumRow`).
+- MusicBrainz matching: the "Music matching" job (`metadata/musicmatch.go`; `musicbrainz.go` is the one
+  client, a request every 1.1 s) stores `music_matches` (by album folder client path and tag album name) and
+  `music_releases`; the index shows a matched album with the release's names and Cover Art Archive picture
+  (`media/musicmatch.go`). Admins fix matches from the album page (`openMusicFix`, `/api/music/match…`).
+  The web's policy allows images from `coverartarchive.org` and `archive.org`. No AcoustID fingerprints yet.
 
 ### The Guide
 

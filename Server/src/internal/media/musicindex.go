@@ -37,7 +37,15 @@ type MusicAlbum struct {
 	MBGroupID    string
 	Cover        string // disk path of its picture: a cover image, else a track with one embedded; "" none
 	CoverVersion string // changes when the picture does (for ?v=)
+
+	Folder     string // client path of its folder, and its tags' album name: how its match is stored
+	TagTitle   string
+	MatchState string // its match's state (database.MusicMatched…), "" not looked up yet
+	ReleaseID  string // its MusicBrainz release, when matched
 }
+
+// MatchKey is how the album's match is stored (database.MusicMatch's Folder and Album).
+func (a *MusicAlbum) MatchKey() [2]string { return [2]string{a.Folder, fold(a.TagTitle)} }
 
 // MusicArtist is an album artist and their albums, oldest first.
 type MusicArtist struct {
@@ -122,22 +130,46 @@ func (m *MusicIndexes) For(lib config.MediaPath) (*MusicIndex, error) {
 			keep = append(keep, t)
 		}
 	}
-	x := BuildMusicIndex(keep, images)
+	matches, err := m.matchesFor(lib)
+	if err != nil {
+		return nil, err
+	}
+	x := BuildMusicIndex(keep, images, matches)
 	m.cache[lib.ID] = cachedMusicIndex{version, folders, x}
 	return x, nil
 }
 
+// matchesFor loads the matches of lib's albums, with their releases.
+func (m *MusicIndexes) matchesFor(lib config.MediaPath) (map[[2]string]AlbumMatch, error) {
+	rows, err := m.db.MusicMatches(lib.ID)
+	if err != nil || len(rows) == 0 {
+		return nil, err
+	}
+	var ids []string
+	for _, r := range rows {
+		if r.ReleaseID != "" {
+			ids = append(ids, r.ReleaseID)
+		}
+	}
+	releases, err := m.db.MusicReleases(ids)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[[2]string]AlbumMatch, len(rows))
+	for k, r := range rows {
+		out[k] = AlbumMatch{r, releases[r.ReleaseID]}
+	}
+	return out, nil
+}
+
 // BuildMusicIndex groups tracks into albums, artists and genres; images are the image files beside
 // them, for covers.
-func BuildMusicIndex(tracks []models.MusicTrack, images []database.PathSize) *MusicIndex {
+func BuildMusicIndex(tracks []models.MusicTrack, images []database.PathSize, matches map[[2]string]AlbumMatch) *MusicIndex {
 	x := &MusicIndex{albums: map[string]*MusicAlbum{}, artists: map[string]*MusicArtist{},
 		genres: map[string]*MusicGenre{}, albumOf: map[string]*MusicAlbum{}}
 	for i := range tracks {
 		t := &tracks[i]
-		// Tracks stored before placeholder values were read as missing
-		if cleared := clearPlaceholders(t); cleared {
-			fillFromName(t)
-		}
+		CleanTags(t) // tracks stored before placeholder values were read as missing
 		x.Tracks = append(x.Tracks, t)
 		dir := albumDir(filepath.Dir(t.Path))
 		title := t.Album
@@ -154,7 +186,8 @@ func BuildMusicIndex(tracks []models.MusicTrack, images []database.PathSize) *Mu
 		key := dir + "\x00" + fold(title)
 		a := x.albums[key]
 		if a == nil {
-			a = &MusicAlbum{ID: musicID("album", clientOr(dir), fold(title)), Title: title, Dir: dir}
+			a = &MusicAlbum{ID: musicID("album", clientOr(dir), fold(title)), Title: title, Dir: dir,
+				Folder: clientOr(dir), TagTitle: title}
 			x.albums[key] = a
 			x.Albums = append(x.Albums, a)
 		}
@@ -187,6 +220,9 @@ func BuildMusicIndex(tracks []models.MusicTrack, images []database.PathSize) *Mu
 					break
 				}
 			}
+		}
+		if m, ok := matches[a.MatchKey()]; ok {
+			applyMatch(a, m)
 		}
 		x.albums[a.ID] = a
 
