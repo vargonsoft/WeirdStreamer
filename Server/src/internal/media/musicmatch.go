@@ -45,8 +45,9 @@ func ReleaseTracks(r *models.MBRelease) []ReleaseTrack {
 }
 
 // PairTracks pairs an album's tracks with a release's: for each of tracks, the index of its release
-// track in ReleaseTracks(r), or -1. By disc and track number when the tags number them and the
-// lengths agree, else in order when the counts are equal, else by title.
+// track in ReleaseTracks(r), or -1. By recording (the tags' or AcoustID's) when that pairs half of them
+// or more, the rest by title; else by disc and track number when the tags number them and the lengths
+// agree, else in order when the counts are equal, else by title.
 func PairTracks(tracks []*models.MusicTrack, r *models.MBRelease) []int {
 	rel := ReleaseTracks(r)
 	out := make([]int, len(tracks))
@@ -55,6 +56,9 @@ func PairTracks(tracks []*models.MusicTrack, r *models.MBRelease) []int {
 	}
 	if len(rel) == 0 {
 		return out
+	}
+	if byRec, n := pairByRecording(tracks, rel); n*2 >= len(tracks) {
+		return pairByTitle(tracks, rel, byRec)
 	}
 	lengthsAgree := func(pairs []int) bool {
 		agree, known := 0, 0
@@ -102,7 +106,49 @@ func PairTracks(tracks []*models.MusicTrack, r *models.MBRelease) []int {
 			return ordered
 		}
 	}
-	// By title (and length): each track's best, the best pairs first
+	return pairByTitle(tracks, rel, out)
+}
+
+// pairByRecording pairs the tracks whose recordings (the tags' MusicBrainz track ID, AcoustID's
+// recordings) are on the release, saying how many.
+func pairByRecording(tracks []*models.MusicTrack, rel []ReleaseTrack) ([]int, int) {
+	at := map[string][]int{}
+	for j, t := range rel {
+		at[t.Recording.ID] = append(at[t.Recording.ID], j)
+	}
+	out := make([]int, len(tracks))
+	used := map[int]bool{}
+	n := 0
+	for i, t := range tracks {
+		out[i] = -1
+		for _, id := range trackRecordings(t) {
+			for _, j := range at[id] {
+				if !used[j] && out[i] < 0 {
+					out[i], used[j] = j, true
+					n++
+				}
+			}
+		}
+	}
+	return out, n
+}
+
+func trackRecordings(t *models.MusicTrack) []string {
+	if t.MBTrackID != "" {
+		return append([]string{t.MBTrackID}, t.Recordings...)
+	}
+	return t.Recordings
+}
+
+// pairByTitle pairs the tracks out leaves unpaired with the release's tracks not yet taken, by title
+// (and length): each track's best, the best pairs first.
+func pairByTitle(tracks []*models.MusicTrack, rel []ReleaseTrack, out []int) []int {
+	used := map[int]bool{}
+	for _, j := range out {
+		if j >= 0 {
+			used[j] = true
+		}
+	}
 	type cand struct {
 		i, j int
 		s    float64
@@ -120,7 +166,6 @@ func PairTracks(tracks []*models.MusicTrack, r *models.MBRelease) []int {
 		}
 	}
 	sort.SliceStable(cands, func(a, b int) bool { return cands[a].s > cands[b].s })
-	used = map[int]bool{}
 	for _, c := range cands {
 		if out[c.i] < 0 && !used[c.j] {
 			out[c.i], used[c.j] = c.j, true
@@ -162,6 +207,33 @@ func ScoreRelease(a *MusicAlbum, r *models.MBRelease) float64 {
 		artist = 1
 	}
 	return 0.3*titles/n + 0.25*lengths/n + 0.2*count + 0.15*album + 0.1*artist
+}
+
+// FingerprintScore scores a release found by fingerprints, 0 to 1: the share of the album's tracks
+// whose recordings (AcoustID's, Track.Recordings) are on it, and whether its track count is the album's.
+// Tags count for nothing: the files' may be missing or wrong.
+func FingerprintScore(a *MusicAlbum, r *models.MBRelease) float64 {
+	if len(a.Tracks) == 0 {
+		return 0
+	}
+	on := map[string]bool{}
+	for _, t := range ReleaseTracks(r) {
+		on[t.Recording.ID] = true
+	}
+	found := 0
+	for _, t := range a.Tracks {
+		for _, id := range t.Recordings {
+			if on[id] {
+				found++
+				break
+			}
+		}
+	}
+	score := 0.8 * float64(found) / float64(len(a.Tracks))
+	if r.TrackTotal() == len(a.Tracks) {
+		score += 0.2
+	}
+	return score
 }
 
 // Similarity compares two names, 0 to 1: the share of their words in common, after folding case,

@@ -130,6 +130,7 @@ func (h *MediaHandler) MusicMatch(w http.ResponseWriter, r *http.Request) {
 		}
 		body["match"] = match
 	}
+	body["fingerprint"] = metadata.AcoustIDKey() != "" // Match by fingerprint is offered
 	m.reply(w, body)
 }
 
@@ -148,6 +149,30 @@ func (h *MediaHandler) MusicMatchSearch(w http.ResponseWriter, r *http.Request) 
 	found, err := h.musicMatcher.Candidates(r.Context(), h.taggedAlbum(a), album, artist, 4)
 	if err != nil {
 		respondError(w, http.StatusBadGateway, "MusicBrainz didn't answer: "+err.Error())
+		return
+	}
+	out := make([]musicReleaseJSON, 0, len(found))
+	for _, c := range found {
+		out = append(out, releaseJSON(c.Release, c.Score))
+	}
+	m.reply(w, map[string]any{"releases": out})
+}
+
+// MusicMatchFingerprint finds an album's release by its tracks' fingerprints on AcoustID, the releases
+// they vote for scored by the share of the tracks they hold: GET /api/music/match/fingerprint?lib=&id=
+// Tracks not fingerprinted yet are now (a second or so each).
+func (h *MediaHandler) MusicMatchFingerprint(w http.ResponseWriter, r *http.Request) {
+	m, a, ok := h.musicMatchAlbum(w, r)
+	if !ok {
+		return
+	}
+	found, err := h.musicMatcher.FingerprintCandidates(r.Context(), h.taggedAlbum(a), 5, nil)
+	switch {
+	case err == metadata.ErrAcoustIDKey || err == metadata.ErrAcoustIDUserKey:
+		respondError(w, http.StatusServiceUnavailable, err.Error())
+		return
+	case err != nil:
+		respondError(w, http.StatusBadGateway, "AcoustID or MusicBrainz didn't answer: "+err.Error())
 		return
 	}
 	out := make([]musicReleaseJSON, 0, len(found))

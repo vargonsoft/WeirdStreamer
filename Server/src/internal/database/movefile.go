@@ -13,7 +13,8 @@ func (db *DB) MoveFile(oldDisk, oldClient, newClient string) error {
 	}
 	for _, q := range []string{`UPDATE OR REPLACE playback SET path = ? WHERE path = ?`,
 		`UPDATE OR REPLACE added_hidden SET path = ? WHERE path = ?`,
-		`UPDATE OR REPLACE music_plays SET path = ? WHERE path = ?`} {
+		`UPDATE OR REPLACE music_plays SET path = ? WHERE path = ?`,
+		`UPDATE playlist_tracks SET path = ? WHERE path = ?`} {
 		if _, err := db.userConn.Exec(q, newClient, oldClient); err != nil {
 			return err
 		}

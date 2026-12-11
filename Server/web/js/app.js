@@ -4,7 +4,7 @@ console.log('app.js loaded');
 const LIBRARY_VIEWS = ['library', 'title', 'collections', 'collection', 'tmdbcollections', 'tmdbcollection'];
 // A music library's views (js/music.js): their history entries carry lib and, for one album, artist or
 // genre, its id (a string).
-const MUSIC_VIEWS = ['musicalbums', 'musicartists', 'musicgenres', 'musicsongs', 'musicalbum', 'musicartist', 'musicgenre'];
+const MUSIC_VIEWS = ['musicalbums', 'musicartists', 'musicgenres', 'musicsongs', 'musicplaylists', 'musicalbum', 'musicartist', 'musicgenre', 'musicplaylist'];
 LIBRARY_VIEWS.push(...MUSIC_VIEWS);
 
 const state = {
@@ -5205,12 +5205,12 @@ function createViewToggle() {
     let modes = [['folders', 'Folders'], ['library', 'Library']];
     if (state.libraryType === 'movie') modes.push(['collections', 'Collections'], ['tmdb', 'TMDB Collections']);
     if (state.libraryType === 'music') {
-        modes = [['musicalbums', 'Albums'], ['musicartists', 'Artists'], ['musicgenres', 'Genres'], ['musicsongs', 'Songs'], ['folders', 'Folders']];
+        modes = [['musicalbums', 'Albums'], ['musicartists', 'Artists'], ['musicgenres', 'Genres'], ['musicsongs', 'Songs'], ['musicplaylists', 'Playlists'], ['folders', 'Folders']];
     }
     const viewMode = { folders: 'folders', library: 'library', title: 'library', collections: 'collections', collection: 'collections',
                        tmdbcollections: 'tmdb', tmdbcollection: 'tmdb', musicalbums: 'musicalbums', musicalbum: 'musicalbums',
                        musicartists: 'musicartists', musicartist: 'musicartists', musicgenres: 'musicgenres', musicgenre: 'musicgenres',
-                       musicsongs: 'musicsongs' };
+                       musicsongs: 'musicsongs', musicplaylists: 'musicplaylists', musicplaylist: 'musicplaylists' };
     modes.forEach(([mode, label]) => {
         const btn = document.createElement('button');
         btn.type = 'button';

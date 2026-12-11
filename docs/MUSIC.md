@@ -35,8 +35,11 @@ in the Guide. Keep this file up to date as the work goes, and follow its decisio
 - **Cover Art Archive** (`coverartarchive.org/release/<mbid>`): front and back covers in 250, 500 and
   1200 px. No key.
 - **AcoustID** (`api.acoustid.org/v2/lookup`): a fingerprint and length in, recordings with scores out
-  (`meta=recordings releasegroups releases`). Needs an application key: register one for Weird Streamer
-  and ship it (open-source apps may); config.yml's `music.acoustidKey` overrides it. 3 requests a second.
+  (`meta=recordings releases`). Two keys, sent in headers (`Acoustid-App-Key`, `Acoustid-User-Key`): the
+  application key, Weird Streamer's, registered at acoustid.org/new-application and shipped in
+  config.example.yml's `metadata.acoustidKey` (2026-12-10); and from 1 January 2027 the
+  server owner's user key (acoustid.org/api-key), `metadata.acoustidUserKey`, never shipped. An application
+  key not yet approved is refused as a wrong one (error 4). 3 requests a second.
 - **LRCLIB** (`lrclib.net/api/get`): plain and timed lyrics by artist, title, album and length. No key.
 - Lookups go out from the server, as TMDB's do; Settings says so where the library's type is chosen.
 
@@ -48,8 +51,8 @@ in the Guide. Keep this file up to date as the work goes, and follow its decisio
 - `supportedAudioFormats` in config.yml (`.mp3 .m4a .aac .flac .alac .opus .ogg .oga .wav .aif .aiff .wma
   .ape .dsf .dff .mka`), `config.MediaType` gives `audio`, `config.IsAudio`. A music library lists only
   audio, images and `.lrc` files; other libraries keep showing audio as files as today.
-- `music:` settings: `acoustidKey`, `fingerprint` (on by default: fingerprint files whose tags don't
-  match).
+- `metadata.acoustidKey` and `acoustidUserKey` (above): with an application key, albums the tags don't
+  find are matched by fingerprint.
 
 ### Scanning: tags (`media/musicscan.go`)
 
@@ -239,8 +242,8 @@ Each phase ends working on every client it touches, with its tests, CLAUDE.md no
    the queue, shuffle, repeat, gapless, Recently Added albums and Recently Played. *Built (2026-12-10);
    see "Phase 2 as built".*
 3. **Matching:** MusicBrainz, the Cover Art Archive, AcoustID fingerprints, the job, the Fix dialog on the
-   web. *Built without fingerprints (2026-12-10); see "Phase 3 as built".*
-4. **Playlists:** API and web.
+   web. *Built (2026-12-10); see "Phase 3 as built".*
+4. **Playlists:** API and web. *Built (2026-12-10); see "Phase 4 as built".*
 4a. **CD images:** the TOC readers, tracks streamed from the image, disc ID matching (after phase 3).
 5. **Android:** `MusicService`, the phone and TV screens, Fix and playlists there.
 6. **iPhone:** the same.
@@ -310,8 +313,17 @@ Where it differs from the plan above:
 
 ## Phase 3 as built
 
-- **Not yet: fingerprints.** AcoustID needs an application key, which takes an account: the user's to
-  register. Until then albums whose tags find nothing stay unmatched.
+- **Fingerprints** (`media/fingerprint.go`, `metadata/acoustid.go`, `metadata/musicfingerprint.go`): for an
+  album its tags don't find (or with no album tag), each track's fingerprint (ffmpeg's chromaprint muxer, the
+  first 120 s, at low priority after the disk check) goes to AcoustID; results 0.5 or surer count. Each release
+  gets a vote per track it holds, at AcoustID's certainty, plus 0.5 for the album's track count; the 3 likeliest
+  are read from MusicBrainz and scored by `FingerprintScore` (80% the share of tracks found on it, 20% the same
+  track count; tags count for nothing), 0.75 or more taken (source `fingerprint`). Fingerprints and the
+  recordings found are kept in `music_tracks` (`fingerprint`, `recordings`, `fingerprint_at`; a changed file's
+  save clears them), and `PairTracks` pairs by recording first (the tags' MusicBrainz track ID or AcoustID's)
+  when that pairs half the tracks or more. The Fix dialog's Match by fingerprint
+  (`GET /api/music/match/fingerprint?lib=&id=`, shown when there's an application key). A refused key stops
+  fingerprinting for the run and the job's result says so. Untried against AcoustID: no application key yet.
 - **Storage** (`database/musicmatch.go`, media DB): `music_matches` by the album folder's client path and
   its tags' album name folded (`MusicAlbum.MatchKey`; in `MoveClientPaths`), with the state (`matched`,
   `none`, `tags`), `by_hand`, how it was found (`ids`, `tags`, `fix`), the score and a chosen cover; and
@@ -338,6 +350,25 @@ Where it differs from the plan above:
   `/match/group?group=` (the release group's editions), `/match/covers?release=` (the Cover Art Archive's
   pictures), and `POST /api/music/match {lib, id, action: release|cover|tags|none|reset, release, cover}`.
   The web's policy allows images from `coverartarchive.org` and `archive.org` for its pictures.
+
+## Phase 4 as built
+
+- **Storage** (`database/playlists.go`, users DB): `playlists` (id, account, name, description, created,
+  updated) and `playlist_tracks` (playlist, position, client path). A playlist is its account's alone and holds
+  tracks of any music library. Its tracks follow their client paths (`MoveClientPaths`, `MoveFile`) and go with
+  the account (`DeleteUser`). Nothing removes a track gone from its library: it stays, listed as missing, until
+  the owner removes it.
+- **API** (`handlers/playlists.go`): `GET /api/music/playlists` (the latest changed first, each with its track
+  count, length and its first four albums' covers), `GET /api/music/playlist?id=` (its tracks as the other
+  views' track JSON plus `library_id`; one the account can't open now, or gone, is `missing` with only its
+  name from the path), `POST /api/music/playlists {name, description, paths}`, `PUT {id, name?, description?,
+  order?, add?, at?}` (`order`: the tracks to keep by their positions now, in their new order; `add`: tracks
+  inserted at `at`, else at the end; added tracks must be a music library's audio the account can open), and
+  `DELETE ?id=`.
+- **Web** (`music.js`): the Playlists view after Songs (a collage card per playlist, New playlist), a
+  playlist's page (Play, Shuffle, Add to queue, Rename, Delete; rows dragged to reorder; the ⋮'s Move up, Move
+  down and Remove from playlist; missing tracks dimmed and skipped), Add to playlist on album pages and in
+  every track's ⋮ (`openAddToPlaylist`: the account's playlists or a new one).
 
 ## Testing
 

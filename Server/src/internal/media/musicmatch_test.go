@@ -61,3 +61,30 @@ func TestPairAndScore(t *testing.T) {
 		t.Errorf("another album scores %.2f", s)
 	}
 }
+
+func TestFingerprintPairAndScore(t *testing.T) {
+	r := release([]string{"One", "Two", "Three"}, []int{200, 180, 240})
+	for i := range r.Media[0].Tracks {
+		r.Media[0].Tracks[i].Recording.ID = []string{"rec-a", "rec-b", "rec-c"}[i]
+	}
+	// Untagged files named nothing like the release, out of order: paired by their recordings
+	tracks := []*models.MusicTrack{
+		{Title: "track03", Recordings: []string{"rec-x", "rec-c"}},
+		{Title: "track01", Recordings: []string{"rec-a"}},
+		{Title: "track02"},
+	}
+	if p := PairTracks(tracks, r); p[0] != 2 || p[1] != 0 || p[2] != -1 {
+		t.Errorf("by recording: %v", p)
+	}
+	a := &MusicAlbum{Tracks: tracks}
+	if s := FingerprintScore(a, r); s < 0.73 || s > 0.74 { // two of three found, the count right
+		t.Errorf("two of three: %.2f", s)
+	}
+	tracks[2].Recordings = []string{"rec-b"}
+	if s := FingerprintScore(a, r); s < 0.999 {
+		t.Errorf("all found: %.2f", s)
+	}
+	if p := PairTracks(tracks, r); p[2] != 1 {
+		t.Errorf("all by recording: %v", p)
+	}
+}

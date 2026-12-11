@@ -124,6 +124,9 @@ func (db *DB) initSchema() error {
 	if err := db.initPlaybackSchema(); err != nil {
 		return err
 	}
+	if err := db.initPlaylistsSchema(); err != nil {
+		return err
+	}
 	if err := db.initMusicPlaysSchema(); err != nil {
 		return err
 	}
@@ -324,6 +327,9 @@ func (db *DB) DeleteUser(username string) error {
 	for _, q := range []string{"DELETE FROM playback WHERE user_id = (SELECT id FROM users WHERE username = ?)",
 		"DELETE FROM added_hidden WHERE user_id = (SELECT id FROM users WHERE username = ?)",
 		"DELETE FROM music_plays WHERE user_id = (SELECT id FROM users WHERE username = ?)",
+		`DELETE FROM playlist_tracks WHERE playlist_id IN (SELECT p.id FROM playlists p JOIN users u ON u.id = p.user_id
+			WHERE u.username = ?)`,
+		"DELETE FROM playlists WHERE user_id = (SELECT id FROM users WHERE username = ?)",
 		"DELETE FROM sessions WHERE user_id = (SELECT id FROM users WHERE username = ?)"} {
 		if _, err := db.userConn.Exec(q, username); err != nil {
 			return err

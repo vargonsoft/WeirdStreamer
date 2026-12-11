@@ -15,7 +15,8 @@ window.musicAlbumRow = (lib, heading, albums) => albumRow(lib, heading, albums);
 // Views
 
 // showMusic shows one of a music library's views: musicalbums, musicartists, musicgenres, musicsongs,
-// or one album, artist or genre (musicalbum, musicartist, musicgenre, with its id). keepScroll
+// musicplaylists, or one album, artist, genre or playlist (musicalbum, musicartist, musicgenre,
+// musicplaylist, with its id). keepScroll
 // re-renders in place.
 async function showMusic(libId, view = 'musicalbums', id = null, push = true, keepScroll = false) {
     const container = document.getElementById('library-view');
@@ -56,6 +57,8 @@ const MUSIC_PAGES = {
     musicalbum: albumPage,
     musicartist: artistPage,
     musicgenre: genrePage,
+    musicplaylists: playlistsPage,
+    musicplaylist: playlistPage,
 };
 
 // An album's cover at size (300, 600 or 1200), "" when it has none.
@@ -242,6 +245,7 @@ async function albumPage(lib, id) {
         ['play', 'Play', () => playTracks(data.tracks, 0, { lib })],
         ['shuffle', 'Shuffle', () => playTracks(shuffled(data.tracks), 0, { lib }), true],
         ['playlistAdd', 'Add to queue', () => addToQueue(data.tracks), true],
+        ['add', 'Add to playlist', () => openAddToPlaylist(data.tracks), true],
         isAdminUser() && ['edit', 'Fix match', () => openMusicFix(lib, a), true]));
     if (isAdminUser() && a.match !== 'matched') {
         info.appendChild(el('div', 'music-match-note', a.match === 'tags' ? 'Names from the files\' tags'
@@ -306,6 +310,245 @@ function isAdminUser() {
 }
 
 // ---------------------------------------------------------------------------------------------
+// Playlists: the account's own, of tracks from any music library it can open (docs/MUSIC.md). Their
+// tracks are listed in order, those the account can't open now shown as missing; a drag or the ⋮'s
+// Move up and Move down reorder them.
+
+// A playlist's picture: its first albums' covers, one filling it, two side by side, three one tall and
+// two stacked, four 2×2.
+function playlistCover(covers, size = 300) {
+    const list = (covers || []).slice(0, 4);
+    if (!list.length) return coverBox('', size, 'queueMusic');
+    const box = el('div', `music-cover collage collage-${list.length}`);
+    list.forEach(c => {
+        const img = el('img');
+        img.src = coverUrl(c, list.length === 1 ? size : Math.round(size / 2) >= 300 ? 600 : 300);
+        img.alt = '';
+        img.loading = 'lazy';
+        box.appendChild(img);
+    });
+    return box;
+}
+
+function playlistLine(p) {
+    return [`${p.track_count} track${p.track_count === 1 ? '' : 's'}`, formatLength(p.duration)].filter(Boolean).join(' · ');
+}
+
+async function playlistsPage(lib) {
+    const [data, library] = await Promise.all([api.request('/api/music/playlists'), api.music('genres', lib)]);
+    const grid = el('div', 'poster-grid music-grid');
+    data.playlists.forEach(p => {
+        const card = musicCard('', p.name, playlistLine(p), () => showMusic(lib, 'musicplaylist', String(p.id)));
+        card.replaceChild(playlistCover(p.covers), card.querySelector('.music-cover'));
+        grid.appendChild(card);
+    });
+    return {
+        libraryName: library.library_name,
+        parts: [
+            musicActions(['add', 'New playlist', async () => {
+                const id = await newPlaylist([]);
+                if (id) showMusic(lib, 'musicplaylist', String(id));
+            }]),
+            data.playlists.length ? grid : el('p', 'library-empty',
+                'No playlists yet. Make one here, or add songs to one from an album or a song\'s ⋮.'),
+        ],
+    };
+}
+
+async function playlistPage(lib, id) {
+    const [data, library] = await Promise.all([api.request(`/api/music/playlist?id=${encodeURIComponent(id)}`), api.music('genres', lib)]);
+    const p = data.playlist;
+    const tracks = data.tracks;
+    const playable = () => tracks.filter(t => !t.missing);
+    const save = async (body) => {
+        try {
+            await api.request('/api/music/playlists', { method: 'PUT', body: JSON.stringify({ id: p.id, ...body }) });
+        } catch (error) {
+            alert(error.message);
+        }
+        showMusic(lib, 'musicplaylist', id, false, true);
+    };
+    const keep = (order) => save({ order });
+    const positions = () => tracks.map((_, i) => i);
+
+    const head = el('div', 'music-head');
+    head.appendChild(playlistCover(p.covers, 600));
+    const info = el('div', 'music-head-info');
+    info.appendChild(el('div', 'music-kind', 'Playlist'));
+    info.appendChild(el('h1', 'music-title', p.name));
+    if (p.description) info.appendChild(el('div', 'music-playlist-description', p.description));
+    const missing = tracks.length - playable().length;
+    info.appendChild(el('div', 'music-facts', [playlistLine(p), missing ? `${missing} missing` : ''].filter(Boolean).join(' · ')));
+    info.appendChild(musicActions(
+        playable().length && ['play', 'Play', () => playTracks(playable(), 0, { lib })],
+        playable().length && ['shuffle', 'Shuffle', () => playTracks(shuffled(playable()), 0, { lib }), true],
+        playable().length && ['playlistAdd', 'Add to queue', () => addToQueue(playable()), true],
+        ['edit', 'Rename', async () => {
+            const result = await playlistDialog('Rename playlist', p.name, p.description, 'Save');
+            if (result) save({ name: result.name, description: result.description });
+        }, true],
+        ['delete', 'Delete', async () => {
+            if (!confirm(`Delete the playlist "${p.name}"? Its songs stay in their libraries.`)) return;
+            try {
+                await api.request(`/api/music/playlists?id=${encodeURIComponent(p.id)}`, { method: 'DELETE' });
+            } catch (error) {
+                alert(error.message);
+                return;
+            }
+            showMusic(lib, 'musicplaylists');
+        }, true]));
+    head.appendChild(info);
+
+    const list = trackList(tracks, {
+        lib, showArtist: true, showAlbum: true,
+        onPlay: (i) => {
+            if (tracks[i].missing) return;
+            const queue = playable();
+            playTracks(queue, queue.indexOf(tracks[i]), { lib });
+        },
+        extraMenu: (t, i) => [
+            i > 0 && ['Move up', () => { const o = positions(); [o[i - 1], o[i]] = [o[i], o[i - 1]]; keep(o); }],
+            i < tracks.length - 1 && ['Move down', () => { const o = positions(); [o[i], o[i + 1]] = [o[i + 1], o[i]]; keep(o); }],
+            ['Remove from playlist', () => keep(positions().filter(j => j !== i))],
+        ].filter(Boolean),
+    });
+    // Dragging a row moves it
+    let dragged = -1;
+    list.querySelectorAll('.music-track').forEach((row, i) => {
+        if (tracks[i].missing) {
+            row.classList.add('missing');
+            row.title = 'Not in a library you can open now';
+            row.querySelector('.music-track-time').textContent = '';
+        }
+        row.draggable = true;
+        row.ondragstart = (e) => { dragged = i; row.classList.add('dragging'); e.dataTransfer.effectAllowed = 'move'; };
+        row.ondragend = () => row.classList.remove('dragging');
+        row.ondragover = (e) => { if (dragged >= 0) { e.preventDefault(); row.classList.add('drop-target'); } };
+        row.ondragleave = () => row.classList.remove('drop-target');
+        row.ondrop = (e) => {
+            e.preventDefault();
+            row.classList.remove('drop-target');
+            if (dragged < 0 || dragged === i) return;
+            const o = positions();
+            o.splice(i, 0, ...o.splice(dragged, 1));
+            dragged = -1;
+            keep(o);
+        };
+    });
+    return {
+        libraryName: library.library_name,
+        title: p.name,
+        parts: [head, tracks.length ? list : el('p', 'library-empty', 'No songs yet: add them from an album or a song\'s ⋮.')],
+    };
+}
+
+// playlistDialog asks for a playlist's name and description: {name, description}, or null.
+function playlistDialog(heading, name = '', description = '', okLabel = 'Create') {
+    return new Promise(resolve => {
+        const modal = el('div', 'modal active');
+        modal.innerHTML = `<div class="modal-content music-playlist-dialog" role="dialog" aria-modal="true">
+            <h2></h2>
+            <form>
+                <label>Name <input class="settings-input" name="name" maxlength="200" required></label>
+                <label>Description <textarea class="settings-input" name="description" rows="2"></textarea></label>
+                <div class="music-actions">
+                    <button class="btn" type="submit"></button>
+                    <button class="btn btn-secondary" type="button" data-cancel>Cancel</button>
+                </div>
+            </form>
+        </div>`;
+        const $ = sel => modal.querySelector(sel);
+        $('h2').textContent = heading;
+        $('[type=submit]').textContent = okLabel;
+        $('[name=name]').value = name;
+        $('[name=description]').value = description;
+        const done = (value) => { modal.remove(); document.removeEventListener('keydown', onKey); resolve(value); };
+        const onKey = (e) => { if (e.key === 'Escape') done(null); };
+        document.addEventListener('keydown', onKey);
+        $('[data-cancel]').onclick = () => done(null);
+        modal.addEventListener('click', (e) => { if (e.target === modal) done(null); });
+        $('form').onsubmit = (e) => {
+            e.preventDefault();
+            const n = $('[name=name]').value.trim();
+            if (n) done({ name: n, description: $('[name=description]').value.trim() });
+        };
+        document.body.appendChild(modal);
+        $('[name=name]').focus();
+    });
+}
+
+// newPlaylist asks for a name and makes a playlist of tracks, giving its ID (null when cancelled).
+async function newPlaylist(tracks) {
+    const result = await playlistDialog('New playlist');
+    if (!result) return null;
+    try {
+        const made = await api.request('/api/music/playlists', { method: 'POST',
+            body: JSON.stringify({ ...result, paths: tracks.map(t => api.encodePath(t.path)) }) });
+        return made.id;
+    } catch (error) {
+        alert(error.message);
+        return null;
+    }
+}
+
+// openAddToPlaylist adds tracks to a playlist picked from the account's, or to a new one.
+async function openAddToPlaylist(tracks) {
+    tracks = tracks.filter(t => !t.missing);
+    if (!tracks.length) return;
+    let data;
+    try {
+        data = await api.request('/api/music/playlists');
+    } catch (error) {
+        alert(error.message);
+        return;
+    }
+    const modal = el('div', 'modal active');
+    modal.innerHTML = `<div class="modal-content music-playlist-dialog" role="dialog" aria-modal="true" aria-label="Add to playlist">
+        <span class="match-close" aria-label="Close" role="button" tabindex="0">&times;</span>
+        <h2>Add to playlist</h2>
+        <p class="music-track-sub"></p>
+        <div class="music-playlist-picks"></div>
+        <p class="music-fix-message" role="status"></p>
+    </div>`;
+    const $ = sel => modal.querySelector(sel);
+    const close = () => { modal.remove(); document.removeEventListener('keydown', onKey); };
+    const onKey = (e) => { if (e.key === 'Escape') close(); };
+    document.addEventListener('keydown', onKey);
+    $('.match-close').onclick = close;
+    modal.addEventListener('click', (e) => { if (e.target === modal) close(); });
+    $('.music-track-sub').textContent = tracks.length === 1 ? tracks[0].title : `${tracks.length} songs`;
+    const picks = $('.music-playlist-picks');
+    const pick = (cover, label, line, onClick) => {
+        const b = el('button', 'music-playlist-pick');
+        b.type = 'button';
+        b.appendChild(cover);
+        const text = el('span', 'music-track-main');
+        text.appendChild(el('span', 'music-track-title', label));
+        if (line) text.appendChild(el('span', 'music-track-sub', line));
+        b.appendChild(text);
+        b.onclick = onClick;
+        picks.appendChild(b);
+    };
+    pick(coverBox('', 300, 'add'), 'New playlist', '', async () => {
+        close();
+        await newPlaylist(tracks);
+    });
+    data.playlists.forEach(p => pick(playlistCover(p.covers), p.name, playlistLine(p), async () => {
+        try {
+            await api.request('/api/music/playlists', { method: 'PUT',
+                body: JSON.stringify({ id: p.id, add: tracks.map(t => api.encodePath(t.path)) }) });
+        } catch (error) {
+            $('.music-fix-message').textContent = error.message;
+            return;
+        }
+        close();
+        if (state.view === 'musicplaylist' && state.musicId === String(p.id)) showMusic(state.libraryId, 'musicplaylist', String(p.id), false, true);
+    }));
+    document.body.appendChild(modal);
+    picks.querySelector('button')?.focus();
+}
+
+// ---------------------------------------------------------------------------------------------
 // Fix match (admins): the album's MusicBrainz match, a search, a release group's other editions, the
 // Cover Art Archive's pictures, the files' own tags.
 
@@ -320,6 +563,7 @@ async function openMusicFix(lib, album) {
             <input class="settings-input" name="album" placeholder="Album" aria-label="Album">
             <input class="settings-input" name="artist" placeholder="Artist" aria-label="Artist">
             <button class="btn" type="submit">Search MusicBrainz</button>
+            <button class="btn btn-secondary music-fix-fingerprint" type="button" hidden>Match by fingerprint</button>
         </form>
         <p class="music-fix-message" role="status"></p>
         <div class="music-fix-results"></div>
@@ -378,9 +622,10 @@ async function openMusicFix(lib, album) {
         const box = $('.music-fix-current');
         box.innerHTML = '';
         const m = info.match;
-        const how = { ids: 'by the MusicBrainz IDs in its tags', tags: 'by a search', fix: 'by hand' };
+        const how = { ids: 'by the MusicBrainz IDs in its tags', tags: 'by a search', fingerprint: 'by its tracks\' fingerprints', fix: 'by hand' };
         let text = 'Not looked up yet.';
-        if (m?.state === 'matched' && m.release) text = `Matched ${how[m.source] || ''}${m.source === 'tags' ? ` (${Math.round(m.score * 100)}%)` : ''}:`;
+        const scored = m?.source === 'tags' || m?.source === 'fingerprint';
+        if (m?.state === 'matched' && m.release) text = `Matched ${how[m.source] || ''}${scored ? ` (${Math.round(m.score * 100)}%)` : ''}:`;
         else if (m?.state === 'tags') text = 'Shows the names in its files\' tags' + (m.release ? ', with the art of:' : '.');
         else if (m?.state === 'none') text = m.by_hand ? 'Set to no match.' : 'Not found on MusicBrainz.';
         box.appendChild(el('p', '', text));
@@ -456,6 +701,18 @@ async function openMusicFix(lib, album) {
         }
     };
 
+    const byFingerprint = async () => {
+        message('Fingerprinting its tracks and asking AcoustID… (a second or two a track)');
+        $('.music-fix-results').innerHTML = '';
+        try {
+            const data = await api.music('match/fingerprint', lib, { id: album.id });
+            message('');
+            showReleases('By fingerprint', data.releases);
+        } catch (error) {
+            message(error.message);
+        }
+    };
+
     const showGroup = async (group) => {
         message('Loading the album\'s editions…');
         try {
@@ -498,8 +755,10 @@ async function openMusicFix(lib, album) {
     };
 
     $('.music-fix-search').onsubmit = (e) => { e.preventDefault(); search(); };
+    $('.music-fix-fingerprint').onclick = byFingerprint;
     await load();
     if (!info) return;
+    $('.music-fix-fingerprint').hidden = !info.fingerprint;
     $('[name=album]').value = info.search_album || '';
     $('[name=artist]').value = info.search_artist || '';
     if (info.match?.state !== 'matched') search();
@@ -507,7 +766,9 @@ async function openMusicFix(lib, album) {
 
 // A list of tracks: a click plays the list from that track. queue and offset: the list the rows belong
 // to (Songs shows it a page at a time).
-function trackList(tracks, { lib, discs = false, showArtist = false, showAlbum = false, numbers = false, queue = tracks, offset = 0 } = {}) {
+// onPlay, when given, plays the row at i instead; extraMenu(t, i) adds to its ⋮ ([label, action] pairs).
+function trackList(tracks, { lib, discs = false, showArtist = false, showAlbum = false, numbers = false, queue = tracks, offset = 0,
+    onPlay = null, extraMenu = null } = {}) {
     const list = el('ol', 'music-tracks');
     let disc = null;
     tracks.forEach((t, i) => {
@@ -530,9 +791,9 @@ function trackList(tracks, { lib, discs = false, showArtist = false, showAlbum =
         menu.type = 'button';
         menu.innerHTML = iconSvg('moreVert');
         menu.setAttribute('aria-label', 'More');
-        menu.onclick = (e) => { e.stopPropagation(); trackMenu(menu, t, lib); };
+        menu.onclick = (e) => { e.stopPropagation(); trackMenu(menu, t, lib, extraMenu ? extraMenu(t, i) : []); };
         row.appendChild(menu);
-        const play = () => playTracks(queue, offset + i, { lib });
+        const play = onPlay ? () => onPlay(i) : () => playTracks(queue, offset + i, { lib });
         row.onclick = play;
         row.onkeydown = (e) => { if (e.key === 'Enter') play(); };
         list.appendChild(row);
@@ -540,8 +801,8 @@ function trackList(tracks, { lib, discs = false, showArtist = false, showAlbum =
     return list;
 }
 
-// A track's ⋮: Play next, Add to queue, Go to album, Go to artist.
-function trackMenu(anchor, t, lib) {
+// A track's ⋮: Play next, Add to queue, Add to playlist, Go to album, and the list's own (extra).
+function trackMenu(anchor, t, lib, extra = []) {
     document.querySelector('.music-menu')?.remove();
     const menu = el('div', 'music-menu');
     const item = (label, action) => {
@@ -552,7 +813,9 @@ function trackMenu(anchor, t, lib) {
     };
     item('Play next', () => playNext([t]));
     item('Add to queue', () => addToQueue([t]));
-    if (t.album_id) item('Go to album', () => showMusic(lib, 'musicalbum', t.album_id));
+    item('Add to playlist…', () => openAddToPlaylist([t]));
+    if (t.album_id) item('Go to album', () => showMusic(t.library_id || lib, 'musicalbum', t.album_id));
+    extra.forEach(([label, action]) => item(label, action));
     document.body.appendChild(menu);
     const r = anchor.getBoundingClientRect();
     menu.style.top = `${Math.min(r.bottom + window.scrollY, window.scrollY + window.innerHeight - menu.offsetHeight - 80)}px`;

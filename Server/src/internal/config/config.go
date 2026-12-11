@@ -231,6 +231,12 @@ type MetadataConfig struct {
 	Language        string `json:"language" yaml:"language"`               // e.g. "en-US"; empty means en-US
 	// OpenSubtitles.com API key, for searching and downloading subtitles (empty: no online search)
 	OpenSubtitlesAPIKey string `json:"openSubtitlesApiKey,omitempty" yaml:"openSubtitlesApiKey"`
+	// AcoustID application key, for matching music by its sound (empty: matching by tags only).
+	// config.example.yml has Weird Streamer's; a server can use its own.
+	AcoustIDKey string `json:"-" yaml:"acoustidKey"`
+	// The server owner's AcoustID user key (acoustid.org/api-key), which lookups need from 2027. Never
+	// shipped: each server's own.
+	AcoustIDUserKey string `json:"-" yaml:"acoustidUserKey"`
 }
 
 type ServerConfig struct {

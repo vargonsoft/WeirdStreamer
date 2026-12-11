@@ -3,6 +3,7 @@ package database
 import (
 	"database/sql"
 	"strings"
+	"time"
 
 	"github.com/weirdstreamer/server/internal/models"
 )
@@ -43,12 +44,42 @@ CREATE TABLE IF NOT EXISTS music_tracks (
 	has_art INTEGER NOT NULL DEFAULT 0,
 	has_lyrics INTEGER NOT NULL DEFAULT 0,
 	track_gain REAL,
-	album_gain REAL
+	album_gain REAL,
+	fingerprint TEXT NOT NULL DEFAULT '',
+	recordings TEXT NOT NULL DEFAULT '',
+	fingerprint_at INTEGER NOT NULL DEFAULT 0
 );`
 
+// fingerprint, recordings and fingerprint_at are the matcher's (SaveMusicFingerprint): the file's
+// Chromaprint fingerprint, the MusicBrainz recordings AcoustID gave for it (space-separated) and when it
+// asked. The scanner's save of a changed file leaves them empty again.
+
 func (db *DB) initMusicSchema() error {
-	_, err := db.mediaConn.Exec(musicSchema)
+	if _, err := db.mediaConn.Exec(musicSchema); err != nil {
+		return err
+	}
+	_, _ = db.mediaConn.Exec("ALTER TABLE music_tracks ADD COLUMN fingerprint TEXT NOT NULL DEFAULT ''")
+	_, _ = db.mediaConn.Exec("ALTER TABLE music_tracks ADD COLUMN recordings TEXT NOT NULL DEFAULT ''")
+	_, _ = db.mediaConn.Exec("ALTER TABLE music_tracks ADD COLUMN fingerprint_at INTEGER NOT NULL DEFAULT 0")
+	return nil
+}
+
+// SaveMusicFingerprint stores an audio file's fingerprint and the recordings AcoustID found for it.
+// The music index isn't told (MusicChanged): the matcher does that once an album is done.
+func (db *DB) SaveMusicFingerprint(path, fingerprint string, recordings []string) error {
+	_, err := db.mediaConn.Exec(`UPDATE music_tracks SET fingerprint = ?, recordings = ?, fingerprint_at = ?
+		WHERE path = ?`, fingerprint, strings.Join(recordings, " "), time.Now().Unix(), path)
 	return err
+}
+
+// MusicFingerprint is an audio file's stored fingerprint, its recordings and when AcoustID was asked
+// (0: never).
+func (db *DB) MusicFingerprint(path string) (string, []string, int64, error) {
+	var fp, recordings string
+	var at int64
+	err := db.mediaConn.QueryRow(`SELECT fingerprint, recordings, fingerprint_at FROM music_tracks WHERE path = ?`,
+		path).Scan(&fp, &recordings, &at)
+	return fp, strings.Fields(recordings), at, err
 }
 
 const musicColumns = `path, title, artist, album, album_artist, track, track_total, disc, disc_total, date,
@@ -95,7 +126,7 @@ func (db *DB) MusicTracksUnder(roots []string) ([]models.MusicTrack, error) {
 	var out []models.MusicTrack
 	for _, root := range roots {
 		lo, hi := under(root)
-		rows, err := db.mediaConn.Query(`SELECT `+prefixed("t.", musicColumns)+`, COALESCE(m.size, 0),
+		rows, err := db.mediaConn.Query(`SELECT `+prefixed("t.", musicColumns)+`, t.recordings, COALESCE(m.size, 0),
 			COALESCE(a.added_at, 0) FROM music_tracks t JOIN media_items m ON m.path = t.path
 			LEFT JOIN media_added a ON a.path = t.path WHERE t.path >= ? AND t.path < ? ORDER BY t.path`, lo, hi)
 		if err != nil {
@@ -103,12 +134,13 @@ func (db *DB) MusicTracksUnder(roots []string) ([]models.MusicTrack, error) {
 		}
 		for rows.Next() {
 			var size, added int64
-			t, err := scanMusicTrack(scanAlso{rows, []any{&size, &added}})
+			var recordings string
+			t, err := scanMusicTrack(scanAlso{rows, []any{&recordings, &size, &added}})
 			if err != nil {
 				rows.Close()
 				return nil, err
 			}
-			t.Size, t.AddedAt = size, added
+			t.Size, t.AddedAt, t.Recordings = size, added, strings.Fields(recordings)
 			out = append(out, *t)
 		}
 		err = rows.Err()

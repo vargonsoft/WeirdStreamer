@@ -31,8 +31,9 @@ type MusicTrack struct {
 	Channels         int
 	Bitrate          int // bits a second
 	Duration         float64
-	HasArt           bool // an embedded picture (an attached_pic stream)
-	HasLyrics        bool // lyrics in the tags
+	Recordings       []string // MusicBrainz recordings AcoustID found for the file's fingerprint (not a tag)
+	HasArt           bool     // an embedded picture (an attached_pic stream)
+	HasLyrics        bool     // lyrics in the tags
 	TrackGain        *float64
 	AlbumGain        *float64
 

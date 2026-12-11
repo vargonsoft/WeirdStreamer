@@ -70,7 +70,7 @@ func (h *MediaHandler) StartAssCache(ctx context.Context) {
 
 // StartMusicMatching matches music albums with MusicBrainz in the background, until ctx ends.
 func (h *MediaHandler) StartMusicMatching(ctx context.Context) {
-	h.musicMatcher = metadata.NewMusicMatcher(h.db, h.music)
+	h.musicMatcher = metadata.NewMusicMatcher(h.db, h.music, h.streams)
 	go h.musicMatcher.Run(ctx)
 }
 

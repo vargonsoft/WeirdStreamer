@@ -18,7 +18,8 @@ import (
 
 // The "Music matching" job (docs/MUSIC.md, Matching): each music album is matched with a MusicBrainz
 // release by the release ID in its tags, else by searching its album and artist and scoring the
-// results against its tracks (media.ScoreRelease). The release is stored and its front cover saved
+// results against its tracks (media.ScoreRelease), else by its tracks' fingerprints on AcoustID
+// (FingerprintCandidates). The release is stored and its front cover saved
 // from the Cover Art Archive. Albums not found are looked at again after 30 days, releases refreshed
 // after 90; matches made in the Fix dialog are left alone (only their releases refreshed).
 
@@ -29,17 +30,22 @@ const (
 
 // MusicMatcher runs the job.
 type MusicMatcher struct {
-	db      *database.DB
-	indexes *media.MusicIndexes
-	mb      *MBClient
-	job     *jobs.Job
-	wake    chan struct{}
+	db       *database.DB
+	indexes  *media.MusicIndexes
+	streams  *media.StreamTracker
+	mb       *MBClient
+	acoustID *AcoustIDClient
+	job      *jobs.Job
+	wake     chan struct{}
+
+	keyRefused bool // this run: AcoustID refused the key, so no more fingerprint lookups
 }
 
-func NewMusicMatcher(db *database.DB, indexes *media.MusicIndexes) *MusicMatcher {
-	m := &MusicMatcher{db: db, indexes: indexes, mb: MusicBrainz, wake: make(chan struct{}, 1),
+func NewMusicMatcher(db *database.DB, indexes *media.MusicIndexes, streams *media.StreamTracker) *MusicMatcher {
+	m := &MusicMatcher{db: db, indexes: indexes, streams: streams, mb: MusicBrainz, acoustID: AcoustID,
+		wake: make(chan struct{}, 1),
 		job: jobs.Register("musicmatch", "Music matching",
-			"Matches music libraries' albums with MusicBrainz releases, by the MusicBrainz IDs in their tags or by searching their album and artist, and saves their covers from the Cover Art Archive.")}
+			"Matches music libraries' albums with MusicBrainz releases, by the MusicBrainz IDs in their tags, by searching their album and artist, or by their tracks' fingerprints on AcoustID, and saves their covers from the Cover Art Archive.")}
 	m.job.OnRunNow(m.Wake)
 	return m
 }
@@ -117,6 +123,7 @@ func (m *MusicMatcher) runOnce(ctx context.Context) string {
 		return fmt.Sprintf("%d albums, none due", albums)
 	}
 	m.job.SetTotal(len(work))
+	m.keyRefused = false
 	matched, missed, failed := 0, 0, 0
 	for _, w := range work {
 		if !m.job.Wait(ctx, nil) {
@@ -142,7 +149,13 @@ func (m *MusicMatcher) runOnce(ctx context.Context) string {
 	}
 	result := fmt.Sprintf("%d albums looked up: %d matched, %d not found", len(work), matched, missed)
 	if failed > 0 {
-		result += fmt.Sprintf(", %d failed (MusicBrainz didn't answer)", failed)
+		result += fmt.Sprintf(", %d failed (MusicBrainz or AcoustID didn't answer)", failed)
+	}
+	switch {
+	case m.keyRefused:
+		result += "; AcoustID refused its keys (config.yml's metadata.acoustidKey and acoustidUserKey), so none by fingerprint"
+	case AcoustIDKey() == "":
+		result += "; no AcoustID key (config.yml's metadata.acoustidKey), so none by fingerprint"
 	}
 	return result
 }
@@ -192,17 +205,43 @@ func (m *MusicMatcher) find(ctx context.Context, a *media.MusicAlbum) (*models.M
 			return nil, "", 0, err
 		}
 	}
-	candidates, err := m.Candidates(ctx, a, a.TagTitle, a.Artist, 3)
-	if err != nil || len(candidates) == 0 {
+	var candidates []Candidate
+	if a.TagTitle != "" {
+		var err error
+		if candidates, err = m.Candidates(ctx, a, a.TagTitle, a.Artist, 3); err != nil {
+			return nil, "", 0, err
+		}
+	}
+	if len(candidates) > 0 {
+		c := candidates[0]
+		if c.Score >= media.MatchScore {
+			return c.Release, "tags", c.Score, nil
+		}
+		if c.Score >= 0 {
+			log.Printf("[MUSIC] %q not matched by its tags: the best, %q by %s, scored %.2f", a.TagTitle, c.Release.Title, models.Credit(c.Release.ArtistCredit), c.Score)
+		}
+	}
+	if m.keyRefused || AcoustIDKey() == "" {
+		return nil, "", 0, nil
+	}
+	byFP, err := m.FingerprintCandidates(ctx, a, 3, func(path string) bool {
+		return m.job.Wait(ctx, func() (bool, string) { return media.BusyFor(path, m.streams) })
+	})
+	if err == ErrAcoustIDKey || err == ErrAcoustIDUserKey {
+		if !m.keyRefused {
+			log.Printf("[MUSIC] %v: matching by tags only", err)
+		}
+		m.keyRefused = true
+		return nil, "", 0, nil
+	}
+	if err != nil || len(byFP) == 0 {
 		return nil, "", 0, err
 	}
-	c := candidates[0]
+	c := byFP[0]
 	if c.Score >= media.MatchScore {
-		return c.Release, "tags", c.Score, nil
+		return c.Release, "fingerprint", c.Score, nil
 	}
-	if c.Score >= 0 {
-		log.Printf("[MUSIC] %q not matched: the best, %q by %s, scored %.2f", a.TagTitle, c.Release.Title, models.Credit(c.Release.ArtistCredit), c.Score)
-	}
+	log.Printf("[MUSIC] %q not matched by fingerprints: the best, %q by %s, scored %.2f", a.TagTitle, c.Release.Title, models.Credit(c.Release.ArtistCredit), c.Score)
 	return nil, "", 0, nil
 }
 

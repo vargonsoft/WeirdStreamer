@@ -183,6 +183,13 @@ metadata:
   language: en-US
   # OpenSubtitles.com API key, for searching and downloading subtitles (empty: no online search)
   openSubtitlesApiKey: ""
+  # AcoustID application key, for matching music libraries' albums by their sound when their tags find
+  # nothing on MusicBrainz (empty: by tags only). This is Weird Streamer's own, free to use with it; one
+  # registered at https://acoustid.org/new-application can replace it.
+  acoustidKey: 3xgjEqRuEn
+  # Your own AcoustID user key, from https://acoustid.org/api-key (sign in there): AcoustID asks for one with
+  # every lookup from 2027. Keep it to yourself.
+  acoustidUserKey: ""
 
 # The trickplay job's speed (the Jobs page changes these)
 jobs:

@@ -1031,7 +1031,13 @@ goes. Built so far (server and web):
   client, a request every 1.1 s) stores `music_matches` (by album folder client path and tag album name) and
   `music_releases`; the index shows a matched album with the release's names and Cover Art Archive picture
   (`media/musicmatch.go`). Admins fix matches from the album page (`openMusicFix`, `/api/music/match…`).
-  The web's policy allows images from `coverartarchive.org` and `archive.org`. No AcoustID fingerprints yet.
+  The web's policy allows images from `coverartarchive.org` and `archive.org`. Albums the tags don't find
+  are matched by fingerprint (`metadata/musicfingerprint.go`: ffmpeg's chromaprint muxer, AcoustID's lookup,
+  the releases the tracks vote for; fingerprints and recordings kept in `music_tracks`). AcoustID's application
+  key is Weird Streamer's, in config.example.yml (`metadata.acoustidKey`); from 2027 lookups also need the
+  server owner's user key (`acoustidUserKey`), which is never shipped.
+- Playlists: each account's own, of any music library's tracks (`database/playlists.go`, users DB, by client
+  path; `handlers/playlists.go`, `/api/music/playlists`, `/api/music/playlist`); the web's Playlists view.
 
 ### The Guide
 

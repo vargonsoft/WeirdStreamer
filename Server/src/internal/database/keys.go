@@ -8,7 +8,8 @@ import (
 // Where a table keeps a media file or folder, it keeps it by its client path (config.ClientPath:
 // the library's ID and the path below it, "01c6653f/Show/S01E01.mkv"), never by where it is on
 // disk, so moving a library's folder changes no stored data: playback, segments,
-// subtitle_offsets, dvd_discs, metadata_folders.folder_path and episode_overrides.file_path.
+// subtitle_offsets, dvd_discs, metadata_folders.folder_path, episode_overrides.file_path, music_plays,
+// music_matches.folder and playlist_tracks.
 // Callers turn disk paths into client paths (config.ClientPath) before calling; a file outside
 // every library has none, and nothing is stored for it.
 //

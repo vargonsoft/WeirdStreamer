@@ -86,6 +86,18 @@ func (x *MusicIndex) Genre(id string) *MusicGenre { return x.genres[id] }
 // AlbumOf is the album holding the track at disk path, nil when it's not in this library.
 func (x *MusicIndex) AlbumOf(path string) *MusicAlbum { return x.albumOf[path] }
 
+// Track is the track at disk path, nil when it's not in this library.
+func (x *MusicIndex) Track(path string) *models.MusicTrack {
+	if a := x.albumOf[path]; a != nil {
+		for _, t := range a.Tracks {
+			if t.Path == path {
+				return t
+			}
+		}
+	}
+	return nil
+}
+
 // VariousArtists is the album artist of an album whose tracks have different artists and no album
 // artist tag.
 const VariousArtists = "Various Artists"
