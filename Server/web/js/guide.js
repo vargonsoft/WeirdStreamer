@@ -384,9 +384,8 @@ function showGuideDetails(c, l) {
     const day = new Date(l.start).toDateString() === new Date(serverNow()).toDateString() ? ''
         : new Date(l.start).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }) + ' ';
     text.appendChild(el('div', 'guide-info-when', `${day}${guideTime(l.start)} – ${guideTime(l.end)} · Channel ${c.number} · ${c.name}`));
-    const music = info.kind === 'album' || info.kind === 'mix';
     const genres = (info.genres || []).filter(g => g !== c.name); // a music channel is its genre's
-    const facts = [info.rating, genres.join(', '), music && info.tracks ? `${info.tracks} songs` : '']
+    const facts = [info.rating, genres.join(', '), info.kind === 'album' && info.tracks ? `${info.tracks} songs` : '']
         .filter(Boolean).join(' · ');
     if (facts) text.appendChild(el('div', 'guide-info-facts', facts));
     const overview = info.kind === 'album' ? `by ${info.overview}` : info.episode_overview || info.overview;
@@ -568,16 +567,14 @@ async function playGuideTrack(now, request) {
             }, { once: true });
         }
         playGuideVideo();
-        return transcoded;
     };
-    const transcoded = play();
+    play();
+    // Once: the original, or a CD track's FLAC, failed; converted to AAC from here on (trackUrl)
     guideVideo.onerror = () => {
         if (request !== guide.request || !guideVideo.getAttribute('src')) return;
         guideVideo.onerror = null;
-        if (!transcoded) {
-            track.failed = true; // converted from here on
-            play();
-        }
+        track.failed = true;
+        play();
     };
 }
 

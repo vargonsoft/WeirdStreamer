@@ -302,7 +302,11 @@ final class GuideModel {
                 guard !Task.isCancelled && streamKey == key else { return }
                 item = AVPlayerItem(url: file)
             } catch {
-                guard streamKey == key else { return }
+                guard !Task.isCancelled && streamKey == key else { return }
+                if !transcode { // once: the fallback's conversion (as a failed original gets)
+                    await play(n, path: path, transcode: true)
+                    return
+                }
                 self.error = error.localizedDescription
                 return
             }

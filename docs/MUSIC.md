@@ -572,8 +572,10 @@ Where it differs from the plan above:
   No voice-overs (the program info's `block`). An album's genre is its first.
 - **Channels** (`MusicChannels`): up to the definition's max, one per genre with a day of music, largest first, and a
   Music channel for the rest (genres without a day, albums without a genre); the smallest genres join it when there's no
-  room. Kind `music` (`guide.ChannelMusic`), key `typed:<def>/music:<genre>`, named after the genre (the Music channel
-  "Music"; `TypedLineup` leaves their names), all with the Music logo (`channel-music`, genre "Music") and their number.
+  room. Genres spelled alike but for case and punctuation ("Hip-Hop", "hip hop") are one, named as the first seen, and a
+  genre named "Music" is the catch-all's (`musicGenres`). Kind `music` (`guide.ChannelMusic`), key
+  `typed:<def>/music:<genre's slug>` (the Music channel's `music:*`), a mix's `mix:<library>:<genre's slug>`, so no two
+  share one; named after the genre (the Music channel "Music"; `TypedLineup` leaves their names), all with the Music logo (`channel-music`, genre "Music") and their number.
 - **API:** the channel's `kind` is `music`; `/api/guide/now` adds `track` and `next_track` (as the music views list them:
   names, album, cover, codec, length); the program info is the album (`kind` album, `title`, `overview` its artist,
   `poster` its cover, `year`, `genres`, `tracks`) or the mix. Music channels aren't previewed on the Guide channel (its

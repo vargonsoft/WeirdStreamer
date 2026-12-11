@@ -3,6 +3,7 @@ package guide
 import (
 	"slices"
 	"sort"
+	"strings"
 	"time"
 )
 
@@ -46,13 +47,40 @@ type MusicAlbumIn struct {
 	Tracks []Item // in order: client path, length and title (Name)
 }
 
+// musicGenres gives each genre one name: those spelled alike but for case and punctuation ("Hip-Hop", "hip hop")
+// take the first one's, and a genre named MusicGenreAll (or with no letters) is "", the catch-all's, so no two
+// channels or mixes share a key.
+type musicGenres map[string]string
+
+func (g musicGenres) name(genre string) string {
+	key := slug(genre)
+	if strings.Trim(key, "-") == "" || key == slug(MusicGenreAll) {
+		return ""
+	}
+	if n, ok := g[key]; ok {
+		return n
+	}
+	g[key] = genre
+	return genre
+}
+
+// musicKey is a genre's part of a key: its slug, "*" for the catch-all (no slug is).
+func musicKey(genre string) string {
+	if genre == "" {
+		return "*"
+	}
+	return slug(genre)
+}
+
 // MusicTitles are a music library's albums as titles, by genre: an album of minAlbumTracks or more lasting
 // minAlbumLength or more is a program of its own; the other albums' tracks join their genre's mix (a block
-// title), which airs when it holds minMixLength.
-func MusicTitles(albums []MusicAlbumIn) map[string][]*Title {
+// title, keyed by the library and genre), which airs when it holds minMixLength.
+func MusicTitles(lib string, albums []MusicAlbumIn) map[string][]*Title {
 	out := map[string][]*Title{}
 	loose := map[string][]Item{}
+	genres := musicGenres{}
 	for _, a := range albums {
+		a.Genre = genres.name(a.Genre)
 		var tracks []Item
 		var length time.Duration
 		for _, it := range a.Tracks {
@@ -93,7 +121,7 @@ func MusicTitles(albums []MusicAlbumIn) map[string][]*Title {
 			genres = []string{genre}
 		}
 		sort.SliceStable(tracks, func(i, j int) bool { return tracks[i].Path < tracks[j].Path })
-		out[genre] = append(out[genre], &Title{Key: KindMix + ":" + slug(name), Kind: KindMix, Name: name + " Mix",
+		out[genre] = append(out[genre], &Title{Key: KindMix + ":" + lib + ":" + musicKey(genre), Kind: KindMix, Name: name + " Mix",
 			Genres: genres, Items: tracks, Block: true, BlockLength: halfHour})
 	}
 	return out
@@ -108,18 +136,33 @@ func MusicChannels(def string, max int, byGenre map[string][]*Title) []Channel {
 		titles []*Title
 		length time.Duration
 	}
+	// one genre for names alike (several libraries' spellings), in a steady order
+	names := make([]string, 0, len(byGenre))
+	for name := range byGenre {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	genres := musicGenres{}
+	index := map[string]int{}
 	var gs []genre
-	for name, ts := range byGenre {
+	for _, name := range names {
+		ts := byGenre[name]
 		if len(ts) == 0 {
 			continue
 		}
-		g := genre{name: name, titles: ts}
+		name = genres.name(name)
+		i, ok := index[name]
+		if !ok {
+			i = len(gs)
+			index[name] = i
+			gs = append(gs, genre{name: name})
+		}
+		gs[i].titles = append(gs[i].titles, ts...)
 		for _, t := range ts {
 			for _, it := range t.Items {
-				g.length += it.Duration
+				gs[i].length += it.Duration
 			}
 		}
-		gs = append(gs, g)
 	}
 	if len(gs) == 0 || max <= 0 {
 		return nil
@@ -148,15 +191,19 @@ func MusicChannels(def string, max int, byGenre map[string][]*Title) []Channel {
 	var out []Channel
 	add := func(genre string, titles []*Title) {
 		sort.SliceStable(titles, func(i, j int) bool { return titles[i].Key < titles[j].Key })
-		out = append(out, Channel{Key: TypedLibraryID(def) + "/" + TypedMusic + ":" + slug(genre),
-			LibraryID: TypedLibraryID(def), Kind: ChannelMusic, Genre: MusicGenreAll, Name: genre, Type: TypedMusic,
+		name := genre
+		if name == "" {
+			name = MusicGenreAll
+		}
+		out = append(out, Channel{Key: TypedLibraryID(def) + "/" + TypedMusic + ":" + musicKey(genre),
+			LibraryID: TypedLibraryID(def), Kind: ChannelMusic, Genre: MusicGenreAll, Name: name, Type: TypedMusic,
 			AnyTime: true, Titles: titles})
 	}
 	for _, g := range own {
 		add(g.name, slices.Clone(g.titles))
 	}
 	if len(rest) > 0 {
-		add(MusicGenreAll, rest)
+		add("", rest)
 	}
 	return out
 }

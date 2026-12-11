@@ -28,7 +28,7 @@ func TestMusicTitles(t *testing.T) {
 	for i := range 14 {
 		albums = append(albums, album(fmt.Sprintf("s%d", i), "Rock", 1990, 1, 4*time.Minute)) // singles
 	}
-	byGenre := MusicTitles(albums)
+	byGenre := MusicTitles("lib", albums)
 	keys := func(ts []*Title) []string {
 		var out []string
 		for _, t := range ts {
@@ -36,7 +36,7 @@ func TestMusicTitles(t *testing.T) {
 		}
 		return out
 	}
-	if got := fmt.Sprint(keys(byGenre["Rock"])); got != "[album:a mix:rock]" {
+	if got := fmt.Sprint(keys(byGenre["Rock"])); got != "[album:a mix:lib:rock]" {
 		t.Fatalf("Rock = %s", got)
 	}
 	if got := fmt.Sprint(keys(byGenre["Jazz"])); got != "[album:d]" {
@@ -50,6 +50,48 @@ func TestMusicTitles(t *testing.T) {
 	mix := byGenre["Rock"][1]
 	if !mix.Block || mix.Name != "Rock Mix" || len(mix.Items) != 2+5+14 || mix.Items[0].Poster == "" || mix.typicalSlot() != halfHour {
 		t.Fatalf("mix = %+v", mix)
+	}
+}
+
+// Genres spelled alike (in one library or two) are one channel, and a genre named Music is the catch-all's:
+// no two channels or mixes share a key.
+func TestMusicGenresAlike(t *testing.T) {
+	day := func(lib string, genres ...string) []MusicAlbumIn {
+		var albums []MusicAlbumIn
+		for _, genre := range genres {
+			for i := range 13 {
+				albums = append(albums, album(fmt.Sprintf("%s%s%d", lib, genre, i), genre, 1990, 12, 5*time.Minute))
+			}
+			albums = append(albums, album(lib+genre+"single", genre, 1990, 1, 61*time.Minute)) // a mix
+		}
+		return albums
+	}
+	byGenre := map[string][]*Title{}
+	a := MusicTitles("a", day("a", "Hip-Hop", "hip hop", "Music"))
+	if len(a) != 2 || len(a["Hip-Hop"]) != 27 || len(a[""]) != 14 {
+		t.Fatalf("library a's genres: %d, %d Hip-Hop, %d catch-all", len(a), len(a["Hip-Hop"]), len(a[""]))
+	}
+	for _, m := range []map[string][]*Title{a, MusicTitles("b", day("b", "Hip Hop", ""))} {
+		for g, ts := range m {
+			byGenre[g] = append(byGenre[g], ts...)
+		}
+	}
+	keys := map[string]bool{}
+	for _, c := range MusicChannels("m", 4, byGenre) {
+		if keys[c.Key] {
+			t.Fatalf("two channels keyed %s", c.Key)
+		}
+		keys[c.Key] = true
+		titles := map[string]bool{}
+		for _, ti := range c.Titles {
+			if titles[ti.Key] {
+				t.Fatalf("two titles keyed %s on %s", ti.Key, c.Name)
+			}
+			titles[ti.Key] = true
+		}
+	}
+	if !keys["typed:m/music:hip-hop"] || !keys["typed:m/music:*"] || len(keys) != 2 {
+		t.Fatalf("channels = %v", keys)
 	}
 }
 
@@ -69,7 +111,7 @@ func TestMusicChannels(t *testing.T) {
 	albums = append(albums, day("Pop", 24)...)
 	albums = append(albums, day("Folk", 3)...)
 	albums = append(albums, album("x", "", 1970, 4, 5*time.Minute))
-	byGenre := MusicTitles(albums)
+	byGenre := MusicTitles("lib", albums)
 
 	names := func(chs []Channel) string {
 		out := ""
@@ -87,13 +129,13 @@ func TestMusicChannels(t *testing.T) {
 	if got := names(MusicChannels("m", 1, byGenre)); got != "Music(83) " {
 		t.Fatalf("1 channel: %s", got)
 	}
-	small := MusicTitles(day("Folk", 3))
+	small := MusicTitles("lib", day("Folk", 3))
 	chs := MusicChannels("m", 4, small)
 	if names(chs) != "Music(3) " {
 		t.Fatalf("small: %s", names(chs))
 	}
 	c := chs[0]
-	if c.Key != "typed:m/music:music" || c.Kind != ChannelMusic || c.Genre != MusicGenreAll || !c.AnyTime || c.Type != TypedMusic {
+	if c.Key != "typed:m/music:*" || c.Kind != ChannelMusic || c.Genre != MusicGenreAll || !c.AnyTime || c.Type != TypedMusic {
 		t.Fatalf("channel = %+v", c)
 	}
 	if clips := MusicClips(c); len(clips) != 36 || clips[0].Year != 1980 || clips[0].Name == "" {
@@ -103,7 +145,7 @@ func TestMusicChannels(t *testing.T) {
 
 // An album airs whole, its tracks in order (the first the program), and its slot's rest is other tracks.
 func TestPlanAlbums(t *testing.T) {
-	byGenre := MusicTitles([]MusicAlbumIn{
+	byGenre := MusicTitles("lib", []MusicAlbumIn{
 		album("a", "Rock", 1984, 10, 4*time.Minute+10*time.Second), // 41:40: a 45-minute slot
 		album("b", "Rock", 1985, 8, 3*time.Minute),
 		album("c", "Rock", 1986, 4, 5*time.Minute),

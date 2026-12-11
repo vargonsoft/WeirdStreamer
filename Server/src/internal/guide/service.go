@@ -263,13 +263,7 @@ func (s *Service) Refresh(ctx context.Context) error {
 		}
 		s.job.SetDetail(TypedTypeName(def.Type) + " (typed)")
 		if def.Type == TypedMusic {
-			byGenre, err := s.musicContent(cfg, def)
-			if err != nil {
-				log.Printf("[GUIDE] Music channels: %v", err)
-				s.job.Step(1)
-				continue
-			}
-			for _, ch := range MusicChannels(def.ID, def.Max, byGenre) {
+			for _, ch := range MusicChannels(def.ID, def.Max, s.musicContent(cfg, def)) {
 				if err := place(ch, MusicClips(ch)); err != nil {
 					return err
 				}
@@ -688,10 +682,11 @@ func (v *videoList) list() ([]models.MediaItem, error) {
 	return v.items, v.err
 }
 
-// musicContent is a music definition's titles by genre (MusicTitles): its music libraries' albums.
-func (s *Service) musicContent(cfg *config.Config, def config.TypedChannel) (map[string][]*Title, error) {
+// musicContent is a music definition's titles by genre (MusicTitles): its music libraries' albums. A library
+// whose albums can't be listed is left out this time (logged), and the others still air.
+func (s *Service) musicContent(cfg *config.Config, def config.TypedChannel) map[string][]*Title {
 	if s.music == nil {
-		return nil, nil
+		return nil
 	}
 	out := map[string][]*Title{}
 	for _, id := range def.Libraries {
@@ -701,7 +696,8 @@ func (s *Service) musicContent(cfg *config.Config, def config.TypedChannel) (map
 		}
 		x, err := s.music.For(lib)
 		if err != nil {
-			return nil, err
+			log.Printf("[GUIDE] Music channels: %s left out: %v", lib.Name, err)
+			continue
 		}
 		var albums []MusicAlbumIn
 		for _, a := range x.Albums {
@@ -722,14 +718,14 @@ func (s *Service) musicContent(cfg *config.Config, def config.TypedChannel) (map
 			}
 			albums = append(albums, in)
 		}
-		for genre, ts := range MusicTitles(albums) {
+		for genre, ts := range MusicTitles(lib.ID, albums) {
 			for _, t := range ts {
 				t.Library = lib.ID
 			}
 			out[genre] = append(out[genre], ts...)
 		}
 	}
-	return out, nil
+	return out
 }
 
 // typedContent is a typed definition's titles by group, and its clips (for filler): its movie and TV
