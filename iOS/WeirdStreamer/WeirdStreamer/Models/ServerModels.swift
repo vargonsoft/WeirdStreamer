@@ -883,7 +883,7 @@ struct GuideChannel: Decodable, Hashable, Identifiable {
     /// Its logo: GET this with w= (width), color= (rrggbb) or format=svg.
     let logo: String?
     var listings: [GuideListing]?
-    /// A channel of its own's: guide or weather (the app draws it); nil for a library's channels.
+    /// A channel of its own's: guide or weather (the app draws it); music for a music channel; nil for a library's channels.
     var kind: String? = nil
     var id: Int { number }
 }
@@ -909,13 +909,23 @@ struct ProgramInfo: Decodable, Hashable {
     let episode: Int?
     let episodeTitle: String?
     let episodeOverview: String?
+    /// A music channel's album or mix: how many tracks it airs.
+    var tracks: Int? = nil
 
-    /// "S2E5 · Name" for an episode, else nil.
+    /// The second line: "S2E5 · Name" for an episode, an album's artist, a mix's songs; else nil.
     var episodeLabel: String? {
+        if kind == "album" { return overview.flatMap { $0.isEmpty ? nil : $0 } }
+        if kind == "mix" { return tracks.flatMap { $0 > 0 ? "\($0) songs" : nil } }
         guard let season, season > 0 else { return nil }
         let code = "S\(season)E\(episode ?? 0)"
         if let t = episodeTitle, !t.isEmpty { return "\(code) · \(t)" }
         return code
+    }
+
+    /// What the details say of it: the episode's overview, else the title's (an album's artist is its second line).
+    var about: String? {
+        if kind == "album" || kind == "mix" { return nil }
+        return episodeOverview.flatMap { $0.isEmpty ? nil : $0 } ?? overview
     }
 }
 
@@ -938,6 +948,9 @@ struct GuideNow: Decodable, Equatable {
     var music: GuideMusic? = nil
     /// A program's voice-over on its credits ("Stay tuned for…"), when it's been made.
     var voiceOver: GuideVoiceOver? = nil
+    /// A music channel's track playing, and the one after it.
+    var track: MusicTrack? = nil
+    var nextTrack: MusicTrack? = nil
 }
 
 /// When a program's voice-over plays: from at seconds into its file, the program lowered under it;

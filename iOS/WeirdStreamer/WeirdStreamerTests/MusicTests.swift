@@ -145,6 +145,26 @@ struct MusicTests {
         #expect(!MusicDownloadState().downloading)
     }
 
+    /// A music channel's /api/guide/now (the track playing and the next) and its album in the grid.
+    @Test func guideMusicChannel() throws {
+        let now = try decode(GuideNow.self, #"""
+        {"channel":{"number":100,"name":"Electronic","genre":"Music","color":"#123456","logo":"/l","kind":"music"},
+         "kind":"filler","path":"lib/a/06.wma","offset":24.6,"start":1,"end":2,"server_time":3,
+         "program":{"kind":"album","tmdb_id":0,"library":"lib","title":"Discography","year":1991,"genres":["Electronic"],
+                    "overview":"Pet Shop Boys","poster":"/api/music/cover?lib=lib&id=x","block":true,"tracks":17},
+         "track":{"path":"lib/a/06.wma","title":"What Have I Done","artist":"Pet Shop Boys","album":"Discography",
+                  "album_id":"x","track":6,"duration":260.1,"format":"WMA","codec":"wmav2","cover":"/api/music/cover?lib=lib&id=x"},
+         "next_track":{"path":"lib/a/07.wma","title":"Rent","artist":"Pet Shop Boys","duration":213,"codec":"wmav2"}}
+        """#)
+        #expect(now.channel.kind == "music" && now.track?.codec == "wmav2" && now.nextTrack?.title == "Rent")
+        #expect(now.program?.episodeLabel == "Pet Shop Boys" && now.program?.about == nil && now.program?.tracks == 17)
+        let c = now.channel
+        let l = GuideListing(start: 0, end: 60_000, info: now.program)
+        #expect(guideFacts(c, l).hasSuffix("Channel 100 · Electronic · 17 songs"))
+        // WMA isn't played as it is: converted to AAC
+        #expect(MusicPlayer.conversion(for: now.track?.codec ?? "", quality: "original") == "audiocodec=aac&bitrate=256k")
+    }
+
     /// Lyrics as the server sends them (media.Lyrics), and the line sung at a time.
     @Test func lyrics() throws {
         let l = try decode(MusicLyrics.self, #"{"lines":[{"at":12.5,"text":"One"},{"at":20,"text":""},{"at":31.25,"text":"Two"}],"source":"lrclib"}"#)

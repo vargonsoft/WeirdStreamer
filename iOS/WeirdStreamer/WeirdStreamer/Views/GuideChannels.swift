@@ -462,3 +462,84 @@ struct UpNextCard: View {
         }
     }
 }
+
+
+// MARK: Music channels (docs/MUSIC.md): a music library's albums, drawn as a screen of what's playing
+
+/// A music channel's screen: the track's cover over a blur of it, its names, how far it's played (by the channel's
+/// clock), what's next and the time; as Android's MusicChannelScreen.
+struct MusicChannelScreen: View {
+    let guide: GuideModel
+    let size: CGSize
+
+    private static func time(_ seconds: Double) -> String {
+        let s = Int(max(seconds, 0))
+        return "\(s / 60):" + String(format: "%02d", s % 60)
+    }
+
+    var body: some View {
+        let h = size.height / 100
+        let now = guide.now
+        let t = now?.track
+        let clock = guide.clock > 0 ? guide.clock : guide.serverNow()
+        let length = t?.duration ?? 0
+        let played = max((now?.offset ?? 0) + Double(clock - (now?.serverTime ?? clock)) / 1000, 0)
+        ZStack(alignment: .topTrailing) {
+            LinearGradient(colors: [guideColor(now?.channel.color).opacity(0.6), .black], startPoint: .top, endPoint: .bottom)
+            if let cover = t?.cover {
+                GuideImage(relative: cover, fill: true).frame(width: size.width, height: size.height).clipped()
+                    .blur(radius: h * 6).opacity(0.45)
+            }
+            HStack(spacing: h * 6) {
+                ZStack {
+                    Color.white.opacity(0.12)
+                    if let cover = t?.cover {
+                        GuideImage(relative: cover, fill: true)
+                    } else {
+                        Image(systemName: "opticaldisc").font(.system(size: h * 24)).foregroundStyle(.white.opacity(0.6))
+                    }
+                }
+                .frame(width: h * 62, height: h * 62)
+                .clipShape(RoundedRectangle(cornerRadius: h * 1.5))
+                VStack(alignment: .leading, spacing: 0) {
+                    if let c = now?.channel {
+                        GuideImage(relative: guide.logoPath(c, width: 512)).frame(height: h * 9, alignment: .leading)
+                            .padding(.bottom, h * 3)
+                    }
+                    Scaled(t?.title ?? "Music", h * 7, lines: 2)
+                    if let artist = t?.artist, !artist.isEmpty {
+                        Scaled(artist, h * 5, weight: .regular).padding(.top, h * 1.5)
+                    }
+                    if let album = t?.album, !album.isEmpty {
+                        let year = now?.program?.kind == "album" ? now?.program?.year.map { " · \($0)" } ?? "" : ""
+                        Scaled(album + year, h * 4, color: .white.opacity(0.75), weight: .regular).padding(.top, h)
+                    }
+                    GeometryReader { g in
+                        ZStack(alignment: .leading) {
+                            Capsule().fill(.white.opacity(0.25))
+                            if length > 0 { Capsule().fill(.white).frame(width: g.size.width * min(played / length, 1)) }
+                        }
+                    }
+                    .frame(height: h).padding(.top, h * 5)
+                    HStack {
+                        Scaled(Self.time(length > 0 ? min(played, length) : played), h * 3.2, color: .white.opacity(0.8), weight: .regular)
+                        Spacer()
+                        if length > 0 { Scaled(Self.time(length), h * 3.2, color: .white.opacity(0.8), weight: .regular) }
+                    }
+                    .padding(.top, h)
+                    if let next = now?.nextTrack {
+                        Scaled("Next: \(next.title)" + (next.artist.isEmpty ? "" : " · \(next.artist)"), h * 3.4,
+                               color: .white.opacity(0.8), weight: .regular).padding(.top, h * 4)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .padding(.horizontal, h * 7)
+            .frame(width: size.width, height: size.height)
+            Scaled(Date(timeIntervalSince1970: Double(clock) / 1000).formatted(date: .omitted, time: .shortened), h * 4)
+                .padding(.trailing, h * 4).padding(.top, h * 3)
+        }
+        .frame(width: size.width, height: size.height)
+        .clipped()
+    }
+}

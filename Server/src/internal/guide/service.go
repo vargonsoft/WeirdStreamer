@@ -44,7 +44,8 @@ type ProgramInfo struct {
 	Episode         int      `json:"episode,omitempty"`
 	EpisodeTitle    string   `json:"episode_title,omitempty"`
 	EpisodeOverview string   `json:"episode_overview,omitempty"`
-	Block           bool     `json:"block,omitempty"` // a block of short clips (the rest of the block is its filler)
+	Block           bool     `json:"block,omitempty"`  // a block of short clips or an album's tracks (the rest of the block is its filler)
+	Tracks          int      `json:"tracks,omitempty"` // an album's or a mix's: how many tracks it airs
 }
 
 // Service keeps the Guide's channels planned: at start, every hour, and when asked (settings
@@ -56,6 +57,7 @@ type Service struct {
 	mu   sync.Mutex // one refresh at a time
 	kick chan struct{}
 
+	music    *media.MusicIndexes // music libraries' albums, for the music channels (SetMusic)
 	voices   *Voices
 	voiceJob *bgjobs.Job
 	voiceRun sync.Mutex // one run of the voice-overs at a time
@@ -85,6 +87,12 @@ func NewService(db *database.DB, meta *metadata.Service) *Service {
 		job: bgjobs.Register("guide", "Guide",
 			"Plans the Guide's channels three days ahead from the libraries with Show in Guide on.")}
 }
+
+// SetMusic gives the service the music libraries' indexes, which the music channels are planned from.
+func (s *Service) SetMusic(m *media.MusicIndexes) { s.music = m }
+
+// Music is the music libraries' indexes (nil before SetMusic).
+func (s *Service) Music() *media.MusicIndexes { return s.music }
 
 // Start plans in the background until ctx is done.
 func (s *Service) Start(ctx context.Context) {
@@ -254,6 +262,21 @@ func (s *Service) Refresh(ctx context.Context) error {
 			return ctx.Err()
 		}
 		s.job.SetDetail(TypedTypeName(def.Type) + " (typed)")
+		if def.Type == TypedMusic {
+			byGenre, err := s.musicContent(cfg, def)
+			if err != nil {
+				log.Printf("[GUIDE] Music channels: %v", err)
+				s.job.Step(1)
+				continue
+			}
+			for _, ch := range MusicChannels(def.ID, def.Max, byGenre) {
+				if err := place(ch, MusicClips(ch)); err != nil {
+					return err
+				}
+			}
+			s.job.Step(1)
+			continue
+		}
 		groups, clips, err := s.typedContent(ctx, cfg, def, videos)
 		if err != nil {
 			log.Printf("[GUIDE] Typed channels %s: %v", TypedTypeName(def.Type), err)
@@ -407,7 +430,15 @@ func (s *Service) planChannel(ch Channel, c database.GuideChannel, set Settings,
 
 func programInfo(lib string, t *Title, item, parts int) string {
 	info := ProgramInfo{Kind: t.Kind, TMDBID: t.TMDBID, Library: lib, Title: t.Name, Year: t.Year, Rating: t.Rating,
-		Genres: t.Genres, Overview: t.Overview, Poster: t.Poster, Block: t.Block}
+		Genres: t.Genres, Overview: t.Overview, Poster: t.Poster, Block: t.Block || t.Album}
+	if t.Kind == KindAlbum || t.Kind == KindMix { // music: the album (its artist as the overview) or the mix
+		info.Tracks = parts
+		if item < len(t.Items) && info.Poster == "" {
+			info.Poster = t.Items[item].Poster
+		}
+		b, _ := json.Marshal(info)
+		return string(b)
+	}
 	if item < len(t.Items) {
 		it := t.Items[item]
 		if t.Kind == KindShow {
@@ -452,6 +483,8 @@ func (s *Service) addChannel(ch Channel, existing map[string]database.GuideChann
 	switch {
 	case ch.Network:
 		name = pickStation(ch.Key, existing)
+	case ch.Name != "":
+		name = ch.Name // a music channel: its genre's
 	case ch.Type != "":
 		name = TypedNameAt(ch.Type, 0) // TypedLineup names it in its place
 	}
@@ -653,6 +686,50 @@ func (v *videoList) list() ([]models.MediaItem, error) {
 		v.read = true
 	}
 	return v.items, v.err
+}
+
+// musicContent is a music definition's titles by genre (MusicTitles): its music libraries' albums.
+func (s *Service) musicContent(cfg *config.Config, def config.TypedChannel) (map[string][]*Title, error) {
+	if s.music == nil {
+		return nil, nil
+	}
+	out := map[string][]*Title{}
+	for _, id := range def.Libraries {
+		lib, ok := cfg.LibraryByID(id)
+		if !ok || !lib.Music() {
+			continue
+		}
+		x, err := s.music.For(lib)
+		if err != nil {
+			return nil, err
+		}
+		var albums []MusicAlbumIn
+		for _, a := range x.Albums {
+			in := MusicAlbumIn{ID: a.ID, Title: a.Title, Artist: a.Artist, Year: a.Year}
+			if len(a.Genres) > 0 {
+				in.Genre = a.Genres[0]
+			}
+			if a.Cover != "" {
+				in.Cover = media.MusicCoverURL(lib.ID, a)
+			}
+			for _, t := range a.Tracks {
+				client, ok := config.ClientPath(t.Path)
+				if !ok || t.Duration <= 0 {
+					continue
+				}
+				in.Tracks = append(in.Tracks, Item{Path: client, Duration: time.Duration(t.Duration*1000) * time.Millisecond,
+					Name: t.Title})
+			}
+			albums = append(albums, in)
+		}
+		for genre, ts := range MusicTitles(albums) {
+			for _, t := range ts {
+				t.Library = lib.ID
+			}
+			out[genre] = append(out[genre], ts...)
+		}
+	}
+	return out, nil
 }
 
 // typedContent is a typed definition's titles by group, and its clips (for filler): its movie and TV

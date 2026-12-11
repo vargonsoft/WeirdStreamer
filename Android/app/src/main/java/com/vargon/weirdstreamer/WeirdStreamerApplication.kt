@@ -32,7 +32,9 @@ class WeirdStreamerApplication : Application(), ImageLoaderFactory {
         }
     }
 
-    private lateinit var okHttpClient: OkHttpClient
+    /** Server thumbnails, artwork and streams need the auth header; certificates as ServerTrust says. Made on first use:
+     *  by the image loader or a player (the Guide's may come before any picture). */
+    private val okHttpClient: OkHttpClient by lazy { serverClient() }
 
     override fun onCreate() {
         super.onCreate()
@@ -58,12 +60,9 @@ class WeirdStreamerApplication : Application(), ImageLoaderFactory {
         Log.d("WeirdStreamerApp", "Application created")
     }
 
-    override fun newImageLoader(): ImageLoader {
-        Log.d("WeirdStreamerApp", "Creating new ImageLoader")
+    private fun serverClient(): OkHttpClient {
         val credentialManager = CredentialManager(this)
-        
-        // Server thumbnails, artwork and streams need the auth header; certificates as ServerTrust says.
-        okHttpClient = com.vargon.weirdstreamer.api.ServerTrust.secure(OkHttpClient.Builder())
+        return com.vargon.weirdstreamer.api.ServerTrust.secure(OkHttpClient.Builder())
             .addInterceptor { chain ->
                 val request = chain.request()
                 val url = request.url.toString()
@@ -88,7 +87,10 @@ class WeirdStreamerApplication : Application(), ImageLoaderFactory {
                 }
             }
             .build()
-        
+    }
+
+    override fun newImageLoader(): ImageLoader {
+        Log.d("WeirdStreamerApp", "Creating new ImageLoader")
         return ImageLoader.Builder(this)
             .okHttpClient(okHttpClient)
             // Opaque thumbnails don't need ARGB_8888; halves bitmap memory (fewer GCs on TV).
@@ -111,7 +113,7 @@ class WeirdStreamerApplication : Application(), ImageLoaderFactory {
                 add(VideoFrameDecoder.Factory())
                 add(GifDecoder.Factory())
                 add(SvgDecoder.Factory())
-                add(SmbFetcher.Factory(credentialManager))
+                add(SmbFetcher.Factory(CredentialManager(this@WeirdStreamerApplication)))
             }
             .build()
     }

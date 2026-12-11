@@ -227,6 +227,7 @@ private struct GuidePicture: View {
                         .offset(y: geo.size.height * 0.58)
                 }
                 if kind == "weather" { WeatherScreen(guide: guide, height: geo.size.height) }
+                if kind == "music" && guide.playing { MusicChannelScreen(guide: guide, size: geo.size) }
             }
         }
         .overlay(alignment: .topTrailing) {
@@ -331,12 +332,13 @@ struct GuideText: View {
 struct GuideImage: View {
     @Environment(AppModel.self) private var model
     let relative: String?
+    var fill = false
     @State private var image: UIImage?
 
     var body: some View {
         Group {
             if let image {
-                Image(uiImage: image).resizable().scaledToFit()
+                if fill { Image(uiImage: image).resizable().scaledToFill() } else { Image(uiImage: image).resizable().scaledToFit() }
             } else {
                 Color.clear
             }
@@ -380,7 +382,7 @@ private struct GuideDetails: View {
                             .buttonStyle(PhoneSecondaryButtonStyle())
                             .padding(.vertical, 4)
                         }
-                        if let text = info?.episodeOverview.flatMap({ $0.isEmpty ? nil : $0 }) ?? info?.overview {
+                        if let text = info?.about {
                             Text(text).font(.caption)
                         }
                     }

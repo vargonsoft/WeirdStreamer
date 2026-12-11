@@ -59,7 +59,7 @@ together.
   server and fetched whole before they play. In folder view, a tap on an audio file plays its folder.
   Albums, artists and playlists download (Original, High or Low) and play offline; Settings › Downloads
   lists them under the videos. Now playing shows the lyrics (timed ones follow the song; a tap jumps),
-  downloaded tracks' too.
+  downloaded tracks' too. The Guide's music channels show the track playing on a music screen.
 - **Player:** controls (Back and title, Transcode menu with its nine modes and what the
   stream does, Rotate; −10 s / play / +30 s and frame steps; trickplay frames, aspect ratio, speed,
   seek bar), pinch to zoom, Skip Intro / Skip Credits, the next episode at the end, progress every

@@ -22,6 +22,7 @@ type Channel struct {
 	Network   bool   // grouped by a TV network (named by a call sign rather than its genre)
 	AnyTime   bool   // any title at any time (a Late Night typed channel: no ratings by day part)
 	Type      string // a typed channel's type (named from its type's names, TypedName), "" for a library's
+	Name      string // a music channel's name (its genre's); the others are named by the service
 	Titles    []*Title
 }
 

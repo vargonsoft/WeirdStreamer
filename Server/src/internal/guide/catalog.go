@@ -35,6 +35,7 @@ type Title struct {
 	BlockLength time.Duration // a block's length: a half hour, or an hour for long clips
 	Folder      bool          // read from a folder library's files: each program is titled "<Name> - <its item's Name>"
 	AtRoot      bool          // a folder library's videos in its own folder: Name is the library's, so a program is its item's Name alone
+	Album       bool          // an album (KindAlbum): aired whole, its tracks in order (the first the program, the rest its filler)
 }
 
 // TitleKey is a title's key, from its kind and TMDB ID.
@@ -94,6 +95,13 @@ func (t *Title) hasGenre(names ...string) bool {
 func (t *Title) typicalSlot() time.Duration {
 	if t.Block && t.BlockLength > 0 {
 		return t.BlockLength
+	}
+	if t.Album {
+		var d time.Duration
+		for _, it := range t.Items {
+			d += it.Duration
+		}
+		return slotLength(d)
 	}
 	var slots []time.Duration
 	for _, it := range t.Items {

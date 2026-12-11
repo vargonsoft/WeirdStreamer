@@ -195,6 +195,14 @@ func Plan(ch Channel, from, to time.Time, st *State, clips []Clip) []Slot {
 			t = t.Add(length)
 			continue
 		}
+		if title.Album {
+			slots := p.album(title, t, track)
+			end := t.Add(title.typicalSlot())
+			out = append(out, slots...)
+			out = append(out, p.fill(slots[len(slots)-1].End(), end, title.Year)...)
+			t = end
+			continue
+		}
 		if title.Block {
 			end := t.Add(max(title.BlockLength, halfHour))
 			slots := p.block(title, t, end, track)
@@ -245,6 +253,27 @@ func (p *planner) block(title *Title, start, end time.Time, track string) []Slot
 		if end.Sub(t) < minFillerGap {
 			break
 		}
+	}
+	out[0].Parts = len(out)
+	return out
+}
+
+// album airs an album whole from start: its tracks in order, the first the program and the others its
+// filler, each recorded as aired.
+func (p *planner) album(title *Title, start time.Time, track string) []Slot {
+	var out []Slot
+	t := start
+	for i, it := range title.Items {
+		if it.Duration <= 0 {
+			continue
+		}
+		s := Slot{Channel: p.ch.Key, Start: t, Length: it.Duration, Kind: SlotFiller, Path: it.Path}
+		if len(out) == 0 {
+			s.Kind, s.Title, s.Item, s.Track = SlotProgram, title.Key, i, track
+		}
+		p.st.Record(s)
+		out = append(out, s)
+		t = s.End()
 	}
 	out[0].Parts = len(out)
 	return out

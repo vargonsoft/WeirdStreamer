@@ -992,7 +992,7 @@ data class GuideChannel(
     // its logo: GET this with w= (width), color= (rrggbb) or format=svg
     @SerializedName("logo") val logo: String = "",
     @SerializedName("listings") val listings: List<GuideListing>? = null,
-    // a channel of its own's: guide or weather (the app draws it); "" for a library's channels
+    // a channel of its own's: guide or weather (the app draws it); music for a music channel; "" for a library's channels
     @SerializedName("kind") val kind: String = "",
 )
 
@@ -1017,12 +1017,22 @@ data class ProgramInfo(
     @SerializedName("episode") val episode: Int? = null,
     @SerializedName("episode_title") val episodeTitle: String? = null,
     @SerializedName("episode_overview") val episodeOverview: String? = null,
+    // a music channel's album or mix: how many tracks it airs
+    @SerializedName("tracks") val tracks: Int = 0,
 ) {
-    /** "S2E5 · Name" for an episode, else null. */
+    /** The second line: "S2E5 · Name" for an episode, an album's artist, a mix's songs; else null. */
     val episodeLabel: String?
-        get() = season?.takeIf { it > 0 }?.let { s ->
-            "S${s}E${episode ?: 0}" + (episodeTitle?.takeIf { it.isNotBlank() }?.let { " · $it" } ?: "")
+        get() = when (kind) {
+            "album" -> overview?.takeIf { it.isNotBlank() }
+            "mix" -> tracks.takeIf { it > 0 }?.let { "$it songs" }
+            else -> season?.takeIf { it > 0 }?.let { s ->
+                "S${s}E${episode ?: 0}" + (episodeTitle?.takeIf { it.isNotBlank() }?.let { " · $it" } ?: "")
+            }
         }
+
+    /** What the details say of it: the episode's overview, else the title's (an album's artist is its second line). */
+    val about: String?
+        get() = if (kind == "album" || kind == "mix") null else episodeOverview?.takeIf { it.isNotBlank() } ?: overview
 }
 
 /** GET /api/guide/now: what a channel airs, and how far into it (seconds). */
@@ -1044,6 +1054,9 @@ data class GuideNow(
     @SerializedName("music") val music: GuideMusic? = null,
     // a program's voice-over on its credits ("Stay tuned for…"), when it's been made
     @SerializedName("voice_over") val voiceOver: GuideVoiceOver? = null,
+    // a music channel's track playing, and the one after it
+    @SerializedName("track") val track: MusicTrack? = null,
+    @SerializedName("next_track") val nextTrack: MusicTrack? = null,
 )
 
 /** When a program's voice-over plays: from [at] seconds into its file, the program lowered under it; from [squeezeAt] (0: never) the picture is squeezed beside an "Up next" card. */

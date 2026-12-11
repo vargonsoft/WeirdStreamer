@@ -201,11 +201,11 @@ downloads; the phones keep the group's cover and each track's lyrics with them. 
 
 ### The Guide's music channels
 
-A typed channel type, Music, whose libraries are music libraries: a channel per genre with enough music
-(else one Music channel), tracks shuffled by the clock as the guide-music folder's are, each a program
-of an album's run or a half-hour block. The grid shows the album; the screen shows its cover, the artist,
-album and track, and the time. Planned with the Guide's typed channels (`docs/GUIDE.md` gets the details
-when its phase starts).
+A typed channel type, Music, whose libraries are music libraries: a channel per genre with a day of music
+(the rest on one Music channel), whose programs are whole albums and half-hour mixes of the loose tracks,
+with other tracks between them. The grid shows the album and its artist; the screen shows the track's cover,
+the artist, album and track, how far it's played, what's next and the time. Planned with the Guide's typed
+channels. See "Phase 9 as built".
 
 ## Clients
 
@@ -253,7 +253,7 @@ Each phase ends working on every client it touches, with its tests, CLAUDE.md no
 6. **iPhone:** the same. *Built (2026-12-11); see "Phase 6 as built".*
 7. **Downloads:** phone and iPhone. *Built (2026-12-11); see "Phase 7 as built".*
 8. **Lyrics:** server and every client. *Built (2026-12-11); see "Phase 8 as built".*
-9. **The Guide's music channels.**
+9. **The Guide's music channels.** *Built (2026-12-11); see "Phase 9 as built".*
 
 ## Phase 1 as built
 
@@ -556,6 +556,40 @@ Where it differs from the plan above:
 - **Tried:** the web against the music test server: a CD image's track got LRCLIB's timed lyrics, a click jumped and the
   sung line followed. The phone emulator: timed lyrics followed the song and a tap jumped. The TV's view, Android's saved
   lyrics and the iPhone (compiled and unit-tested through `mac-ios`) aren't tried yet.
+
+## Phase 9 as built
+
+- **The type** (`config.TypedChannelTypes`' `music`, `guide.TypedMusic`): a typed channel definition (Settings › Guide, every
+  client: the types come from the server) whose libraries are music libraries; others in it are ignored. Its libraries
+  are in no other channel, and only groups that can open every one of them see it, as with every typed channel.
+- **Programs** (`guide/musicchannels.go`, pure; `Service.musicContent` reads the music index, shared with the handlers:
+  `SetMusic`): an album of 3 tracks or more lasting 15 minutes or more is a program (`KindAlbum`, key `album:<id>`,
+  `Title.Album`): aired whole, its tracks in order (the first the program slot, the rest its filler slots, `planner.album`),
+  in whole quarter hours. Smaller albums' tracks are their genre's mix (`KindMix`, "Rock Mix", a block title of half an
+  hour, which the planner fills with the tracks aired longest ago), once they hold an hour; less only fills. The time
+  after a program is filled with the channel's own tracks (`MusicClips`: near the album's year first, none again within
+  2 hours), then a bumper. Picked by share (`pickShare`, any title at any time), so every album comes round in turn.
+  No voice-overs (the program info's `block`). An album's genre is its first.
+- **Channels** (`MusicChannels`): up to the definition's max, one per genre with a day of music, largest first, and a
+  Music channel for the rest (genres without a day, albums without a genre); the smallest genres join it when there's no
+  room. Kind `music` (`guide.ChannelMusic`), key `typed:<def>/music:<genre>`, named after the genre (the Music channel
+  "Music"; `TypedLineup` leaves their names), all with the Music logo (`channel-music`, genre "Music") and their number.
+- **API:** the channel's `kind` is `music`; `/api/guide/now` adds `track` and `next_track` (as the music views list them:
+  names, album, cover, codec, length); the program info is the album (`kind` album, `title`, `overview` its artist,
+  `poster` its cover, `year`, `genres`, `tracks`) or the mix. Music channels aren't previewed on the Guide channel (its
+  listings show them) and aren't marked watched (`POST /api/guide/watched` refuses).
+- **Clients:** the music screen over the player (web `showTuneScreen` in `#guide-tune`, Android `MusicChannelScreen` in
+  `GuideChannels.kt`, iPhone `MusicChannelScreen`): the cover over a blur of it, the logo, title, artist, album and
+  year, a progress bar by the channel's clock, the next track, the time. The track plays as the music player plays it:
+  the original seeked where the device plays it, else converted from the channel's place (web `musicTrackUrl`, Android
+  `MusicPlayer.queryFor` with `start=`), the iPhone's conversions whole into `MusicCache` first, then seeked; a failed
+  original is converted. The grid's second line and the details name the album's artist and its songs; a genre the
+  channel is named for isn't said twice. The TV's full-screen menu has no buttons on it, like the channels of their own.
+- **Tried:** the music test server's library (2 channels: Electronic and Music), on the web, the phone and the TV
+  emulators: albums whole in the grid, the screen following the tracks, WMA converted from the channel's place.
+  The iPhone compiled and unit-tested through `mac-ios` only.
+- **Fixed on the way:** Android's shared HTTP client was made only with the first picture (`newImageLoader`), so a
+  Guide opened before any picture crashed the app; it's made on first use now.
 
 ## Testing
 

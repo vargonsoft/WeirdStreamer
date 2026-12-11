@@ -144,6 +144,9 @@ func TypedLineup(chans []database.GuideChannel, defs []TypedDef) (numbers map[st
 			if num != c.Number {
 				numbers[c.Key] = num
 			}
+			if d.Type == TypedMusic {
+				continue // a music channel keeps its genre's name
+			}
 			name := TypedNameAt(d.Type, nameIndex[d.Type])
 			nameIndex[d.Type]++
 			if name != c.Name {

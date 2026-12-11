@@ -427,7 +427,7 @@ class GuideModel(
         itemKey = key
         audioTrack = -1
         zoom = 1f; panX = 0f; panY = 0f; rotation = 0f; zoomMode = false
-        val path = n.path?.takeIf { n.kind != "bumper" && n.channel.kind != "guide" }
+        val path = n.path?.takeIf { n.kind != "bumper" && n.channel.kind != "guide" && n.channel.kind != "music" }
         if (path == null) { codecs = null; codecsPath = null } // a bumper has no tracks: no Audio button from the last item
         val subs = path?.let { ServerSubtitles.forStream(repo.streamUrlFor(it)) }
         subtitles = subs
@@ -456,6 +456,16 @@ class GuideModel(
     private suspend fun streamFor(n: GuideNow, path: String, transcode: Boolean): GuideStream {
         // where the server said it is in the file, plus the time since
         val offset = ((n.offset * 1000).toLong() + serverNow() - n.serverTime).coerceAtLeast(0)
+        if (n.channel.kind == "music") {
+            // a music channel's track: as the music player plays it (the original, else converted from here)
+            val t = n.track ?: com.vargon.weirdstreamer.api.models.MusicTrack(path = path)
+            val query = if (transcode) "&audiocodec=aac&bitrate=256k" else com.vargon.weirdstreamer.music.MusicPlayer.queryFor(t, "original")
+            val key = "${n.channel.number}|${n.start}|$transcode"
+            if (query.isEmpty()) return GuideStream(repo.streamUrlFor(path), offset, key, original = true)
+            val start = if (offset > 1000) "&start=" + String.format(Locale.US, "%.3f", offset / 1000.0) else ""
+            return GuideStream(repo.streamUrlFor(path, "$query$start"), 0, key,
+                fileStartMs = if (offset > 1000) offset else 0)
+        }
         val codecs = codecsFor(path)
         val burnIn = subtitles?.burnIn ?: -1
         if (!transcode && burnIn < 0 && codecs != null && OfflinePlayback.of(context, codecs, 0, 0, audioTrack).plays) {
@@ -824,6 +834,7 @@ fun GuidePlayer(model: GuideModel, player: ExoPlayer, modifier: Modifier = Modif
         }
         if (kind == "guide") GuideListings(model, Modifier.fillMaxWidth().fillMaxHeight(0.42f).align(Alignment.BottomCenter))
         if (kind == "weather") WeatherScreen(model, Modifier.fillMaxSize())
+        if (kind == "music" && stream != null) MusicChannelScreen(model, now, Modifier.fillMaxSize())
         // the channel's number and logo for a few seconds after tuning, as a cable box shows them
         model.osd?.let {
             GuideText(it, Modifier.align(Alignment.TopEnd).padding(12.dp), 28.sp, Color(0xFF7CFC00), mono = true)
@@ -901,7 +912,8 @@ fun guideFacts(context: Context, c: GuideChannel, l: GuideListing): String = lis
     guideDay(l.start) + guideTime(context, l.start) + " – " + guideTime(context, l.end),
     "Channel ${c.number} · ${c.name}",
     l.info?.rating?.takeIf { it.isNotBlank() },
-    l.info?.genres?.takeIf { it.isNotEmpty() }?.joinToString(", "),
+    l.info?.genres?.filter { it != c.name }?.takeIf { it.isNotEmpty() }?.joinToString(", "), // a music channel is its genre's
+    l.info?.takeIf { it.kind == "album" && it.tracks > 0 }?.let { "${it.tracks} songs" },
 ).joinToString(" · ")
 
 /** The Guide's accent (titles, the time line): the theme's heading color, else [fallback]. */

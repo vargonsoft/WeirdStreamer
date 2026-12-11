@@ -202,7 +202,7 @@ private fun PhoneGuideDetails(model: GuideModel, modifier: Modifier) {
             Text(guideFacts(context, c, l), style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
             ReportVoiceOver(model, c.number) { label, onClick -> PhoneSecondaryButton(onClick = onClick) { Text(label) } }
-            (info?.episodeOverview?.takeIf { it.isNotBlank() } ?: info?.overview)?.let {
+            info?.about?.let {
                 Text(it, style = MaterialTheme.typography.bodySmall)
             }
         }

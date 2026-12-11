@@ -228,6 +228,7 @@ func serve(parent context.Context) {
 	}()
 	// The Guide's live channels, planned in the background from the libraries with Show in Guide
 	guideService := guide.NewService(db, metadataService)
+	guideService.SetMusic(mediaHandler.MusicIndexes())
 	guideService.Start(ctx)
 	guideHandler := handlers.NewGuideHandler(db, guideService)
 	// new videos, and lengths read, change the channels (planning never changes the next 6 hours)

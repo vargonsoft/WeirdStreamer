@@ -18,9 +18,10 @@ type TypedChannel struct {
 	Number    int      `json:"number" yaml:"number"`       // its block's first number: 100, 110… 190 (given when it's added)
 }
 
-// The types a typed channel can have: Late Night airs everything in its libraries, all day; the
-// others take their libraries' TMDB titles of that genre.
-var TypedChannelTypes = []string{"latenight", "kids", "cartoons", "comedy", "scifi", "drama", "reallife", "action", "horror"}
+// The types a typed channel can have: Late Night airs everything in its libraries, all day; Music airs
+// its music libraries' albums; the others take their libraries' TMDB titles of that genre.
+var TypedChannelTypes = []string{"latenight", "kids", "cartoons", "comedy", "scifi", "drama", "reallife", "action", "horror",
+	"music"}
 
 // Typed channels' limits and numbers
 const (

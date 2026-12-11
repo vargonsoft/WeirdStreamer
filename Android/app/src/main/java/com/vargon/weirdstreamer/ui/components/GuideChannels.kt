@@ -46,6 +46,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.filled.Album
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.compositeOver
 import coil.compose.AsyncImage
 import com.vargon.weirdstreamer.api.models.GuideNow
 import com.vargon.weirdstreamer.api.models.GuideChannel
@@ -451,4 +456,74 @@ fun UpNextCard(model: GuideModel, now: GuideNow?, shown: Float, modifier: Modifi
             }
         }
     }
+}
+
+// ---- Music channels (docs/MUSIC.md): a music library's albums, drawn as a screen of what's playing ----
+
+/** A music channel's screen: the track's cover over a blur of it, its names, how far it's played (by the channel's
+ *  clock), what's next and the time; as the web's showTuneScreen. */
+@Composable
+fun MusicChannelScreen(model: GuideModel, now: GuideNow?, modifier: Modifier) {
+    val t = now?.track
+    val clock = model.clock.takeIf { it > 0 } ?: model.serverNow()
+    val color = runCatching { Color(android.graphics.Color.parseColor(now?.channel?.color ?: "#6A3A62")) }
+        .getOrDefault(Color(0xFF6A3A62))
+    val cover = t?.cover?.let { model.posterUrl(it) }
+    BoxWithConstraints(modifier.background(Brush.verticalGradient(listOf(color.copy(alpha = 0.6f).compositeOver(Color.Black), Color.Black)))
+        .clipToBounds()) {
+        val s = Scale(maxHeight, LocalDensity.current)
+        if (cover != null) {
+            AsyncImage(model = cover, contentDescription = null, contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize().blur(s.dp(6f)).graphicsLayer { alpha = 0.45f })
+        }
+        Row(Modifier.fillMaxSize().padding(horizontal = s.dp(7f), vertical = s.dp(8f)),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(s.dp(6f))) {
+            Box(Modifier.size(s.dp(62f)).clip(RoundedCornerShape(s.dp(1.5f))).background(Color.White.copy(alpha = 0.12f)),
+                contentAlignment = Alignment.Center) {
+                if (cover != null) AsyncImage(model = cover, contentDescription = null, contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize())
+                else androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Filled.Album, null,
+                    tint = Color.White.copy(alpha = 0.6f), modifier = Modifier.fillMaxSize(0.4f))
+            }
+            Column(Modifier.weight(1f)) {
+                now?.channel?.let { c ->
+                    AsyncImage(model = model.logoUrl(c, 512), contentDescription = null, modifier = Modifier.height(s.dp(9f)))
+                }
+                Spacer(Modifier.height(s.dp(3f)))
+                ScaledText(t?.title ?: "Music", s.sp(7f), maxLines = 2)
+                t?.artist?.takeIf { it.isNotBlank() }?.let {
+                    ScaledText(it, s.sp(5f), Modifier.padding(top = s.dp(1.5f)), weight = FontWeight.Normal)
+                }
+                t?.album?.takeIf { it.isNotBlank() }?.let { album ->
+                    val year = now.program?.takeIf { it.kind == "album" }?.year?.let { " · $it" } ?: ""
+                    ScaledText(album + year, s.sp(4f), Modifier.padding(top = s.dp(1f)), color = Color.White.copy(alpha = 0.75f),
+                        weight = FontWeight.Normal)
+                }
+                val length = t?.duration ?: 0.0
+                val played = (((now?.offset ?: 0.0) * 1000 + clock - (now?.serverTime ?: clock)) / 1000.0).coerceAtLeast(0.0)
+                Box(Modifier.padding(top = s.dp(5f)).fillMaxWidth().height(s.dp(1f)).clip(RoundedCornerShape(s.dp(0.5f)))
+                    .background(Color.White.copy(alpha = 0.25f))) {
+                    if (length > 0) Box(Modifier.fillMaxHeight().fillMaxWidth((played / length).coerceIn(0.0, 1.0).toFloat())
+                        .background(Color.White))
+                }
+                Row(Modifier.fillMaxWidth().padding(top = s.dp(1f))) {
+                    ScaledText(trackTime(if (length > 0) minOf(played, length) else played), s.sp(3.2f), Modifier.weight(1f),
+                        color = Color.White.copy(alpha = 0.8f), weight = FontWeight.Normal)
+                    if (length > 0) ScaledText(trackTime(length), s.sp(3.2f), color = Color.White.copy(alpha = 0.8f),
+                        weight = FontWeight.Normal)
+                }
+                now?.nextTrack?.let { n ->
+                    ScaledText("Next: ${n.title}" + (n.artist.takeIf { it.isNotBlank() }?.let { " · $it" } ?: ""), s.sp(3.4f),
+                        Modifier.padding(top = s.dp(4f)), color = Color.White.copy(alpha = 0.8f), weight = FontWeight.Normal)
+                }
+            }
+        }
+        ScaledText(java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(Date(clock)), s.sp(4f),
+            Modifier.align(Alignment.TopEnd).padding(end = s.dp(4f), top = s.dp(3f)))
+    }
+}
+
+private fun trackTime(seconds: Double): String {
+    val s = seconds.toLong()
+    return "${s / 60}:" + (s % 60).toString().padStart(2, '0')
 }

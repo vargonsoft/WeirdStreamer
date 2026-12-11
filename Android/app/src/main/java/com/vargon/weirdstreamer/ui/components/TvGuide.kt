@@ -397,7 +397,7 @@ private fun TvChannelBanner(model: GuideModel, c: GuideChannel, modifier: Modifi
             GuideText((info?.title ?: "Off the air") + (info?.year?.let { " ($it)" } ?: ""), fontSize = 30.sp, color = Color(0xFFFFD23F))
             info?.episodeLabel?.let { GuideText(it, fontSize = 20.sp) }
             if (listing != null) GuideText(guideFacts(context, c, listing), fontSize = 18.sp, color = Color(0xFFDDDDDD))
-            (info?.episodeOverview?.takeIf { it.isNotBlank() } ?: info?.overview)?.let {
+            info?.about?.let {
                 androidx.compose.material3.Text(it, color = Color.White, fontSize = 18.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
             }
             // the hints, and the time at the lower right: the banner grows upward with its program's text, so the
@@ -435,7 +435,7 @@ private fun TvGuideDetails(model: GuideModel, modifier: Modifier) {
             Text(guideFacts(context, c, l), style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
             ReportVoiceOver(model, c.number) { label, onClick -> TvSecondaryButton(onClick = onClick) { Text(label) } }
-            (info?.episodeOverview?.takeIf { it.isNotBlank() } ?: info?.overview)?.let {
+            info?.about?.let {
                 Text(it, style = MaterialTheme.typography.bodyMedium, overflow = TextOverflow.Ellipsis)
             }
         }

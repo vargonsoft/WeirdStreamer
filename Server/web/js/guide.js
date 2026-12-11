@@ -267,6 +267,7 @@ function renderGuideGrid() {
             // A second line: the episode, or a movie's year
             if (info && info.season) cell.appendChild(el('span', 'guide-program-episode', episodeLabel(info)));
             else if (info && info.kind === 'movie' && info.year) cell.appendChild(el('span', 'guide-program-episode', String(info.year)));
+            else if (info && info.kind === 'album' && info.overview) cell.appendChild(el('span', 'guide-program-episode', info.overview));
             cell.onclick = () => selectListing(c, l, true);
             cell.onfocus = () => selectListing(c, l, false);
             cell.dataset.start = l.start;
@@ -383,9 +384,12 @@ function showGuideDetails(c, l) {
     const day = new Date(l.start).toDateString() === new Date(serverNow()).toDateString() ? ''
         : new Date(l.start).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }) + ' ';
     text.appendChild(el('div', 'guide-info-when', `${day}${guideTime(l.start)} – ${guideTime(l.end)} · Channel ${c.number} · ${c.name}`));
-    const facts = [info.rating, (info.genres || []).join(', ')].filter(Boolean).join(' · ');
+    const music = info.kind === 'album' || info.kind === 'mix';
+    const genres = (info.genres || []).filter(g => g !== c.name); // a music channel is its genre's
+    const facts = [info.rating, genres.join(', '), music && info.tracks ? `${info.tracks} songs` : '']
+        .filter(Boolean).join(' · ');
     if (facts) text.appendChild(el('div', 'guide-info-facts', facts));
-    const overview = info.episode_overview || info.overview;
+    const overview = info.kind === 'album' ? `by ${info.overview}` : info.episode_overview || info.overview;
     if (overview) text.appendChild(el('p', 'guide-info-overview', overview));
     box.appendChild(text);
 }
@@ -443,6 +447,10 @@ async function playGuideNow() {
         stopGuideVideo();
         playMusic(now.music);
         showPromo(now);
+    } else if (kind === 'music' && now.path) {
+        hideGuideCard();
+        showTuneScreen(now);
+        await playGuideTrack(now, request);
     } else if (now.kind === 'bumper' || !now.path) {
         stopMusic();
         stopGuideVideo();
@@ -538,6 +546,99 @@ async function playGuideItem(now, request) {
     } else {
         playStream(step === 'full');
     }
+}
+
+// ---- Music channels (docs/MUSIC.md): a music library's albums, drawn as a screen of what's playing ----
+
+// Plays a music channel's track from where the channel is: the file where the browser plays it (seeked
+// there), else converted from there (as the music player does, music.js).
+async function playGuideTrack(now, request) {
+    const offset = () => Math.max((now.offset || 0) + (serverNow() - now.server_time) / 1000, 0);
+    const track = { ...(now.track || {}), path: now.path };
+    window.pauseMusicPlayer && window.pauseMusicPlayer(); // the music player's track stops for the channel's
+    guideVideo.muted = guide.muted;
+    const play = () => {
+        const start = offset();
+        const { url, transcoded } = window.musicTrackUrl(track, start);
+        guide.fileStart = transcoded ? start : 0;
+        guideVideo.src = url;
+        if (!transcoded) {
+            guideVideo.addEventListener('loadedmetadata', () => {
+                if (request === guide.request) guideVideo.currentTime = offset();
+            }, { once: true });
+        }
+        playGuideVideo();
+        return transcoded;
+    };
+    const transcoded = play();
+    guideVideo.onerror = () => {
+        if (request !== guide.request || !guideVideo.getAttribute('src')) return;
+        guideVideo.onerror = null;
+        if (!transcoded) {
+            track.failed = true; // converted from here on
+            play();
+        }
+    };
+}
+
+// The music screen: the track's cover, its names, how far it's played, what's next, and the time.
+function showTuneScreen(now) {
+    const box = document.getElementById('guide-tune');
+    const t = now.track || {};
+    box.innerHTML = '';
+    box.style.setProperty('--channel-color', now.channel.color || 'var(--button-bg)');
+    if (t.cover) {
+        const back = el('img', 'guide-tune-back');
+        back.src = api.getThumbnailUrl(t.cover);
+        back.alt = '';
+        box.appendChild(back);
+    }
+    const cover = el('div', 'guide-tune-cover');
+    if (t.cover) {
+        const img = el('img');
+        img.src = api.getThumbnailUrl(t.cover);
+        img.alt = '';
+        cover.appendChild(img);
+    } else {
+        cover.innerHTML = iconSvg('album');
+    }
+    const words = el('div', 'guide-tune-text');
+    const logo = el('img', 'guide-tune-logo');
+    logo.src = guideLogoUrl(now.channel, 512, '#ffffff');
+    logo.alt = '';
+    const year = now.program && now.program.kind === 'album' && now.program.year ? ` · ${now.program.year}` : '';
+    words.append(logo, el('div', 'guide-tune-title', t.title || 'Music'));
+    if (t.artist) words.appendChild(el('div', 'guide-tune-artist', t.artist));
+    if (t.album) words.appendChild(el('div', 'guide-tune-album', t.album + year));
+    const bar = el('div', 'guide-tune-bar');
+    const fill = el('div', 'guide-tune-fill');
+    bar.appendChild(fill);
+    const times = el('div', 'guide-tune-times');
+    const at = el('span'), length = el('span', '', t.duration ? tuneLength(t.duration) : '');
+    times.append(at, length);
+    words.append(bar, times);
+    if (now.next_track) {
+        const n = now.next_track;
+        words.appendChild(el('div', 'guide-tune-next', `Next: ${n.title}${n.artist ? ' · ' + n.artist : ''}`));
+    }
+    const clock = el('div', 'guide-tune-clock');
+    box.append(cover, words, clock);
+    box.hidden = false;
+    // How far it's played (the channel's place by the server's clock) and the time, each second
+    const tick = () => {
+        const played = Math.max((now.offset || 0) + (serverNow() - now.server_time) / 1000, 0);
+        if (t.duration) fill.style.width = `${Math.min(played / t.duration, 1) * 100}%`;
+        at.textContent = tuneLength(Math.min(played, t.duration || played));
+        clock.textContent = guideTime(serverNow());
+    };
+    tick();
+    clearInterval(guide.screenTimer);
+    guide.screenTimer = setInterval(tick, 1000);
+}
+
+function tuneLength(seconds) {
+    const s = Math.floor(seconds);
+    return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 
 // Plays the Guide's video; autoplay with sound refused, it plays muted (the mute button says how to unmute).
@@ -676,6 +777,8 @@ function setChannelScreen(kind) {
     player.classList.toggle('guide-player--listings', kind === 'guide');
     document.getElementById('guide-listings').hidden = kind !== 'guide';
     document.getElementById('guide-weather').hidden = kind !== 'weather';
+    document.getElementById('guide-tune').hidden = kind !== 'music';
+    player.classList.toggle('guide-player--music', kind === 'music');
     clearInterval(guide.screenTimer);
     guide.screenTimer = null;
     if (kind === 'guide') renderGuideListings();
@@ -1136,6 +1239,7 @@ function setupGuide() {
     // A click on the picture (or a bumper's card) goes full screen and back.
     guideVideo.addEventListener('click', guideFullscreen);
     document.getElementById('guide-card').addEventListener('click', guideFullscreen);
+    document.getElementById('guide-tune').addEventListener('click', guideFullscreen);
     // A clip faded out (scheduleClipFade): what plays next fades in once its first frame is there, so the
     // last one's last frame doesn't flash back first.
     guideVideo.addEventListener('loadeddata', () => {

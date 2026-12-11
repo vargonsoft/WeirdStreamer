@@ -1345,3 +1345,6 @@ func (h *MediaHandler) notifyThumbnailReady(filePath, thumbnailURL string) {
 	}
 	h.thumbnailHub.broadcast(filePath, sseEvent{data: string(jsonData)})
 }
+
+// MusicIndexes are the music libraries' indexes, which the Guide's music channels share.
+func (h *MediaHandler) MusicIndexes() *media.MusicIndexes { return h.music }

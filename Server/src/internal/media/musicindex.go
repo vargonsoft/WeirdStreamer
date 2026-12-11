@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"net/url"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -96,6 +97,11 @@ func (x *MusicIndex) Track(path string) *models.MusicTrack {
 		}
 	}
 	return nil
+}
+
+// MusicCoverURL is the address of an album's picture (GET /api/music/cover), which changes with it.
+func MusicCoverURL(libraryID string, a *MusicAlbum) string {
+	return "/api/music/cover?lib=" + url.QueryEscape(libraryID) + "&id=" + a.ID + "&v=" + a.CoverVersion
 }
 
 // VariousArtists is the album artist of an album whose tracks have different artists and no album

@@ -1064,6 +1064,10 @@ goes. Built so far (server and web):
   LRCLIB's (`metadata/lrclib.go`, kept in `music_lyrics` by names and length; `media/lyrics.go` parses LRC). Every
   client's now playing shows them in the cover's place, timed lines following the song (web `renderLyrics`, Android
   and iPhone `MusicLyricsView`); downloads save them.
+- The Guide's music channels (`docs/MUSIC.md` Phase 9): a typed channel type, Music (`guide/musicchannels.go`): albums
+  aired whole (the first track the program, the rest its filler), genres' mixes of loose tracks, other tracks between,
+  a channel per genre with a day of music. Channel kind `music`; `/api/guide/now` adds `track` and `next_track`. Every
+  client draws a music screen over the player (web `showTuneScreen`, Android and iPhone `MusicChannelScreen`).
 - iPhone: `MusicPlayer.shared` (`Session/MusicPlayer.swift`: an `AVQueuePlayer` with the track playing and the next,
   `MPNowPlayingInfoCenter`, `MPRemoteCommandCenter`; tracks AVPlayer can't decode are fetched converted whole into
   `MusicCache` before they play), `MusicBrowser` and `MusicFix` (`Session/MusicBrowser.swift`, `AppModel.music`),

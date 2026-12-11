@@ -235,6 +235,10 @@ final class GuideModel {
     private func play(_ n: GuideNow, path: String, transcode: Bool) async {
         let key = "\(n.channel.number)|\(n.start)|\(transcode)"
         if key == streamKey && playing { return }
+        if n.channel.kind == "music" {
+            await playTrack(n, path: path, transcode: transcode, key: key)
+            return
+        }
         let codecs: CodecsInfo? = transcode ? nil
             : try? await client.get("/api/media/codecs", query: [("path", ServerClient.encodePath(path))])
         guard !Task.isCancelled && channel == n.channel.number else { return }
@@ -275,6 +279,36 @@ final class GuideModel {
             item = AVPlayerItem(url: HLSServer.shared.playlistURL(for: relay))
             observe(item, seekTo: nil)
         }
+        player.replaceCurrentItem(with: item)
+        player.isMuted = muted
+        playing = true
+        player.play()
+    }
+
+    /// A music channel's track, from where the channel is: the original where AVPlayer plays it, else converted whole into
+    /// the music cache first (as the music player does: AVPlayer can't play a conversion of unknown length).
+    private func playTrack(_ n: GuideNow, path: String, transcode: Bool, key: String) async {
+        stopItem()
+        streamKey = key
+        fileStart = 0
+        let track = n.track ?? MusicTrack(path: path, title: "")
+        let conversion = transcode ? MusicPlayer.fallback(for: track) : MusicPlayer.conversion(for: track.codec ?? "", quality: "original")
+        let item: AVPlayerItem
+        if conversion.isEmpty {
+            item = AVPlayerItem(asset: OriginalLoader.asset(for: client.streamURL(for: path), token: client.token))
+        } else {
+            do {
+                let file = try await MusicCache.shared.file(client, path: path, query: conversion)
+                guard !Task.isCancelled && streamKey == key else { return }
+                item = AVPlayerItem(url: file)
+            } catch {
+                guard streamKey == key else { return }
+                self.error = error.localizedDescription
+                return
+            }
+        }
+        // where the channel is once it's ready (observe works it out again then)
+        observe(item, seekTo: max((n.offset ?? 0) + Double(serverNow() - n.serverTime) / 1000, 0))
         player.replaceCurrentItem(with: item)
         player.isMuted = muted
         playing = true
@@ -525,6 +559,8 @@ func quarterStart(_ ms: Int64) -> String? {
 func guideFacts(_ c: GuideChannel, _ l: GuideListing) -> String {
     var parts = ["\(guideDay(l.start))\(guideTime(l.start)) – \(guideTime(l.end))", "Channel \(c.number) · \(c.name)"]
     if let r = l.info?.rating, !r.isEmpty { parts.append(r) }
-    if let g = l.info?.genres, !g.isEmpty { parts.append(g.joined(separator: ", ")) }
+    // a music channel is its genre's: not said twice
+    if let g = l.info?.genres?.filter({ $0 != c.name }), !g.isEmpty { parts.append(g.joined(separator: ", ")) }
+    if let info = l.info, info.kind == "album", let n = info.tracks, n > 0 { parts.append("\(n) songs") }
     return parts.joined(separator: " · ")
 }

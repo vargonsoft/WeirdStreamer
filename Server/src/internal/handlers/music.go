@@ -5,7 +5,6 @@ import (
 	"errors"
 	"math/rand/v2"
 	"net/http"
-	"net/url"
 	"sort"
 	"strconv"
 	"strings"
@@ -111,7 +110,7 @@ func (m *musicRequest) coverURL(a *media.MusicAlbum) string {
 	if a == nil || a.Cover == "" {
 		return ""
 	}
-	return "/api/music/cover?lib=" + url.QueryEscape(m.lib.ID) + "&id=" + a.ID + "&v=" + a.CoverVersion
+	return media.MusicCoverURL(m.lib.ID, a)
 }
 
 func (m *musicRequest) album(a *media.MusicAlbum) musicAlbumJSON {

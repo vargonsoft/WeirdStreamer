@@ -165,7 +165,8 @@ encoded for them, and their text is sharp at any size.
   clock, so it's the same on every screen, like a station. Seeded with Kevin MacLeod's smooth jazz and
   easy listening (incompetech.com, CC BY 4.0), each credited on screen while it plays (a `<track>.txt`
   beside it holds the credit line).
-- **The Music channel** has its logo; what it plays needs its own plan.
+- **Music channels** are typed channels of the Music type, made from music libraries: albums aired whole (`docs/MUSIC.md`,
+  "Phase 9 as built"). They wear the Music logo with their number.
 
 ## Typed channels (settled 2026-11-26)
 
@@ -180,7 +181,8 @@ Guide library grouped by network and genre. For example a Kids type from two lib
   its Show in Guide says.
 - **Types.** Late Night airs everything in its libraries, all day, with no time-of-day rules. The genre
   types (Kids, Cartoons, Comedy, Sci-Fi, Drama, Real Life, Action, Horror) take the libraries' TMDB
-  titles of that genre, shows and movies, by the regular channels' rules.
+  titles of that genre, shows and movies, by the regular channels' rules. Music airs its music libraries'
+  albums, a channel per genre with a day of music (`docs/MUSIC.md`, "Phase 9 as built").
 - **How many.** Up to the number the admin sets (1 to 4), as the content allows: one per kind of content
   with at least a day of it (series; long videos; short clips), the rest joining the largest, then the
   kind with the most hours per channel is split in two while it has more than three days for each (two

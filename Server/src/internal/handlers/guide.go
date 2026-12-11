@@ -46,7 +46,7 @@ type guideChannel struct {
 	Genre    string         `json:"genre"`
 	Color    string         `json:"color"`
 	Logo     string         `json:"logo"`           // its logo (GET /api/guide/logo: PNG, w= its width, format=svg)
-	Kind     string         `json:"kind,omitempty"` // a channel of its own's: guide or weather (the app draws it)
+	Kind     string         `json:"kind,omitempty"` // a channel of its own's: guide or weather (the app draws it); music for a music channel
 	Listings []guideListing `json:"listings,omitempty"`
 }
 
@@ -61,6 +61,9 @@ func channelInfo(r *http.Request, c database.GuideChannel) guideChannel {
 	out := guideChannel{Number: c.Number, Name: c.Name, Genre: c.Genre, Color: c.Color, Logo: logo}
 	if sc, ok := guide.SpecialByKey(c.Key); ok {
 		out.Kind = sc.Kind
+	}
+	if c.Kind == guide.ChannelMusic {
+		out.Kind = guide.ChannelMusic
 	}
 	return out
 }
@@ -273,6 +276,9 @@ type guideNow struct {
 	Music *guideMusic `json:"music,omitempty"`
 	// A program's voice-over on its credits ("Stay tuned for…"), when it's been made
 	VoiceOver *guideVoiceOver `json:"voice_over,omitempty"`
+	// A music channel's track playing (path's), as the music views list it; and the one after it
+	Track     *musicTrackJSON `json:"track,omitempty"`
+	NextTrack *musicTrackJSON `json:"next_track,omitempty"`
 }
 
 // guideVoiceOver is when a program's voice-over plays: from at seconds into the program's file (its
@@ -346,8 +352,8 @@ func (h *GuideHandler) specialNow(r *http.Request, c database.GuideChannel, sc g
 	byNumber := map[int]database.GuideChannel{}
 	var upcoming []guide.Airing
 	for _, ch := range chans {
-		if ch.LibraryID == "" || lateNight(ch) {
-			continue // late night content isn't previewed on the Guide channel (its listings show it)
+		if ch.LibraryID == "" || lateNight(ch) || ch.Kind == guide.ChannelMusic {
+			continue // late night content isn't previewed on the Guide channel (its listings show it), nor music
 		}
 		byNumber[ch.Number] = ch
 		slots, err := h.db.GuideSlots(ch.Key, now, now.Add(6*time.Hour), guide.SlotProgram)
@@ -425,6 +431,15 @@ func (h *GuideHandler) Now(w http.ResponseWriter, r *http.Request) {
 			break
 		}
 	}
+	if c.Kind == guide.ChannelMusic {
+		out.Track = h.musicTrack(s.Path)
+		for i := cur + 1; i < len(slots); i++ {
+			if slots[i].Path != "" {
+				out.NextTrack = h.musicTrack(slots[i].Path)
+				break
+			}
+		}
+	}
 	if s.Kind == guide.SlotProgram {
 		if vo, ok := h.planner.VoiceOverFor(c.Number, slots, cur); ok {
 			credits := -1.0
@@ -440,6 +455,27 @@ func (h *GuideHandler) Now(w http.ResponseWriter, r *http.Request) {
 	respondJSON(w, http.StatusOK, out)
 }
 
+// musicTrack is a music channel's track at client path, nil when it's gone from its library.
+func (h *GuideHandler) musicTrack(client string) *musicTrackJSON {
+	if client == "" || h.planner == nil || h.planner.Music() == nil {
+		return nil
+	}
+	path, lib, ok := config.DiskPath(client)
+	if !ok || !lib.Music() {
+		return nil
+	}
+	x, err := h.planner.Music().For(lib)
+	if err != nil {
+		return nil
+	}
+	t := x.Track(path)
+	if t == nil {
+		return nil
+	}
+	j := (&musicRequest{lib: lib, index: x}).track(t)
+	return &j
+}
+
 // Watched marks the program a channel is airing (or just aired, in its filler), or the one that
 // started at start= (Unix ms, within the last 6 hours), watched for the user:
 // POST /api/guide/watched?channel=N[&lib=][&start=]. The apps send it when a program plays to its
@@ -449,6 +485,10 @@ func (h *GuideHandler) Watched(w http.ResponseWriter, r *http.Request) {
 	uid, signedIn := userID(r)
 	if !ok || !signedIn {
 		respondError(w, http.StatusNotFound, "No such channel")
+		return
+	}
+	if c.Kind == guide.ChannelMusic {
+		respondError(w, http.StatusBadRequest, "Music isn't marked watched")
 		return
 	}
 	now := time.Now()

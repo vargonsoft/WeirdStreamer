@@ -28,7 +28,7 @@ func TypedDefinition(libraryID string) string {
 
 var typedNames = map[string]string{TypedLateNight: "Late Night", "kids": "Kids", "cartoons": "Cartoons",
 	"comedy": "Comedy", "scifi": "Sci-Fi", "drama": "Drama", "reallife": "Real Life", "action": "Action",
-	"horror": "Horror"}
+	"horror": "Horror", TypedMusic: "Music"}
 
 // TypedChannelNames are each type's channels' names, in the order they're given (each has its logo,
 // logodesign.go's typedDesigns). Past them the names go round again with a number (TypedNameAt).
