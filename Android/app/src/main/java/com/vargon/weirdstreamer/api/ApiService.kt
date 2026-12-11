@@ -430,6 +430,10 @@ interface ApiService {
     @GET("/api/music/recent")
     suspend fun musicRecent(@Query("lib") lib: String): Response<com.vargon.weirdstreamer.api.models.MusicAlbumList>
 
+    @Headers("X-Timeout-Seconds: 60") // LRCLIB may be asked
+    @GET("/api/music/lyrics")
+    suspend fun musicLyrics(@Query("path") path: String): Response<com.vargon.weirdstreamer.api.models.MusicLyrics>
+
     @POST("/api/music/played")
     suspend fun musicPlayed(@Body body: com.vargon.weirdstreamer.api.models.MusicPlayed): Response<Unit>
 

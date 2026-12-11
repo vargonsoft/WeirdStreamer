@@ -82,6 +82,16 @@ data class MusicTrackList(
 
 data class MusicPlayed(@SerializedName("path") val path: String)
 
+/** A track's lyrics (GET /api/music/lyrics): timed lines, else plain text; none of them when there are none. */
+data class MusicLyrics(
+    @SerializedName("lines") val lines: List<LyricLine>? = null,
+    @SerializedName("plain") val plain: String? = null,
+    @SerializedName("instrumental") val instrumental: Boolean = false,
+    @SerializedName("source") val source: String? = null
+)
+
+data class LyricLine(@SerializedName("at") val at: Double = 0.0, @SerializedName("text") val text: String = "")
+
 // ---- Playlists: each account's own ----
 
 data class MusicPlaylist(

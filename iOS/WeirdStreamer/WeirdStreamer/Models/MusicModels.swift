@@ -122,6 +122,27 @@ struct MusicTrackList: Decodable {
 /// POST /api/music/played: the track's base64 client path.
 struct MusicPlayed: Encodable { let path: String }
 
+/// A track's lyrics (GET /api/music/lyrics): timed lines, else plain text; none of them when there are none.
+struct MusicLyrics: Codable, Equatable {
+    var lines: [LyricLine]? = nil
+    var plain: String? = nil
+    var instrumental: Bool? = nil
+    var source: String? = nil
+
+    /// The index of the timed line being sung at `seconds` (-1 before the first).
+    func lineAt(_ seconds: Double) -> Int {
+        let lines = lines ?? []
+        var i = -1
+        while i + 1 < lines.count && lines[i + 1].at <= seconds + 0.2 { i += 1 }
+        return i
+    }
+}
+
+struct LyricLine: Codable, Equatable {
+    let at: Double
+    let text: String
+}
+
 // MARK: Playlists: each account's own
 
 struct MusicPlaylist: Decodable, Hashable, Identifiable {

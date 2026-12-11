@@ -283,6 +283,7 @@ func serve(parent context.Context) {
 	api.HandleFunc("/music/shuffle", mediaHandler.MusicShuffle).Methods("GET")
 	api.HandleFunc("/music/cover", mediaHandler.MusicCover).Methods("GET")
 	api.HandleFunc("/music/played", mediaHandler.MusicPlayed).Methods("POST")
+	api.HandleFunc("/music/lyrics", mediaHandler.MusicLyrics).Methods("GET")
 	api.HandleFunc("/music/match", mediaHandler.MusicMatch).Methods("GET")
 	api.HandleFunc("/music/match", mediaHandler.SetMusicMatch).Methods("POST")
 	api.HandleFunc("/music/match/search", mediaHandler.MusicMatchSearch).Methods("GET")

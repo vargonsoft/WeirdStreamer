@@ -5217,6 +5217,16 @@ body.has-music-bar .az-bar { top: calc(50% - 40px); max-height: calc(100vh - 120
 .music-queue[hidden] { display: none; }
 .music-queue-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
 .music-queue-head h2 { margin: 0; font-size: 18px; color: var(--heading-color); }
+/* Lyrics, in the queue's place (js/music.js, renderLyrics) */
+.music-lyrics .music-queue-head { position: sticky; top: -12px; margin: -12px -12px 8px; padding: 12px 12px 8px; background: var(--card-bg); z-index: 1; }
+.music-lyrics-lines { list-style: none; margin: 0; padding: 4px 0; }
+.music-lyric { padding: 5px 8px; border-radius: 6px; font-size: 17px; line-height: 1.35; cursor: pointer; opacity: 0.75; }
+.music-lyric:hover { background: var(--hover-bg); opacity: 1; }
+.music-lyric.past { opacity: 0.45; }
+.music-lyric.current { color: var(--primary-color); font-weight: 600; opacity: 1; }
+.music-lyrics-plain { white-space: pre-wrap; font-size: 16px; line-height: 1.5; padding: 4px 8px; }
+.music-lyrics-note { opacity: 0.75; padding: 4px 8px; margin: 0; }
+.music-lyrics-source { font-size: 12px; opacity: 0.6; padding: 8px 8px 0; margin: 0; }
 .music-actions .btn { display: inline-flex; align-items: center; gap: 6px; }
 
 /* The music Fix dialog (js/music.js, openMusicFix) */

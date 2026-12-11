@@ -171,7 +171,7 @@ object MusicDownloads {
     private fun prune(tracks: List<MusicDownload>, groups: List<MusicDownloadGroup>): List<MusicDownload> {
         val held = groups.flatMap { g -> g.paths.map { Triple(g.serverAddress, g.account, it) } }.toSet()
         val (keep, gone) = tracks.partition { Triple(it.serverAddress, it.account, it.path) in held }
-        gone.forEach { d -> d.localFile?.let { File(it).delete() }; partFile(d).delete() }
+        gone.forEach { d -> d.localFile?.let { File(it).delete() }; partFile(d).delete(); lyricsFile(d).delete() }
         return keep
     }
 
@@ -196,6 +196,27 @@ object MusicDownloads {
     fun coversToFetch() = _groups.value.filter { it.cover != null && (it.coverFile == null || !File(it.coverFile).exists()) }
 
     fun partFile(d: MusicDownload) = File(dir, d.id + ".part")
+
+    /** A downloaded track's lyrics, as the server gave them ({} for none), saved by the worker. */
+    fun lyricsFile(d: MusicDownload) = File(File(dir, "lyrics"), d.id + ".json")
+
+    /** Downloaded tracks whose lyrics aren't saved yet. */
+    fun lyricsToFetch() = _tracks.value.filter { it.state == MusicDownload.State.DONE && !lyricsFile(it).exists() }
+
+    /** The saved lyrics of a downloaded track, null when there are none saved. */
+    fun localLyrics(server: String, account: String?, path: String): com.vargon.weirdstreamer.api.models.MusicLyrics? {
+        val d = find(server, account, path) ?: return null
+        val f = lyricsFile(d).takeIf { it.exists() } ?: return null
+        return runCatching { gson.fromJson(f.readText(), com.vargon.weirdstreamer.api.models.MusicLyrics::class.java) }.getOrNull()
+    }
+
+    fun saveLyrics(d: MusicDownload, lyrics: com.vargon.weirdstreamer.api.models.MusicLyrics) {
+        val f = lyricsFile(d)
+        f.parentFile?.mkdirs()
+        val tmp = File(f.path + ".tmp")
+        tmp.writeText(gson.toJson(lyrics))
+        tmp.renameTo(f)
+    }
 
     /** The file a track is kept in: FLAC and AAC conversions by their format, an original by its name. */
     fun finalFile(d: MusicDownload): File {

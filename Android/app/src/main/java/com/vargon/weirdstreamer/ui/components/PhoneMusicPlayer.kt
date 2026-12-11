@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.Album
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Lyrics
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.Person
@@ -118,6 +119,7 @@ fun PhoneNowPlaying(viewModel: MediaViewModel) {
     LaunchedEffect(entry == null) { if (entry == null) MusicPlayer.nowPlayingOpen = false }
     entry ?: return
     var showQueue by remember { mutableStateOf(false) }
+    var showLyrics by remember { mutableStateOf(false) }
     var adding by remember { mutableStateOf<List<com.vargon.weirdstreamer.api.models.MusicTrack>?>(null) }
     var savingQueue by remember { mutableStateOf(false) }
     val context = LocalContext.current
@@ -127,8 +129,13 @@ fun PhoneNowPlaying(viewModel: MediaViewModel) {
             Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 16.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = { MusicPlayer.nowPlayingOpen = false }) { Icon(Icons.Default.KeyboardArrowDown, contentDescription = "Close") }
-                    Text(if (showQueue) "Queue" else "Now playing", style = MaterialTheme.typography.titleMedium,
+                    Text(if (showQueue) "Queue" else if (showLyrics) "Lyrics" else "Now playing", style = MaterialTheme.typography.titleMedium,
                         modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
+                    IconButton(onClick = { showLyrics = !showLyrics; showQueue = false }) {
+                        Icon(Icons.Default.Lyrics, contentDescription = if (showLyrics) "Hide the lyrics" else "Lyrics",
+                            tint = if (showLyrics && !showQueue) WeirdStreamerTheme.spec.headingColor.takeOrElse(MaterialTheme.colorScheme.primary)
+                                else MaterialTheme.colorScheme.onSurface)
+                    }
                     IconButton(onClick = { showQueue = !showQueue }) {
                         Icon(if (showQueue) Icons.Default.Album else Icons.AutoMirrored.Filled.QueueMusic,
                             contentDescription = if (showQueue) "Now playing" else "Queue")
@@ -137,7 +144,7 @@ fun PhoneNowPlaying(viewModel: MediaViewModel) {
                 if (showQueue) {
                     PhoneQueue(onSave = { savingQueue = true })
                 } else {
-                    PhoneNowPlayingBody(viewModel, onAddToPlaylist = { adding = listOf(entry.track) })
+                    PhoneNowPlayingBody(viewModel, showLyrics, onAddToPlaylist = { adding = listOf(entry.track) })
                 }
             }
         }
@@ -160,13 +167,18 @@ fun PhoneNowPlaying(viewModel: MediaViewModel) {
 }
 
 @Composable
-private fun androidx.compose.foundation.layout.ColumnScope.PhoneNowPlayingBody(viewModel: MediaViewModel, onAddToPlaylist: () -> Unit) {
+private fun androidx.compose.foundation.layout.ColumnScope.PhoneNowPlayingBody(viewModel: MediaViewModel, showLyrics: Boolean, onAddToPlaylist: () -> Unit) {
     val entry = MusicPlayer.current ?: return
     val t = entry.track
     var seeking by remember { mutableStateOf<Float?>(null) }
     val length = t.duration.coerceAtLeast(1.0)
     val accent = MaterialTheme.colorScheme.primary
-    Column(Modifier.weight(1f).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+    if (showLyrics) {
+        // The lyrics in the cover's place, the track's names above the seek bar
+        MusicLyricsView(entry, Modifier.weight(1f).fillMaxWidth())
+        Text(t.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (t.artist.isNotEmpty()) Text(t.artist, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+    } else Column(Modifier.weight(1f).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
         MusicCover(coverOf(1200), Modifier.fillMaxWidth().widthIn(max = 420.dp).weight(1f, fill = false), Icons.Default.MusicNote)
         Spacer(Modifier.height(20.dp))
         Text(t.title, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)

@@ -379,6 +379,11 @@ final class ServerClient: Sendable {
         return (object["username"] as? String, object["is_admin"] as? Bool ?? false)
     }
 
+    /// A music track's lyrics: its .lrc, its tags' or LRCLIB's (which may take the server a while to ask).
+    func lyrics(_ path: String) async throws -> MusicLyrics {
+        try Self.decode(MusicLyrics.self, from: try await data("/api/music/lyrics", query: [("path", Self.encodePath(path))], timeout: 60))
+    }
+
     /// Raw bytes (a .sup subtitle window, a WebVTT body).
     /// `timeout` (seconds) is how long the reply may take, when longer than the session's 30.
     func data(_ path: String, query: [(String, String)], timeout: TimeInterval? = nil) async throws -> Data {

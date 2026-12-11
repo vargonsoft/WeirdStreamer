@@ -97,6 +97,7 @@ final class MusicDownloads: NSObject {
     @ObservationIgnored private var plays: [MusicPendingPlay] = []
     @ObservationIgnored private var session: URLSession!
     @ObservationIgnored private var loaded = false
+    @ObservationIgnored private var fetchingLyrics = false
     @ObservationIgnored var backgroundCompletion: (() -> Void)?
     @ObservationIgnored private var clients: [String: ServerClient] = [:] // by "address|account": the sign-ins that fetch
 
@@ -246,6 +247,37 @@ final class MusicDownloads: NSObject {
         fetchCover(group, client)
     }
 
+    // MARK: Lyrics, saved with each downloaded track ({} for none)
+
+    nonisolated static func lyricsFile(_ d: MusicDownload) -> URL {
+        folder.appendingPathComponent("lyrics", isDirectory: true).appendingPathComponent("\(d.id).json")
+    }
+
+    /// A downloaded track's saved lyrics, nil when none are saved.
+    func localLyrics(_ client: ServerClient, path: String) -> MusicLyrics? {
+        guard let d = find(client, path: path), let data = try? Data(contentsOf: Self.lyricsFile(d)) else { return nil }
+        return try? JSONDecoder().decode(MusicLyrics.self, from: data)
+    }
+
+    /// Saves the lyrics of downloaded tracks that have none saved yet, one at a time; those the server can't give
+    /// now are tried at the next run.
+    private func fetchLyrics() {
+        guard !fetchingLyrics else { return }
+        let due = tracks.filter { $0.isDone && !FileManager.default.fileExists(atPath: Self.lyricsFile($0).path) }
+            .compactMap { d in clients["\(d.address)|\(d.account)"].map { (d, $0) } }
+        guard !due.isEmpty else { return }
+        fetchingLyrics = true
+        Task {
+            defer { fetchingLyrics = false }
+            try? FileManager.default.createDirectory(at: Self.folder.appendingPathComponent("lyrics"), withIntermediateDirectories: true)
+            for (d, client) in due {
+                guard let lyrics = try? await client.lyrics(d.path), tracks.contains(where: { $0.id == d.id }),
+                      let data = try? JSONEncoder().encode(lyrics) else { continue }
+                try? data.write(to: Self.lyricsFile(d), options: .atomic)
+            }
+        }
+    }
+
     /// Removes a group, and its tracks no other group holds.
     func remove(_ g: MusicDownloadGroup) {
         groups.removeAll { $0.id == g.id && $0.address == g.address && $0.account == g.account }
@@ -265,6 +297,7 @@ final class MusicDownloads: NSObject {
         session?.getAllTasks { tasks in tasks.filter { ids.contains($0.taskDescription ?? "") }.forEach { $0.cancel() } }
         for d in gone {
             if let name = d.fileName { try? FileManager.default.removeItem(at: Self.folder.appendingPathComponent(name)) }
+            try? FileManager.default.removeItem(at: Self.lyricsFile(d))
         }
         tracks.removeAll { ids.contains($0.id) }
     }
@@ -296,6 +329,7 @@ final class MusicDownloads: NSObject {
             changed = true
         }
         if changed { save() }
+        fetchLyrics()
     }
 
     func retry(_ g: MusicDownloadGroup, client: ServerClient) {
@@ -399,6 +433,7 @@ extension MusicDownloads: URLSessionDownloadDelegate {
             tracks[i].state = "done"
             tracks[i].bytesDone = (try? FileManager.default.attributesOfItem(atPath: final.path)[.size] as? Int64) ?? 0
             save()
+            fetchLyrics()
         }
     }
 

@@ -52,6 +52,7 @@ struct NowPlayingView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     @State private var showQueue = false
+    @State private var showLyrics = false
     @State private var adding: [MusicTrack]?
     @State private var savingQueue = false
     @State private var name = ""
@@ -67,8 +68,13 @@ struct NowPlayingView: View {
                     Button { dismiss() } label: { Image(systemName: "chevron.down").font(.system(size: 20)).frame(width: 44, height: 44) }
                         .accessibilityLabel("Close")
                     Spacer()
-                    Text(showQueue ? "Queue" : "Now playing").font(.headline)
+                    Text(showQueue ? "Queue" : showLyrics ? "Lyrics" : "Now playing").font(.headline)
                     Spacer()
+                    Button { showLyrics.toggle(); showQueue = false } label: {
+                        Image(systemName: "quote.bubble").font(.system(size: 20)).frame(width: 44, height: 44)
+                            .foregroundStyle(showLyrics && !showQueue ? Palette.accent : Palette.text)
+                    }
+                    .accessibilityLabel(showLyrics ? "Hide the lyrics" : "Lyrics")
                     Button { showQueue.toggle() } label: {
                         Image(systemName: showQueue ? "opticaldisc" : "list.bullet").font(.system(size: 20)).frame(width: 44, height: 44)
                     }
@@ -120,6 +126,15 @@ struct NowPlayingView: View {
     @ViewBuilder private func playingNow(_ e: MusicPlayer.Entry) -> some View {
         let t = e.track
         let length = max(t.duration, 1)
+        if showLyrics {
+            // The lyrics in the cover's place, the track's names above the seek bar
+            MusicLyricsView(entry: e).frame(maxWidth: .infinity, maxHeight: .infinity)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(t.title).font(.headline).lineLimit(1)
+                if !t.artist.isEmpty { Text(t.artist).font(.caption).foregroundStyle(Palette.muted).lineLimit(1) }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        } else {
         VStack(spacing: 6) {
             Spacer(minLength: 0)
             MusicCover(cover: e.cover, size: 1200, placeholder: "music.note").frame(maxWidth: 420)
@@ -132,6 +147,7 @@ struct NowPlayingView: View {
             Spacer(minLength: 0)
         }
         .frame(maxWidth: .infinity)
+        }
         Slider(value: Binding(get: { seeking ?? min(player.position, length) }, set: { seeking = $0 }), in: 0...length, onEditingChanged: { editing in
             if !editing, let s = seeking { player.seek(to: s); seeking = nil }
         })

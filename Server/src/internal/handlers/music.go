@@ -434,6 +434,56 @@ func (h *MediaHandler) MusicPlayed(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// MusicLyrics is a track's lyrics: GET /api/music/lyrics?path=<base64 client path>. Its .lrc file, else its
+// tags', else LRCLIB's (by its names as the library shows them). {} when there are none; 503 when LRCLIB
+// couldn't be asked.
+func (h *MediaHandler) MusicLyrics(w http.ResponseWriter, r *http.Request) {
+	path, ok := h.decodeMediaPath(w, r, r.URL.Query().Get("path"))
+	if !ok {
+		return
+	}
+	lib, found := libraryForPath(path)
+	if !found || !lib.Music() {
+		respondError(w, http.StatusBadRequest, "Not a music library's track")
+		return
+	}
+	x, err := h.music.For(lib)
+	if err != nil {
+		respondError(w, http.StatusInternalServerError, "Failed to list the library")
+		return
+	}
+	t := x.Track(path)
+	if t == nil {
+		respondError(w, http.StatusNotFound, "Track not found")
+		return
+	}
+	if media.Answers(path) {
+		if l := media.LyricsBeside(path); l != nil {
+			respondJSON(w, http.StatusOK, l)
+			return
+		}
+		if t.HasLyrics {
+			if l := media.TagLyrics(path); l != nil {
+				respondJSON(w, http.StatusOK, l)
+				return
+			}
+		}
+	}
+	artist, album := t.Artist, ""
+	if a := x.AlbumOf(path); a != nil {
+		album = a.Title
+		if artist == "" {
+			artist = a.Artist
+		}
+	}
+	l, err := h.lyrics.Get(r.Context(), artist, t.Title, album, t.Duration)
+	if err != nil {
+		respondError(w, http.StatusServiceUnavailable, "Couldn't reach LRCLIB for the lyrics")
+		return
+	}
+	respondJSON(w, http.StatusOK, l)
+}
+
 // MusicRecent is the albums of the account's newest plays in the library: GET /api/music/recent?lib=
 func (h *MediaHandler) MusicRecent(w http.ResponseWriter, r *http.Request) {
 	m, ok := h.musicLibrary(w, r)

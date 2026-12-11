@@ -25,6 +25,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.Album
+import androidx.compose.material.icons.filled.Lyrics
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.Person
@@ -143,6 +144,7 @@ fun TvNowPlaying(viewModel: MediaViewModel) {
     val t = entry.track
     val context = LocalContext.current
     var showQueue by remember { mutableStateOf(false) }
+    var showLyrics by remember { mutableStateOf(false) }
     var adding by remember { mutableStateOf<List<MusicTrack>?>(null) }
     var savingQueue by remember { mutableStateOf(false) }
     val playFocus = remember { FocusRequester() }
@@ -154,6 +156,7 @@ fun TvNowPlaying(viewModel: MediaViewModel) {
             Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.fillMaxHeight().aspectRatio(1f, matchHeightConstraintsFirst = true)) {
                     if (showQueue) TvQueue(onSave = { savingQueue = true })
+                    else if (showLyrics) MusicLyricsView(entry, Modifier.fillMaxSize(), tv = true)
                     else Box(Modifier.fillMaxSize().clip(MaterialTheme.shapes.large).background(MaterialTheme.colorScheme.surfaceVariant),
                         contentAlignment = Alignment.Center) {
                         Icon(Icons.Default.MusicNote, contentDescription = null, modifier = Modifier.size(96.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -189,7 +192,8 @@ fun TvNowPlaying(viewModel: MediaViewModel) {
                     Spacer(Modifier.height(16.dp))
                     androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        TvLabelButton(if (showQueue) "Cover" else "Queue", if (showQueue) Icons.Default.Album else Icons.AutoMirrored.Filled.QueueMusic) { showQueue = !showQueue }
+                        TvLabelButton(if (showQueue) "Cover" else "Queue", if (showQueue) Icons.Default.Album else Icons.AutoMirrored.Filled.QueueMusic) { showQueue = !showQueue; showLyrics = false }
+                        TvLabelButton(if (showLyrics) "Cover" else "Lyrics", if (showLyrics) Icons.Default.Album else Icons.Default.Lyrics) { showLyrics = !showLyrics; showQueue = false }
                         TvLabelButton("Add to playlist", Icons.AutoMirrored.Filled.PlaylistAdd) { adding = listOf(t) }
                         val lib = MusicPlayer.libraryId
                         if (lib != null && t.albumId.isNotEmpty()) {

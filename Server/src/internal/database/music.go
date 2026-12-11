@@ -67,7 +67,35 @@ func (db *DB) initMusicSchema() error {
 	_, _ = db.mediaConn.Exec("ALTER TABLE music_tracks ADD COLUMN recordings TEXT NOT NULL DEFAULT ''")
 	_, _ = db.mediaConn.Exec("ALTER TABLE music_tracks ADD COLUMN fingerprint_at INTEGER NOT NULL DEFAULT 0")
 	_, _ = db.mediaConn.Exec("ALTER TABLE music_tracks ADD COLUMN image TEXT NOT NULL DEFAULT ''")
-	_, err := db.mediaConn.Exec("CREATE INDEX IF NOT EXISTS music_tracks_image ON music_tracks(image) WHERE image != ''")
+	if _, err := db.mediaConn.Exec("CREATE INDEX IF NOT EXISTS music_tracks_image ON music_tracks(image) WHERE image != ''"); err != nil {
+		return err
+	}
+	_, err := db.mediaConn.Exec(musicLyricsSchema)
+	return err
+}
+
+// music_lyrics keeps LRCLIB's answers (metadata.LRCLib) by what it was asked (artist, title, album and
+// length), not by a file: JSON of media.Lyrics, "" when it had none.
+const musicLyricsSchema = `
+CREATE TABLE IF NOT EXISTS music_lyrics (
+	key TEXT PRIMARY KEY,
+	lyrics TEXT NOT NULL DEFAULT '',
+	fetched_at INTEGER NOT NULL DEFAULT 0
+);`
+
+// MusicLyrics is LRCLIB's stored answer for key and when it came; ok false when it was never asked.
+func (db *DB) MusicLyrics(key string) (lyrics string, fetchedAt int64, ok bool, err error) {
+	err = db.mediaConn.QueryRow("SELECT lyrics, fetched_at FROM music_lyrics WHERE key = ?", key).Scan(&lyrics, &fetchedAt)
+	if err == sql.ErrNoRows {
+		return "", 0, false, nil
+	}
+	return lyrics, fetchedAt, err == nil, err
+}
+
+// SaveMusicLyrics stores LRCLIB's answer for key ("" none).
+func (db *DB) SaveMusicLyrics(key, lyrics string) error {
+	_, err := db.mediaConn.Exec(`INSERT INTO music_lyrics (key, lyrics, fetched_at) VALUES (?, ?, ?)
+		ON CONFLICT(key) DO UPDATE SET lyrics = excluded.lyrics, fetched_at = excluded.fetched_at`, key, lyrics, time.Now().Unix())
 	return err
 }
 

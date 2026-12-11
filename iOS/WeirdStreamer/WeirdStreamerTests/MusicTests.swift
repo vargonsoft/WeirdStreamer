@@ -145,6 +145,18 @@ struct MusicTests {
         #expect(!MusicDownloadState().downloading)
     }
 
+    /// Lyrics as the server sends them (media.Lyrics), and the line sung at a time.
+    @Test func lyrics() throws {
+        let l = try decode(MusicLyrics.self, #"{"lines":[{"at":12.5,"text":"One"},{"at":20,"text":""},{"at":31.25,"text":"Two"}],"source":"lrclib"}"#)
+        #expect(l.lines?.count == 3 && l.source == "lrclib" && l.plain == nil && l.instrumental == nil)
+        #expect(l.lineAt(0) == -1 && l.lineAt(12.4) == 0 && l.lineAt(25) == 1 && l.lineAt(400) == 2)
+        let none = try decode(MusicLyrics.self, "{}")
+        #expect(none.lines == nil && none.lineAt(10) == -1)
+        #expect(try decode(MusicLyrics.self, #"{"instrumental":true}"#).instrumental == true)
+        // Saved with a download and read back offline
+        #expect(try JSONDecoder().decode(MusicLyrics.self, from: JSONEncoder().encode(l)) == l)
+    }
+
     @Test func text() {
         #expect(musicTime(187) == "3:07" && musicTime(3765) == "1:02:45" && musicTime(.nan) == "0:00")
         #expect(musicLength(1, 59) == "1 song · 0 min" && musicLength(12, 4000) == "12 songs · 1 hr 6 min")

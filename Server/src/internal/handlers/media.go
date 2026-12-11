@@ -50,6 +50,7 @@ type MediaHandler struct {
 	afterScan          []func()               // run after each scan (the Guide's planner)
 	thumbnails         *thumbnailQueue        // missing thumbnails pages asked for
 	music              *media.MusicIndexes    // music libraries' albums, artists and genres
+	lyrics             *metadata.LRCLib       // LRCLIB, for tracks without lyrics of their own
 }
 
 // StartTrickplay makes missing trickplay frames in the background until ctx ends.
@@ -153,6 +154,7 @@ func NewMediaHandler(db *database.DB, authService *auth.Service) *MediaHandler {
 		authService:        authService,
 		streams:            media.NewStreamTracker(),
 		music:              media.NewMusicIndexes(db),
+		lyrics:             metadata.NewLRCLib(db),
 	}
 	h.thumbnails = newThumbnailQueue(h.makeThumbnail)
 	if j := jobs.Get("scan"); j != nil {

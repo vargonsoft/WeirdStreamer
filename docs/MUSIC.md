@@ -151,8 +151,8 @@ in `MoveClientPaths`, `MoveFile` and `DeleteUser`'s lists where they apply, as e
 ### Lyrics
 
 `GET /api/music/lyrics?path=`: the `.lrc` beside the track, else the tags', else LRCLIB (by artist, title,
-album and length), cached in `music_lyrics`; timed lines as `[{at, text}]`, else plain text; none
-remembered for 30 days.
+album and length), cached in `music_lyrics`; timed lines as `lines: [{at, text}]`, else `plain` text; none
+remembered for 30 days. See "Phase 8 as built".
 
 ### CD images
 
@@ -197,7 +197,7 @@ How it works:
 No server job: a track is fetched through the stream endpoint, as its original or converted as it's sent
 (`audiocodec=flac`, or `audiocodec=aac&bitrate=256k|128k`, the transcode cache's), so a download takes no
 more of the server than playing it. A download of an album, artist or playlist is a group of track
-downloads; the phones keep the group's cover with them (lyrics come with phase 8). See "Phase 7 as built".
+downloads; the phones keep the group's cover and each track's lyrics with them. See "Phase 7 as built".
 
 ### The Guide's music channels
 
@@ -252,7 +252,7 @@ Each phase ends working on every client it touches, with its tests, CLAUDE.md no
    "Phase 5 as built".*
 6. **iPhone:** the same. *Built (2026-12-11); see "Phase 6 as built".*
 7. **Downloads:** phone and iPhone. *Built (2026-12-11); see "Phase 7 as built".*
-8. **Lyrics:** server and every client.
+8. **Lyrics:** server and every client. *Built (2026-12-11); see "Phase 8 as built".*
 9. **The Guide's music channels.**
 
 ## Phase 1 as built
@@ -529,6 +529,33 @@ Where it differs from the plan above:
   the index's round trip, file names, the state's text) through `mac-ios`; not yet run on a simulator or phone.
 - **Not done:** downloads on the TV (it has no offline use); an artist's download doesn't follow albums added later
   until it's downloaded again.
+
+## Phase 8 as built
+
+- **Server** (`media/lyrics.go`, `metadata/lrclib.go`, `MusicLyrics` in `handlers/music.go`): `GET /api/music/lyrics?path=`
+  gives `{lines: [{at, text}]}` timed, else `{plain}`, `{instrumental: true}`, or `{}` for none, with `source` (file,
+  tags or lrclib); 503 when LRCLIB can't be reached. In order: the `.lrc` beside the track (its name with `.lrc`, any
+  case; UTF-8, UTF-16 with a byte order mark, else Latin-1), the tags when the scan found lyrics in them (`has_lyrics`;
+  ffprobe reads `LYRICS`, `UNSYNCEDLYRICS`, ID3's `USLT`, which may hold timed LRC), else LRCLIB. `ParseLRC` reads
+  `[mm:ss.xx]` stamps (several on a line repeat it), `[offset:±ms]`, drops the ID tags and enhanced LRC's word stamps,
+  keeps a bracket in the words ("[Chorus]") and takes text without stamps for plain lyrics.
+- **LRCLIB** (`LRCLib`): by the names the library shows (MusicBrainz's where matched) and the length: `/api/get` with
+  the album, else `/api/search` by artist and title, the result within 3 s of the length, timed lyrics first. Two
+  requests at a time, the same track asked twice at once waits for one answer, and a client that gives up still leaves
+  the answer stored. Kept in the media database's `music_lyrics` by those names and the whole seconds (no path): found
+  ones for good, none for 30 days, failures not at all.
+- **Clients:** the lyrics replace the cover: the web's Lyrics panel in the queue's place (a button on the bar; its
+  heading stays while it scrolls), the phone's and iPhone's now-playing Lyrics button (the track's names above the seek
+  bar), the TV's Lyrics button beside Queue. Timed lines follow the song (the line sung in the accent color a third of
+  the way down, those sung dimmed); a tap or click on a line jumps there (not on the TV); a scroll by hand holds the
+  following for 4 seconds. Plain lyrics scroll by hand. LRCLIB's say so at the end. Android `MusicLyricsView`, iPhone
+  `MusicLyricsView`, web `renderLyrics` / `followLyrics`; each keeps the last tracks' lyrics.
+- **Downloads:** each downloaded track's lyrics are saved beside it (`lyrics/<id>.json`, `{}` for none; Android's
+  worker, the iPhone's `MusicDownloads.fetchLyrics` after each track and at each run) and shown offline; a track whose
+  lyrics the server couldn't give is asked again at the next run.
+- **Tried:** the web against the music test server: a CD image's track got LRCLIB's timed lyrics, a click jumped and the
+  sung line followed. The phone emulator: timed lyrics followed the song and a tap jumped. The TV's view, Android's saved
+  lyrics and the iPhone (compiled and unit-tested through `mac-ios`) aren't tried yet.
 
 ## Testing
 

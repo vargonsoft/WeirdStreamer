@@ -1060,6 +1060,10 @@ goes. Built so far (server and web):
   (Android `music/MusicDownloads.kt` and `MusicDownloadWorker.kt`, `ui/components/PhoneMusicDownloads.kt`; iPhone
   `Storage/MusicDownloads.swift`, a background URLSession of its own, and `Views/MusicDownloadViews.swift`). The players
   play a downloaded track from its file; plays made offline are kept and sent later.
+- Lyrics (`docs/MUSIC.md` Phase 8): `GET /api/music/lyrics?path=` gives a track's `.lrc`, its tags' lyrics, else
+  LRCLIB's (`metadata/lrclib.go`, kept in `music_lyrics` by names and length; `media/lyrics.go` parses LRC). Every
+  client's now playing shows them in the cover's place, timed lines following the song (web `renderLyrics`, Android
+  and iPhone `MusicLyricsView`); downloads save them.
 - iPhone: `MusicPlayer.shared` (`Session/MusicPlayer.swift`: an `AVQueuePlayer` with the track playing and the next,
   `MPNowPlayingInfoCenter`, `MPRemoteCommandCenter`; tracks AVPlayer can't decode are fetched converted whole into
   `MusicCache` before they play), `MusicBrowser` and `MusicFix` (`Session/MusicBrowser.swift`, `AppModel.music`),

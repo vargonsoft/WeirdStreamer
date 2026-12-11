@@ -405,6 +405,11 @@ class MediaAPI {
         return this.request(`/api/music/${endpoint}?${q}`);
     }
 
+    // A track's lyrics: { lines: [{at, text}] } timed, else { plain }, { instrumental }, or {} for none
+    async musicLyrics(path) {
+        return this.request(`/api/music/lyrics?path=${encodeURIComponent(this.encodePath(path))}`);
+    }
+
     async musicPlayed(path) {
         return this.request('/api/music/played', { method: 'POST', body: JSON.stringify({ path: this.encodePath(path) }) });
     }

@@ -1105,6 +1105,7 @@ player.elements.forEach((audio, n) => {
 
 const bar = document.getElementById('music-bar');
 const queuePanel = document.getElementById('music-queue');
+const lyricsPanel = document.getElementById('music-lyrics');
 
 function barButton(icon, label, onClick, cls = '') {
     const b = el('button', 'music-bar-btn ' + cls);
@@ -1152,7 +1153,7 @@ function buildBar() {
         player.elements.forEach(a => { a.volume = Number(volume.value); });
         try { localStorage.setItem('musicVolume', volume.value); } catch (e) { /* not kept */ }
     };
-    side.append(barButton('queueMusic', 'Queue', toggleQueue, 'music-queue-btn'), volume,
+    side.append(barButton('lyrics', 'Lyrics', toggleLyrics, 'music-lyrics-btn'), barButton('queueMusic', 'Queue', toggleQueue, 'music-queue-btn'), volume,
         barButton('close', 'Stop and close', closePlayer));
     bar.append(now, center, side);
     renderShuffleButton();
@@ -1172,6 +1173,7 @@ function closePlayer() {
     player.preloaded = -1;
     bar.hidden = true;
     queuePanel.hidden = true;
+    lyricsPanel.hidden = true;
     document.body.classList.remove('has-music-bar');
     if ('mediaSession' in navigator) navigator.mediaSession.metadata = null;
     markPlayingTrack();
@@ -1213,6 +1215,7 @@ function updateProgress() {
     range.value = length ? Math.round(at / length * 1000) : 0;
     bar.querySelector('.music-time').textContent = formatDuration(at);
     bar.querySelector('.music-length').textContent = formatDuration(length);
+    followLyrics(at);
     if ('mediaSession' in navigator && length && navigator.mediaSession.setPositionState) {
         try { navigator.mediaSession.setPositionState({ duration: length, position: Math.min(at, length), playbackRate: 1 }); } catch (e) { /* ignored */ }
     }
@@ -1238,6 +1241,7 @@ function updateNowPlaying() {
     updatePlayButton();
     updateProgress();
     renderQueue();
+    loadLyrics();
     markPlayingTrack();
     if ('mediaSession' in navigator) {
         navigator.mediaSession.metadata = new MediaMetadata({
@@ -1257,8 +1261,85 @@ function markPlayingTrack() {
 
 function toggleQueue() {
     queuePanel.hidden = !queuePanel.hidden;
+    if (!queuePanel.hidden && !lyricsPanel.hidden) toggleLyrics();
     bar.querySelector('.music-queue-btn')?.classList.toggle('on', !queuePanel.hidden);
     renderQueue();
+}
+
+// ---------------------------------------------------------------------------------------------
+// Lyrics (GET /api/music/lyrics), in a panel where the queue's is: timed lines follow the song (a click jumps
+// to one), plain ones scroll by hand.
+
+const lyrics = { path: null, data: null, error: null, line: -1, scrolledAt: 0 };
+
+function toggleLyrics() {
+    lyricsPanel.hidden = !lyricsPanel.hidden;
+    if (!lyricsPanel.hidden && !queuePanel.hidden) toggleQueue();
+    bar.querySelector('.music-lyrics-btn')?.classList.toggle('on', !lyricsPanel.hidden);
+    loadLyrics();
+}
+
+// A scroll by hand holds the following for a few seconds
+['wheel', 'touchmove', 'keydown'].forEach(e => lyricsPanel.addEventListener(e, () => { lyrics.scrolledAt = Date.now(); }, { passive: true }));
+
+async function loadLyrics() {
+    const t = currentTrack();
+    if (lyricsPanel.hidden || !t) return;
+    if (lyrics.path === t.path) return renderLyrics();
+    Object.assign(lyrics, { path: t.path, data: null, error: null, line: -1 });
+    renderLyrics();
+    try {
+        const data = await api.musicLyrics(t.path);
+        if (lyrics.path === t.path) lyrics.data = data || {};
+    } catch (e) {
+        if (lyrics.path === t.path) lyrics.error = e.message;
+    }
+    if (lyrics.path === t.path) renderLyrics();
+}
+
+function renderLyrics() {
+    const t = currentTrack();
+    lyricsPanel.innerHTML = '';
+    lyrics.line = -1;
+    const head = el('div', 'music-queue-head');
+    const title = el('div');
+    title.appendChild(el('h2', '', 'Lyrics'));
+    if (t) title.appendChild(el('div', 'music-track-sub', [t.title, t.artist].filter(Boolean).join(' · ')));
+    head.appendChild(title);
+    lyricsPanel.appendChild(head);
+    const d = lyrics.data;
+    if (lyrics.error) {
+        lyricsPanel.appendChild(el('p', 'music-lyrics-note', `Couldn't load the lyrics: ${lyrics.error}`));
+    } else if (!d) {
+        lyricsPanel.appendChild(el('p', 'music-lyrics-note', 'Loading…'));
+    } else if (d.lines?.length) {
+        const list = el('ol', 'music-lyrics-lines');
+        d.lines.forEach(line => {
+            const row = el('li', 'music-lyric', line.text || '♪');
+            row.onclick = () => seekTo(line.at);
+            list.appendChild(row);
+        });
+        lyricsPanel.appendChild(list);
+        followLyrics(position());
+    } else if (d.plain) {
+        lyricsPanel.appendChild(el('div', 'music-lyrics-plain', d.plain));
+    } else {
+        lyricsPanel.appendChild(el('p', 'music-lyrics-note', d.instrumental ? 'Instrumental' : 'No lyrics for this song'));
+    }
+    if (d?.source === 'lrclib') lyricsPanel.appendChild(el('p', 'music-lyrics-source', 'Lyrics from LRCLIB'));
+}
+
+// Marks the timed line being sung and keeps it in view.
+function followLyrics(at) {
+    const lines = lyrics.data?.lines;
+    if (lyricsPanel.hidden || !lines?.length || lyrics.path !== currentTrack()?.path) return;
+    let i = -1;
+    while (i + 1 < lines.length && lines[i + 1].at <= at + 0.2) i++;
+    if (i === lyrics.line) return;
+    lyrics.line = i;
+    const rows = lyricsPanel.querySelectorAll('.music-lyric');
+    rows.forEach((r, n) => { r.classList.toggle('current', n === i); r.classList.toggle('past', n < i); });
+    if (i >= 0 && Date.now() - lyrics.scrolledAt > 4000) rows[i].scrollIntoView({ block: 'center', behavior: 'smooth' });
 }
 
 function renderQueue() {

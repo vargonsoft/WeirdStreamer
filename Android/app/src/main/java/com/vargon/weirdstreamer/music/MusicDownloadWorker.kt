@@ -83,6 +83,7 @@ class MusicDownloadWorker(context: Context, params: WorkerParameters) : Coroutin
             }
         }
         fetchCovers()
+        fetchLyrics()
         return Result.success()
     }
 
@@ -146,6 +147,18 @@ class MusicDownloadWorker(context: Context, params: WorkerParameters) : Coroutin
                     r.body?.byteStream()?.use { input -> file.outputStream().use { input.copyTo(it) } }
                     MusicDownloads.setCover(g.id, g.serverAddress, g.account, file.absolutePath)
                 }
+            }
+        }
+    }
+
+    // Each downloaded track's lyrics; those the server can't give now are tried at the next run
+    private suspend fun fetchLyrics() = withContext(Dispatchers.IO) {
+        for (d in MusicDownloads.lyricsToFetch()) {
+            runCatching {
+                val api = ApiClient.create(d.serverAddress, credentials, d.account)
+                val r = api.musicLyrics(Base64.encodeToString(d.path.toByteArray(), Base64.NO_WRAP))
+                val body = r.body()
+                if (r.isSuccessful && body != null && MusicDownloads.get(d.id) != null) MusicDownloads.saveLyrics(d, body)
             }
         }
     }
