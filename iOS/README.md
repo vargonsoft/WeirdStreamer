@@ -57,6 +57,8 @@ together.
   shuffle, repeat). Music plays on in the background, with the lock screen's and Control Center's
   controls. Tracks the iPhone can't play (WMA, Opus, APE, DSD, CD images) are converted by the
   server and fetched whole before they play. In folder view, a tap on an audio file plays its folder.
+  Albums, artists and playlists download (Original, High or Low) and play offline; Settings › Downloads
+  lists them under the videos.
 - **Player:** controls (Back and title, Transcode menu with its nine modes and what the
   stream does, Rotate; −10 s / play / +30 s and frame steps; trickplay frames, aspect ratio, speed,
   seek bar), pinch to zoom, Skip Intro / Skip Credits, the next episode at the end, progress every

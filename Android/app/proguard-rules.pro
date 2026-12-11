@@ -44,6 +44,12 @@
 -keep class com.vargon.weirdstreamer.downloads.DownloadItem { *; }
 -keep class com.vargon.weirdstreamer.downloads.DownloadItem$State { *; }
 -keep class com.vargon.weirdstreamer.downloads.LocalProgress$Entry { *; }
+# Music downloads (MusicDownloads' index.json)
+-keep class com.vargon.weirdstreamer.music.MusicDownload { *; }
+-keep class com.vargon.weirdstreamer.music.MusicDownload$State { *; }
+-keep class com.vargon.weirdstreamer.music.MusicDownloadGroup { *; }
+-keep class com.vargon.weirdstreamer.music.MusicPendingPlay { *; }
+-keep class com.vargon.weirdstreamer.music.MusicDownloadIndex { *; }
 
 # WorkManager (downloads) creates its Room database reflectively at startup; R8 removed the
 # generated database's constructor, crashing every launch.

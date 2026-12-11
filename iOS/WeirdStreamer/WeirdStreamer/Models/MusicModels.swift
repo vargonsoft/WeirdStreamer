@@ -23,7 +23,7 @@ struct MusicAlbum: Decodable, Hashable, Identifiable {
     var yearText: String { (year ?? 0) > 0 ? String(year!) : "" }
 }
 
-struct MusicTrack: Decodable, Hashable {
+struct MusicTrack: Codable, Hashable {
     let path: String
     let title: String
     var artist: String = ""

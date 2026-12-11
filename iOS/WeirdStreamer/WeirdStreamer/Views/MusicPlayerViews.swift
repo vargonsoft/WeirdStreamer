@@ -18,7 +18,7 @@ struct MiniPlayer: View {
                 }
                 .frame(height: 2)
                 HStack(spacing: 10) {
-                    MusicCover(cover: t.cover, placeholder: "music.note").frame(width: 44, height: 44)
+                    MusicCover(cover: e.cover, placeholder: "music.note").frame(width: 44, height: 44)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(t.title).font(.subheadline.weight(.semibold)).lineLimit(1)
                         if !t.artist.isEmpty { Text(t.artist).font(.caption).foregroundStyle(Palette.muted).lineLimit(1) }
@@ -122,7 +122,7 @@ struct NowPlayingView: View {
         let length = max(t.duration, 1)
         VStack(spacing: 6) {
             Spacer(minLength: 0)
-            MusicCover(cover: t.cover, size: 1200, placeholder: "music.note").frame(maxWidth: 420)
+            MusicCover(cover: e.cover, size: 1200, placeholder: "music.note").frame(maxWidth: 420)
             Text(t.title).font(.title2.weight(.semibold)).multilineTextAlignment(.center).lineLimit(2).padding(.top, 16)
             let sub = [t.artist, t.album].filter { !$0.isEmpty }.joined(separator: " · ")
             if !sub.isEmpty { Text(sub).font(.subheadline).foregroundStyle(Palette.muted).lineLimit(1) }
@@ -202,7 +202,7 @@ private struct QueueView: View {
                     let now = i == player.index
                     HStack(spacing: 12) {
                         ZStack {
-                            MusicCover(cover: e.track.cover, placeholder: "music.note")
+                            MusicCover(cover: e.cover, placeholder: "music.note")
                             if now {
                                 Color.black.opacity(0.5)
                                 Image(systemName: "speaker.wave.2.fill").foregroundStyle(.white)

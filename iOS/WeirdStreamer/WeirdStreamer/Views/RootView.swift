@@ -106,7 +106,8 @@ struct RootView: View {
                             Button("Retry") { model.loadPath(model.path, displayName: model.pathDisplayName) }
                                 .buttonStyle(PhoneButtonStyle())
                             // Offline: what's downloaded still plays.
-                            if !DownloadManager.shared.mine().filter(\.isDone).isEmpty {
+                            if !DownloadManager.shared.mine().filter(\.isDone).isEmpty
+                                || model.client.map({ MusicDownloads.shared.songs($0).contains(where: \.isDone) }) == true {
                                 Button {
                                     settingsTab = "Downloads"
                                     showSettings = true

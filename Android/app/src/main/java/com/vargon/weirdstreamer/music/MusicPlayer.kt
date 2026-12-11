@@ -41,8 +41,8 @@ object MusicPlayer {
      * A track in the queue. [key] is its place's own (a track can be queued twice). [query] is the stream's
      * conversion ("" plays the original), chosen when it's queued and changed when the original fails.
      */
-    class Entry(val key: Long, val track: MusicTrack, var query: String, var offset: Double = 0.0) {
-        val transcoded: Boolean get() = query.isNotEmpty()
+    class Entry(val key: Long, val track: MusicTrack, var query: String, var offset: Double = 0.0, val local: java.io.File? = null) {
+        val transcoded: Boolean get() = local == null && query.isNotEmpty()
     }
 
     var queue by mutableStateOf<List<Entry>>(emptyList())
@@ -120,8 +120,10 @@ object MusicPlayer {
         codec.startsWith("pcm_") || codec.startsWith("dsd_")
 
     /** The stream's query for a track: "" for the original. */
-    private fun transcodeQuery(t: MusicTrack): String {
-        val q = quality(appContext)
+    private fun transcodeQuery(t: MusicTrack): String = queryFor(t, quality(appContext))
+
+    /** The stream's query for a track at quality [q] ("original" or an AAC bitrate): "" for the original. Downloads too. */
+    fun queryFor(t: MusicTrack, q: String): String {
         return when {
             q != "original" -> "&audiocodec=aac&bitrate=$q"
             playsAsIs(t.codec) -> ""
@@ -146,7 +148,12 @@ object MusicPlayer {
         var url = repo?.absoluteUrl("/api/media/stream?path=${Uri.encode(encode(t.path))}&auto-transcode=0") ?: ""
         url += e.query
         if (e.transcoded && e.offset > 0) url += "&start=" + String.format(java.util.Locale.US, "%.3f", e.offset)
-        val cover = t.cover?.let { repo?.absoluteUrl("$it&size=600") }
+        // A downloaded track plays from its file, with its download's cover (offline too)
+        val local = e.local?.takeIf { it.exists() }
+        if (local != null) url = Uri.fromFile(local).toString()
+        val cover = (if (local != null) repo?.let { MusicDownloads.localCover(it.address, account(it), t.path) } else null)
+            ?.let { Uri.fromFile(it).toString() }
+            ?: t.cover?.let { repo?.absoluteUrl("$it&size=600") }
         return MediaItem.Builder()
             .setMediaId(e.key.toString())
             .setUri(url)
@@ -164,9 +171,16 @@ object MusicPlayer {
             .build()
     }
 
-    private fun entries(tracks: List<MusicTrack>): List<Entry> = tracks.filter { !it.missing }.map {
-        Entry(nextKey++, it, query = transcodeQuery(it))
+    private fun entries(tracks: List<MusicTrack>, repo: ServerRepository): List<Entry> {
+        MusicDownloads.init(appContext)
+        val account = account(repo)
+        return tracks.filter { !it.missing }.map {
+            Entry(nextKey++, it, query = transcodeQuery(it), local = MusicDownloads.localFile(repo.address, account, it.path))
+        }
     }
+
+    // The account the queue's server is used as (downloads are each account's own)
+    private fun account(repo: ServerRepository) = com.vargon.weirdstreamer.downloads.DownloadStore.accountOf(repo.address)
 
     // ---- The controller ----
 
@@ -268,8 +282,16 @@ object MusicPlayer {
                     if (length > 0 && position >= minOf(length / 2, 240.0)) {
                         reported += e.key
                         val repo = server
-                        val path = encode(e.track.path)
-                        launch(Dispatchers.IO) { runCatching { repo?.api?.musicPlayed(MusicPlayed(path)) } }
+                        val track = e.track.path
+                        if (repo != null) launch(Dispatchers.IO) {
+                            try {
+                                repo.api.musicPlayed(MusicPlayed(encode(track)))
+                            } catch (_: java.io.IOException) {
+                                // Offline (a download playing): sent once the server can be reached
+                                MusicDownloads.addPlay(MusicPendingPlay(repo.address, account(repo), track))
+                                MusicDownloadWorker.sendPlays(appContext)
+                            }
+                        }
                     }
                 }
                 delay(500)
@@ -282,7 +304,7 @@ object MusicPlayer {
     /** Plays [tracks] from [start], replacing the queue. */
     fun play(context: Context, repo: ServerRepository, library: String?, tracks: List<MusicTrack>, start: Int = 0) {
         appContext = context.applicationContext
-        val list = entries(tracks)
+        val list = entries(tracks, repo)
         if (list.isEmpty()) return
         val first = tracks.getOrNull(start)?.let { t -> list.indexOfFirst { it.track === t } }?.takeIf { it >= 0 } ?: 0
         server = repo
@@ -324,7 +346,7 @@ object MusicPlayer {
             play(context, repo, library, tracks)
             return
         }
-        val list = entries(tracks)
+        val list = entries(tracks, repo)
         if (list.isEmpty()) return
         val at = if (next) index + 1 else queue.size
         queue = queue.take(at) + list + queue.drop(at)

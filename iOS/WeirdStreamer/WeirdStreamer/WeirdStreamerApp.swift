@@ -5,7 +5,10 @@ import SwiftData
 final class AppDelegate: NSObject, UIApplicationDelegate {
     func application(_ application: UIApplication, handleEventsForBackgroundURLSession identifier: String,
                      completionHandler: @escaping () -> Void) {
-        Task { @MainActor in DownloadManager.shared.backgroundCompletion = completionHandler }
+        Task { @MainActor in
+            if identifier == MusicDownloads.sessionIdentifier { MusicDownloads.shared.backgroundCompletion = completionHandler }
+            else { DownloadManager.shared.backgroundCompletion = completionHandler }
+        }
     }
 }
 

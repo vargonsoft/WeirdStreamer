@@ -16,7 +16,7 @@ struct MusicCover: View {
         ZStack {
             Palette.raised
             Image(systemName: placeholder).font(.system(size: 26)).foregroundStyle(Palette.muted)
-            RemoteImage(relative: cover.map { "\($0)&size=\(size)" })
+            RemoteImage(relative: cover.map { $0.hasPrefix("file:") ? $0 : "\($0)&size=\(size)" }) // a download's own, as it is
         }
         .aspectRatio(1, contentMode: .fit)
         .clipShape(round ? AnyShape(Circle()) : AnyShape(RoundedRectangle(cornerRadius: 6)))
@@ -59,6 +59,7 @@ struct MusicScreen: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .overlay(alignment: .bottom) { MusicToast(music: music) }
+        .modifier(MusicDownloadChoice(music: music))
         .sheet(item: Binding(get: { music.fixing }, set: { music.fixing = $0 })) { album in
             MusicFixSheet(fix: MusicFix(client: music.client, lib: music.lib, album: album) { id in music.matchChanged(id) })
         }
@@ -222,6 +223,7 @@ struct MusicAlbumMenu: View {
         Button { music.withAlbumTracks(album) { music.playNext($0) } } label: { Label("Play next", systemImage: "text.line.first.and.arrowtriangle.forward") }
         Button { music.withAlbumTracks(album) { music.addToQueue($0) } } label: { Label("Add to queue", systemImage: "text.line.last.and.arrowtriangle.forward") }
         Button { music.withAlbumTracks(album) { music.adding = $0 } } label: { Label("Add to playlist", systemImage: "text.badge.plus") }
+        Button { music.askDownload(album) } label: { Label("Download", systemImage: "arrow.down.circle") }
         if !album.artistId.isEmpty {
             Button { music.openArtist(album.artistId) } label: { Label("Go to artist", systemImage: "person") }
         }
@@ -357,6 +359,7 @@ struct MusicTrackRow<Extra: View>: View {
                 if !sub.isEmpty { Text(sub).font(.caption).foregroundStyle(Palette.muted).lineLimit(1) }
             }
             Spacer(minLength: 4)
+            MusicDownloadedMark(client: music.client, path: track.path)
             if track.duration > 0 { Text(musicTime(track.duration)).font(.caption).foregroundStyle(Palette.muted) }
             Menu { items } label: {
                 Image(systemName: "ellipsis").rotationEffect(.degrees(90)).frame(width: 36, height: 40).contentShape(Rectangle())
@@ -473,6 +476,7 @@ private struct MusicAlbumPageView: View {
                         Spacer()
                         Button { music.adding = tracks } label: { Image(systemName: "text.badge.plus").font(.system(size: 20)) }
                             .foregroundStyle(Palette.text).accessibilityLabel("Add to playlist")
+                        MusicDownloadButton(music: music, group: music.albumGroup(album)) { music.askDownload(album, tracks: tracks) }
                         Menu {
                             Button { music.playNext(tracks) } label: { Label("Play next", systemImage: "text.line.first.and.arrowtriangle.forward") }
                             Button { music.addToQueue(tracks) } label: { Label("Add to queue", systemImage: "text.line.last.and.arrowtriangle.forward") }
@@ -524,7 +528,10 @@ private struct MusicArtistPageView: View {
                         VStack(alignment: .leading, spacing: 6) {
                             Text(data.artist.name).font(.title3.weight(.semibold))
                             Text(albumCount(albums.count)).font(.caption).foregroundStyle(Palette.muted)
-                            Button { music.shuffleFrom("artist", id: data.artist.id) } label: { ShuffleLabel() }.buttonStyle(PhoneButtonStyle())
+                            HStack(spacing: 8) {
+                                Button { music.shuffleFrom("artist", id: data.artist.id) } label: { ShuffleLabel() }.buttonStyle(PhoneButtonStyle())
+                                MusicDownloadButton(music: music, group: music.artistGroup(data.artist)) { music.askDownload(data.artist) }
+                            }
                         }
                     }
                     LazyVGrid(columns: albumColumns, spacing: 14) {
@@ -572,6 +579,9 @@ private struct MusicPlaylistPageView: View {
                             Button { music.shuffle(tracks) } label: { ShuffleLabel() }
                                 .buttonStyle(PhoneSecondaryButtonStyle()).disabled(!playable)
                             Spacer()
+                            if playable {
+                                MusicDownloadButton(music: music, group: music.playlistGroup(data.playlist)) { music.askDownload(data.playlist, tracks: tracks) }
+                            }
                             Menu {
                                 Button { music.playNext(tracks) } label: { Label("Play next", systemImage: "text.line.first.and.arrowtriangle.forward") }
                                 Button { music.addToQueue(tracks) } label: { Label("Add to queue", systemImage: "text.line.last.and.arrowtriangle.forward") }

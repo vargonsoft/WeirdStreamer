@@ -460,6 +460,8 @@ private fun PhoneFileBrowserScreen(viewModel: MediaViewModel) {
 @Composable
 private fun PhoneOfflineScreen(viewModel: MediaViewModel, onRetry: () -> Unit) {
     val downloads = rememberReadyDownloads(viewModel)
+    val musicGroups by com.vargon.weirdstreamer.music.MusicDownloads.groups.collectAsState()
+    val music = viewModel.connectedServer?.let { r -> com.vargon.weirdstreamer.music.MusicDownloads.groupsOf(r.address, com.vargon.weirdstreamer.downloads.DownloadStore.accountOf(r.address), musicGroups).isNotEmpty() } == true
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(8.dp)) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -471,12 +473,13 @@ private fun PhoneOfflineScreen(viewModel: MediaViewModel, onRetry: () -> Unit) {
             Column(Modifier.weight(1f)) {
                 Text("The server is offline", style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.onSecondaryContainer)
-                Text(if (downloads.isEmpty()) "Nothing from it is downloaded to this phone." else "Your downloads still play.",
+                Text(if (downloads.isEmpty() && !music) "Nothing from it is downloaded to this phone." else "Your downloads still play.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSecondaryContainer)
             }
             PhoneButton(onClick = onRetry) { Text("Retry") }
         }
         PhoneDownloadsRow(viewModel, downloads, sidePadding = 0.dp)
+        PhoneMusicDownloadsRow(viewModel, sidePadding = 0.dp)
     }
 }
 

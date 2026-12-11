@@ -26,12 +26,18 @@ final class MusicPlayer {
         let track: MusicTrack
         /// The stream's query when the server converts it ("" plays the original).
         var conversion: String
+        /// The downloaded file it plays from (MusicDownloads), nil to fetch it from the server.
+        var local: URL?
+        /// Its cover: the download's saved one, else the server's.
+        let cover: String?
         var id: Int { key }
 
-        init(key: Int, track: MusicTrack, conversion: String) {
+        init(key: Int, track: MusicTrack, conversion: String, local: URL? = nil, cover: String? = nil) {
             self.key = key
             self.track = track
             self.conversion = conversion
+            self.local = local
+            self.cover = cover ?? track.cover
         }
     }
 
@@ -155,11 +161,14 @@ final class MusicPlayer {
             ? "audiocodec=flac" : "audiocodec=aac&bitrate=256k"
     }
 
-    private func entries(_ tracks: [MusicTrack]) -> [Entry] {
+    private func entries(_ tracks: [MusicTrack], _ client: ServerClient) -> [Entry] {
         let quality = Self.quality
+        let downloads = MusicDownloads.shared
         return tracks.filter { !$0.isMissing }.map { t in
             defer { nextKey += 1 }
-            return Entry(key: nextKey, track: t, conversion: Self.conversion(for: t.codec ?? "", quality: quality))
+            let local = downloads.localFile(client, path: t.path)
+            return Entry(key: nextKey, track: t, conversion: Self.conversion(for: t.codec ?? "", quality: quality), local: local,
+                         cover: local == nil ? nil : downloads.localCover(client, path: t.path)?.absoluteString)
         }
     }
 
@@ -167,7 +176,7 @@ final class MusicPlayer {
 
     /// Plays `tracks` from `start`, replacing the queue.
     func play(_ client: ServerClient, library: String?, _ tracks: [MusicTrack], start: Int = 0) {
-        let list = entries(tracks)
+        let list = entries(tracks, client)
         guard !list.isEmpty else { return }
         let wanted = tracks.indices.contains(start) ? tracks[start] : nil
         let first = wanted.flatMap { t in list.firstIndex { $0.track == t } } ?? 0
@@ -204,7 +213,7 @@ final class MusicPlayer {
             play(client, library: library, tracks)
             return
         }
-        let list = entries(tracks)
+        let list = entries(tracks, client)
         guard !list.isEmpty else { return }
         let at = next ? index + 1 : queue.count
         queue.insert(contentsOf: list, at: at)
@@ -423,6 +432,7 @@ final class MusicPlayer {
     }
 
     private func makeItem(_ e: Entry, _ client: ServerClient) async throws -> AVPlayerItem {
+        if let local = e.local { return AVPlayerItem(url: local) }
         if e.conversion.isEmpty {
             let asset = OriginalLoader.asset(for: client.streamURL(for: e.track.path), token: client.token)
             return AVPlayerItem(asset: asset)
@@ -467,6 +477,11 @@ final class MusicPlayer {
     /// as a CD player skips a bad track.
     private func trackFailed(_ e: Entry, _ message: String?) {
         guard let i = queue.firstIndex(where: { $0 === e }) else { return }
+        if e.local != nil {
+            e.local = nil // a download that won't play: the server's
+            if i == index { load(i, play: true) } else { prepareNext() }
+            return
+        }
         if e.conversion.isEmpty, !retried.contains(e.key) {
             retried.insert(e.key)
             e.conversion = Self.fallback(for: e.track)
@@ -495,7 +510,14 @@ final class MusicPlayer {
               position >= min(e.track.duration / 2, 240), let client else { return }
         reported.insert(e.key)
         let body = MusicPlayed(path: ServerClient.encodePath(e.track.path))
-        Task { try? await client.send("POST", "/api/music/played", body: body) }
+        let play = MusicPendingPlay(address: MusicDownloads.key(client).address, account: MusicDownloads.key(client).account, path: e.track.path)
+        Task {
+            do {
+                try await client.send("POST", "/api/music/played", body: body)
+            } catch is URLError {
+                MusicDownloads.shared.addPlay(play) // offline: sent once the server answers
+            } catch {}
+        }
     }
 
     private func activateSession() {
@@ -524,7 +546,7 @@ final class MusicPlayer {
             MPNowPlayingInfoPropertyPlaybackQueueCount: queue.count,
             MPNowPlayingInfoPropertyMediaType: MPNowPlayingInfoMediaType.audio.rawValue,
         ]
-        let cover = client?.url(for: e.track.cover.map { $0 + "&size=600" })
+        let cover = e.cover?.hasPrefix("file:") == true ? URL(string: e.cover!) : client?.url(for: e.cover.map { $0 + "&size=600" })
         if let cover, let artwork, artwork.url == cover { info[MPMediaItemPropertyArtwork] = artwork.art }
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
         MPNowPlayingInfoCenter.default().playbackState = playing ? .playing : .paused
@@ -533,7 +555,8 @@ final class MusicPlayer {
 
     private func fetchArtwork(_ url: URL, _ client: ServerClient) {
         Task {
-            guard let data = try? await client.image(at: url), let image = UIImage(data: data) else { return }
+            let data = url.isFileURL ? try? Data(contentsOf: url) : try? await client.image(at: url)
+            guard let data, let image = UIImage(data: data) else { return }
             let art = MPMediaItemArtwork(boundsSize: image.size) { _ in image }
             artwork = (url, art)
             updateNowPlaying()

@@ -40,6 +40,12 @@ final class MusicPage: Identifiable {
     }
 }
 
+/// A download being asked about: what it is, and how to list its songs.
+struct MusicDownloadAsk {
+    let group: MusicDownloadGroup
+    let tracks: () async throws -> [MusicTrack]
+}
+
 /// A music library's browsing state (docs/MUSIC.md, Clients; Android's MusicBrowser): the view shown, its
 /// lists, the pages opened over it, and the playlist changes. `admin` can fix matches.
 @Observable
@@ -66,6 +72,8 @@ final class MusicBrowser {
     var fixing: MusicAlbum?
     /// The tracks being added to a playlist (the Add to playlist sheet).
     var adding: [MusicTrack]?
+    /// The download whose quality is being chosen (the sheet shows while it's set).
+    var downloadAsk: MusicDownloadAsk?
 
     private(set) var pages: [MusicPage] = []
     var page: MusicPage? { pages.last }
@@ -224,6 +232,62 @@ final class MusicBrowser {
             let r: MusicTrackList? = await attempt { try await client.get("/api/music/shuffle", query: query) }
             let tracks = r?.tracks ?? []
             if !tracks.isEmpty { play(tracks) } else if error == nil { error = "Nothing to play" }
+        }
+    }
+
+    // MARK: Downloads (MusicDownloads)
+
+    private func group(_ id: String, _ kind: String, _ name: String, _ detail: String, _ library: String?, _ cover: String?) -> MusicDownloadGroup {
+        let k = MusicDownloads.key(client)
+        return MusicDownloadGroup(id: id, address: k.address, account: k.account, kind: kind, name: name, detail: detail, library: library, cover: cover)
+    }
+
+    func albumGroup(_ a: MusicAlbum) -> MusicDownloadGroup { group("album:\(lib):\(a.id)", "album", a.title, a.artist, lib, a.cover) }
+    func artistGroup(_ a: MusicArtist) -> MusicDownloadGroup { group("artist:\(lib):\(a.id)", "artist", a.name, "Artist", lib, a.cover) }
+    func playlistGroup(_ p: MusicPlaylist) -> MusicDownloadGroup {
+        group("playlist:\(p.id)", "playlist", p.name, "Playlist", nil, p.covers?.first)
+    }
+
+    func askDownload(_ a: MusicAlbum, tracks: [MusicTrack]? = nil) {
+        let client = client, lib = lib
+        downloadAsk = MusicDownloadAsk(group: albumGroup(a)) {
+            if let tracks { return tracks }
+            let r: MusicAlbumPage = try await client.get("/api/music/album", query: [("lib", lib), ("id", a.id)])
+            return r.tracks ?? []
+        }
+    }
+
+    /// An artist's: every album's songs, album by album.
+    func askDownload(_ a: MusicArtist) {
+        let client = client, lib = lib
+        downloadAsk = MusicDownloadAsk(group: artistGroup(a)) {
+            let artist: MusicArtistPage = try await client.get("/api/music/artist", query: [("lib", lib), ("id", a.id)])
+            var all: [MusicTrack] = []
+            for album in artist.albums ?? [] {
+                let page: MusicAlbumPage = try await client.get("/api/music/album", query: [("lib", lib), ("id", album.id)])
+                all += page.tracks ?? []
+            }
+            return all
+        }
+    }
+
+    func askDownload(_ p: MusicPlaylist, tracks: [MusicTrack]? = nil) {
+        let client = client
+        downloadAsk = MusicDownloadAsk(group: playlistGroup(p)) {
+            if let tracks { return tracks }
+            let r: MusicPlaylistPage = try await client.get("/api/music/playlist", query: [("id", String(p.id))])
+            return r.tracks ?? []
+        }
+    }
+
+    /// Downloads what `ask` names at `quality` ("original" or an AAC bitrate).
+    func download(_ ask: MusicDownloadAsk, quality: String) {
+        downloadAsk = nil
+        MusicDownloads.shared.lastQuality = quality
+        Task {
+            guard let tracks = await attempt(ask.tracks) else { return }
+            MusicDownloads.shared.add(ask.group, tracks: tracks, quality: quality, client: client)
+            notice = "Downloading \(ask.group.name)"
         }
     }
 

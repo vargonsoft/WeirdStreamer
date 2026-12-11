@@ -146,6 +146,7 @@ fun PhoneMusicScreen(viewModel: MediaViewModel, music: MusicBrowser) {
         }
     }
     music.fixing?.let { album -> PhoneMusicFixSheet(music, album) }
+    PhoneMusicDownloadDialog(music)
 }
 
 /** What a track's or album's menu does. */
@@ -218,6 +219,7 @@ private fun PhoneAlbumMenu(music: MusicBrowser, album: MusicAlbum, actions: Phon
         DropdownMenuItem(text = { Text("Add to queue") }, onClick = { onClose(); music.withAlbumTracks(album) { music.addToQueue(it) } })
         DropdownMenuItem(text = { Text("Add to playlist") }, onClick = { onClose(); music.withAlbumTracks(album) { actions.onAddToPlaylist(it) } })
         if (album.artistId.isNotEmpty()) DropdownMenuItem(text = { Text("Go to artist") }, onClick = { onClose(); music.openArtist(album.artistId) })
+        DropdownMenuItem(text = { Text("Download") }, onClick = { onClose(); music.askDownload(album) })
         if (music.admin) DropdownMenuItem(text = { Text("Fix match") }, onClick = { onClose(); music.fixing = album })
     }
 }
@@ -402,8 +404,9 @@ internal fun PhoneTrackRow(
             if (sub.isNotEmpty()) Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
+        MusicDownloadedMark(music, track.path)
         if (track.duration > 0) Text(musicTime(track.duration), style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant)
+            color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 6.dp))
         Box {
             IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, contentDescription = "More") }
             DropdownMenu(border = phoneMenuBorder(), expanded = menu, onDismissRequest = { menu = false }) {
@@ -457,6 +460,7 @@ private fun PhoneAlbumPage(music: MusicBrowser, page: MusicPage.Album, actions: 
                     Spacer(Modifier.width(8.dp))
                     PhoneSecondaryButton(onClick = { music.shuffle(tracks) }, enabled = tracks.isNotEmpty()) { ShuffleLabel() }
                     Spacer(Modifier.weight(1f))
+                    PhoneMusicDownloadButton(music, music.albumGroup(album).id) { music.askDownload(album, tracks) }
                     IconButton(onClick = { actions.onAddToPlaylist(tracks) }) { Icon(Icons.AutoMirrored.Filled.PlaylistAdd, contentDescription = "Add to playlist") }
                     Box {
                         IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, contentDescription = "More") }
@@ -515,7 +519,11 @@ private fun PhoneArtistPage(music: MusicBrowser, page: MusicPage.Artist, actions
                     Text("${albums.size} album${if (albums.size == 1) "" else "s"}", style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Spacer(Modifier.height(8.dp))
-                    PhoneButton(onClick = { music.shuffleFrom("artist", data.artist.id) }) { ShuffleLabel() }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        PhoneButton(onClick = { music.shuffleFrom("artist", data.artist.id) }) { ShuffleLabel() }
+                        Spacer(Modifier.width(8.dp))
+                        PhoneMusicDownloadButton(music, music.artistGroup(data.artist).id) { music.askDownload(data.artist) }
+                    }
                 }
             }
         }
@@ -553,6 +561,7 @@ private fun PhonePlaylistPage(music: MusicBrowser, page: MusicPage.Playlist, act
                     Spacer(Modifier.width(8.dp))
                     PhoneSecondaryButton(onClick = { music.shuffle(tracks) }, enabled = tracks.any { !it.missing }) { ShuffleLabel() }
                     Spacer(Modifier.weight(1f))
+                    PhoneMusicDownloadButton(music, music.playlistGroup(data.playlist).id) { music.askDownload(data.playlist, tracks) }
                     Box {
                         IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, contentDescription = "More") }
                         DropdownMenu(border = phoneMenuBorder(), expanded = menu, onDismissRequest = { menu = false }) {

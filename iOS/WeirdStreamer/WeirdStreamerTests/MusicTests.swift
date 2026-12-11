@@ -122,6 +122,29 @@ struct MusicTests {
         #expect(!flac.contains("a.toc")) // the track's name never goes into the cache's
     }
 
+    /// Music downloads: the index's records survive a round trip, files are named for what AVPlayer opens, and the
+    /// state's text.
+    @Test func downloads() throws {
+        var track = MusicTrack(path: "01c6653f/A/01 Song.wma", title: "Song", artist: "Air Supply", album: "Greatest Hits", duration: 343, codec: "wmav2")
+        track.cover = "/api/music/cover?lib=01c6653f&id=ab"
+        track.disc = 1
+        let d = MusicDownload(address: "https://s:9000", account: "ash", track: track, quality: "original",
+                              query: MusicPlayer.conversion(for: "wmav2", quality: "original"))
+        let back = try JSONDecoder().decode(MusicDownload.self, from: JSONEncoder().encode(d))
+        #expect(back == d && back.track.cover == track.cover && back.track.disc == 1 && back.state == "queued")
+        #expect(MusicDownloads.fileExtension(path: track.path, query: d.query) == "mp4")
+        #expect(MusicDownloads.fileExtension(path: "m/a.toc/3", query: "audiocodec=flac") == "flac")
+        #expect(MusicDownloads.fileExtension(path: "m/A/01.MP3", query: "") == "mp3")
+        #expect(MusicDownloads.fileExtension(path: "m/A/01", query: "") == "audio")
+
+        let g = MusicDownloadGroup(id: "album:l:ab", address: "https://s:9000", account: "ash", kind: "album", name: "Greatest Hits",
+                                   detail: "Air Supply", library: "l", cover: nil)
+        #expect(MusicDownloadState(group: g, done: 3, total: 12).text == "Downloading 4 of 12")
+        #expect(MusicDownloadState(group: g, done: 11, total: 12, failed: 1).text == "11 of 12 songs · 1 failed")
+        #expect(MusicDownloadState(group: g, done: 1, total: 1).text == "1 song")
+        #expect(!MusicDownloadState().downloading)
+    }
+
     @Test func text() {
         #expect(musicTime(187) == "3:07" && musicTime(3765) == "1:02:45" && musicTime(.nan) == "0:00")
         #expect(musicLength(1, 59) == "1 song · 0 min" && musicLength(12, 4000) == "12 songs · 1 hr 6 min")

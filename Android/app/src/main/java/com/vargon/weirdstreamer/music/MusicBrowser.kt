@@ -191,6 +191,66 @@ class MusicBrowser(val repo: ServerRepository, val lib: String, val admin: Boole
         }
     }
 
+    // ---- Downloads (phone; docs/MUSIC.md, Phase 7) ----
+
+    /** An album, artist or playlist waiting for its download's quality: its group and how to get its tracks. */
+    class DownloadAsk(val group: MusicDownloadGroup, val tracks: suspend () -> Pair<List<MusicTrack>?, String?>)
+
+    /** The download whose quality is being chosen (the dialog shows while it's set). */
+    var downloadAsk by mutableStateOf<DownloadAsk?>(null)
+
+    /** The account the server is used as: downloads are each account's own. */
+    val account: String? get() = com.vargon.weirdstreamer.downloads.DownloadStore.accountOf(repo.address)
+
+    private fun group(id: String, kind: String, name: String, detail: String, library: String?, cover: String?) =
+        MusicDownloadGroup(id, repo.address, account, kind, name, detail, library, cover, paths = emptyList(), quality = "")
+
+    fun albumGroup(a: MusicAlbum) = group("album:$lib:${a.id}", "album", a.title, a.artist, lib, a.cover)
+    fun artistGroup(a: MusicArtist) = group("artist:$lib:${a.id}", "artist", a.name, "Artist", lib, a.cover)
+    fun playlistGroup(p: MusicPlaylist) = group("playlist:${p.id}", "playlist", p.name, "Playlist", null, p.covers?.firstOrNull())
+
+    fun askDownload(a: MusicAlbum, tracks: List<MusicTrack>? = null) {
+        downloadAsk = DownloadAsk(albumGroup(a)) {
+            if (tracks != null) tracks to null else attempt { api.musicAlbum(lib, a.id) }.let { (r, e) -> r?.tracks to e }
+        }
+    }
+
+    fun askDownload(a: MusicArtist) {
+        downloadAsk = DownloadAsk(artistGroup(a)) { artistTracks(a.id) }
+    }
+
+    fun askDownload(p: MusicPlaylist, tracks: List<MusicTrack>? = null) {
+        downloadAsk = DownloadAsk(playlistGroup(p)) {
+            if (tracks != null) tracks to null else attempt { api.musicPlaylist(p.id) }.let { (r, e) -> r?.tracks to e }
+        }
+    }
+
+    // An artist's albums' tracks, album after album
+    private suspend fun artistTracks(id: String): Pair<List<MusicTrack>?, String?> {
+        val (artist, e) = attempt { api.musicArtist(lib, id) }
+        if (artist == null) return null to e
+        val all = mutableListOf<MusicTrack>()
+        for (a in artist.albums.orEmpty()) {
+            val (page, e2) = attempt { api.musicAlbum(lib, a.id) }
+            if (page == null) return null to e2
+            all += page.tracks.orEmpty()
+        }
+        return all to null
+    }
+
+    /** Downloads what [ask] names at [quality] ("original" or an AAC bitrate). */
+    fun download(ask: DownloadAsk, quality: String) {
+        downloadAsk = null
+        MusicDownloads.lastQuality = quality
+        scope.launch {
+            val (tracks, e) = ask.tracks()
+            if (tracks == null) { error = e ?: "Couldn't list its songs"; return@launch }
+            MusicDownloads.add(ask.group.copy(quality = quality), tracks) { MusicPlayer.queryFor(it, quality) }
+            MusicDownloadWorker.schedule(context)
+            notice = "Downloading ${ask.group.name}"
+        }
+    }
+
     // ---- Playlists ----
 
     private fun encode(path: String) = Base64.encodeToString(path.toByteArray(), Base64.NO_WRAP)

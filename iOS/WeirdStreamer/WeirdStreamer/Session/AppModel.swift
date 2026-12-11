@@ -141,6 +141,7 @@ final class AppModel {
         restoreFromKeychain()
         reloadServers()
         DownloadManager.shared.attach(self)
+        MusicDownloads.shared.start(wifiOnly: DownloadManager.shared.wifiOnly)
     }
 
     // MARK: Source list
@@ -356,6 +357,7 @@ final class AppModel {
             await flushPendingProgress()
         }
         DownloadManager.shared.run() // downloads waiting for this server and account
+        if let client { MusicDownloads.shared.run(client) } // and music, with plays made offline
         listenForThumbnails()
         loadPath("")
     }
@@ -1078,6 +1080,7 @@ final class AppModel {
         Task {
             await client.session.flush() // later requests go on new connections
             listenForThumbnails()
+            MusicDownloads.shared.run(client)
             guard playing == nil, viewingImage == nil, guideOpen == nil, !isLoading else { return }
             if errorMessage != nil { loadPath(path, displayName: pathDisplayName) }
             else {

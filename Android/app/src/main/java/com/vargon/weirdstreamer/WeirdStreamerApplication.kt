@@ -44,6 +44,7 @@ class WeirdStreamerApplication : Application(), ImageLoaderFactory {
         }.start()
         com.vargon.weirdstreamer.downloads.DownloadStore.init(this)
         com.vargon.weirdstreamer.downloads.LocalProgress.init(this)
+        com.vargon.weirdstreamer.music.MusicDownloads.init(this)
         val accounts = CredentialManager(this)
         com.vargon.weirdstreamer.api.ServerTrust.init(this) { accounts.getApiServers() }
         com.vargon.weirdstreamer.downloads.LocalProgress.accountOf = { accounts.accountInUse(it) }

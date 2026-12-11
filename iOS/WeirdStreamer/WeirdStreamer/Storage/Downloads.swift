@@ -133,7 +133,12 @@ final class DownloadManager: NSObject {
 
     var wifiOnly: Bool {
         get { _ = version; return model?.setting("downloads_wifi_only") != "false" }
-        set { model?.setSetting("downloads_wifi_only", newValue ? "true" : "false"); makeSession(); bump() }
+        set {
+            model?.setSetting("downloads_wifi_only", newValue ? "true" : "false")
+            makeSession()
+            MusicDownloads.shared.makeSession(wifiOnly: newValue)
+            bump()
+        }
     }
     /// The audio and subtitle languages last chosen in the download sheet, when changed there: the next one starts with them.
     var lastAudioLanguage: String? {

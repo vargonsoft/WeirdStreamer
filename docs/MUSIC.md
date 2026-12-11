@@ -194,9 +194,10 @@ How it works:
 
 ### Downloads
 
-The video download job's code serves music too: a track as its original, or as AAC 256k / 128k
-(`DownloadManager` with an audio-only encode). A download of an album, artist or playlist is a group of
-track downloads; the phones keep the album's cover and lyrics with them.
+No server job: a track is fetched through the stream endpoint, as its original or converted as it's sent
+(`audiocodec=flac`, or `audiocodec=aac&bitrate=256k|128k`, the transcode cache's), so a download takes no
+more of the server than playing it. A download of an album, artist or playlist is a group of track
+downloads; the phones keep the group's cover with them (lyrics come with phase 8). See "Phase 7 as built".
 
 ### The Guide's music channels
 
@@ -250,7 +251,7 @@ Each phase ends working on every client it touches, with its tests, CLAUDE.md no
 5. **Android:** `MusicService`, the phone and TV screens, Fix and playlists there. *Built (2026-12-11); see
    "Phase 5 as built".*
 6. **iPhone:** the same. *Built (2026-12-11); see "Phase 6 as built".*
-7. **Downloads:** phone and iPhone.
+7. **Downloads:** phone and iPhone. *Built (2026-12-11); see "Phase 7 as built".*
 8. **Lyrics:** server and every client.
 9. **The Guide's music channels.**
 
@@ -492,6 +493,42 @@ Where it differs from the plan above:
   sign-in (`WebImage`), so the token never goes to a third party.
 - **Tried:** compiled and unit-tested (`MusicTests`: the JSON, the conversion choice, cache names, the text) through
   `mac-ios`. Not yet run on a simulator or phone.
+
+## Phase 7 as built
+
+- **What's downloaded:** an album, an artist (every album's songs) or a playlist, from its page's download button
+  (Android beside Add to playlist, Shuffle and ⋮; the iPhone's the same) or an album's menu, in one of three
+  qualities: Original (the files as they are; a song the phone can't play is converted, lossless ones to FLAC and the
+  rest to AAC 256k, the player's own choice: Android `MusicPlayer.queryFor`, iPhone `MusicPlayer.conversion`), High
+  (AAC 256 kb/s) or Low (128 kb/s). The last choice is the next one's default. A group is a list of tracks by path
+  (`MusicDownloadGroup`), each track a download of its own per server and account (`MusicDownload`), fetched once
+  however many groups hold it and deleted when none does. Downloading a group again takes its current songs (a
+  playlist's changes), keeps those already there and tries failed ones again. Each account sees only its own.
+- **Storage:** Android `files/music/` and the iPhone's `Documents/Music/`, each with `index.json` (the tracks, the
+  groups and plays made offline) and `covers/` (each group's cover at 600 px). A file is named by its download's ID and
+  the conversion's extension (`.flac`; AAC `.m4a` on Android, `.mp4` on the iPhone, as `MusicCache`; else the
+  original's). R8 keep rules cover the Gson-stored classes.
+- **Fetching:** Android's `MusicDownloadWorker` (WorkManager, unique work "music-downloads", a foreground
+  notification, Wi-Fi only per Settings › Downloads, the account's own token, `.part` files renamed when whole; a
+  network error retries the work, anything else fails the track). The iPhone's `MusicDownloads` hands each queued track
+  to a background `URLSession` of its own (`com.vargon.WeirdStreamer.music`, one connection to the server at a time,
+  cellular per the same setting), so downloads carry on while the app is away; tracks it lost track of are queued
+  again at launch. Tracks wait until their account's server is opened (its sign-in fetches them).
+- **Playing:** the player plays a downloaded track from its file (Android `MusicPlayer.Entry.local` through
+  `DefaultDataSource`, which opens `file://`; iPhone `Entry.local`) with its group's saved cover, wherever it's started:
+  the library, a download list or the offline screen. A downloaded file that won't play is fetched from the server
+  instead (iPhone). A play report that can't reach the server is kept (`MusicPendingPlay`) and sent when it can:
+  Android's worker, the iPhone when the server is opened or the app returns.
+- **Screens:** downloaded songs have a mark before their length. Settings › Downloads lists the account's downloaded
+  music under the videos (Music: cover, name, songs and size; a tap plays it; Remove, Try again), and its storage line
+  counts videos and songs. Android's offline screen (the server unreachable) shows a "Downloaded music" row beside the
+  downloaded videos; the iPhone's error screen offers Downloads when there's music downloaded too.
+- **Tried:** on the Android phone emulator against the music test server: a WMA album downloaded as AAC (9 songs and
+  the cover), played in airplane mode from its files on the offline screen, its play queued and sent once back online,
+  and removed from Settings › Downloads (files and cover gone). The iPhone's compiled and unit-tested (`MusicTests`:
+  the index's round trip, file names, the state's text) through `mac-ios`; not yet run on a simulator or phone.
+- **Not done:** downloads on the TV (it has no offline use); an artist's download doesn't follow albums added later
+  until it's downloaded again.
 
 ## Testing
 

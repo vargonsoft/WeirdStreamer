@@ -285,12 +285,13 @@ struct DownloadsTab: View {
                 storage(items).padding(.horizontal, 16).padding(.vertical, 4)
                 Divider().overlay(Palette.raised).padding(.top, 8)
                 if items.isEmpty {
-                    Text("Nothing downloaded yet. Use the download button next to a file, or ⋮ › Download this folder.")
+                    Text("No videos downloaded yet. Use the download button next to a file, or ⋮ › Download this folder.")
                         .font(.subheadline).foregroundStyle(Palette.muted).padding(16)
                 }
                 ForEach(items.sorted { ($0.title ?? $0.name).localizedStandardCompare($1.title ?? $1.name) == .orderedAscending }, id: \.id) { d in
                     row(d)
                 }
+                if let client = model.client { MusicDownloadsSection(client: client) }
             }
         }
         .alert(confirming.map { $0.state == "failed" ? "Download failed" : $0.isDone ? "Delete download?" : "Cancel download?" } ?? "",
@@ -306,14 +307,19 @@ struct DownloadsTab: View {
     }
 
     private func storage(_ items: [Download]) -> some View {
+        let songs = model.client.map { MusicDownloads.shared.songs($0) } ?? []
         let ours = items.reduce(Int64(0)) { sum, d in
             sum + ((d.localURL.flatMap { try? FileManager.default.attributesOfItem(atPath: $0.path)[.size] as? Int64 }) ?? 0)
-        }
+        } + MusicDownloads.shared.bytes(songs)
         let values = try? URL(fileURLWithPath: NSHomeDirectory()).resourceValues(forKeys: [.volumeTotalCapacityKey, .volumeAvailableCapacityForImportantUsageKey])
         let total = Int64(values?.volumeTotalCapacity ?? 0)
         let free = values?.volumeAvailableCapacityForImportantUsage ?? 0
         let others = max(0, total - free - ours)
         let done = items.filter(\.isDone).count
+        let songsDone = songs.filter(\.isDone).count
+        // "84 MB · 2 videos · 12 songs"
+        let counts = [done > 0 || songsDone == 0 ? "\(done) \(done == 1 ? "video" : "videos")" : nil,
+                      songsDone > 0 ? "\(songsDone) \(songsDone == 1 ? "song" : "songs")" : nil].compactMap { $0 }.joined(separator: " · ")
         return VStack(alignment: .leading, spacing: 6) {
             Text("Storage").font(.subheadline.weight(.medium)).foregroundStyle(Palette.accent)
             if total > 0 {
@@ -328,7 +334,7 @@ struct DownloadsTab: View {
                 .background(Palette.raised)
                 .clipShape(RoundedRectangle(cornerRadius: 5))
             }
-            legend(Palette.accent, "Downloads", "\(formatBytes(ours).isEmpty ? "0 B" : formatBytes(ours)) · \(done) \(done == 1 ? "file" : "files")")
+            legend(Palette.accent, "Downloads", "\(formatBytes(ours).isEmpty ? "0 B" : formatBytes(ours)) · \(counts)")
             legend(Palette.muted, "Everything else", formatBytes(others))
             legend(Palette.raised, "Free", "\(formatBytes(free)) of \(formatBytes(total))")
         }

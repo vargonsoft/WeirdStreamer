@@ -1055,6 +1055,11 @@ goes. Built so far (server and web):
   now playing with the queue), `TvMusicFix.kt`. Folder view plays a tapped audio file's folder
   (`playAudioFile`). Starting a video or the Guide pauses the music. MusicBrainz calls carry
   `X-Timeout-Seconds: 180` (`ApiClient`'s per-call read timeout).
+- Downloads (phone and iPhone; `docs/MUSIC.md` Phase 7): albums, artists and playlists as groups of tracks fetched
+  through the stream endpoint (original, or converted as sent: no server job), each track once per server and account
+  (Android `music/MusicDownloads.kt` and `MusicDownloadWorker.kt`, `ui/components/PhoneMusicDownloads.kt`; iPhone
+  `Storage/MusicDownloads.swift`, a background URLSession of its own, and `Views/MusicDownloadViews.swift`). The players
+  play a downloaded track from its file; plays made offline are kept and sent later.
 - iPhone: `MusicPlayer.shared` (`Session/MusicPlayer.swift`: an `AVQueuePlayer` with the track playing and the next,
   `MPNowPlayingInfoCenter`, `MPRemoteCommandCenter`; tracks AVPlayer can't decode are fetched converted whole into
   `MusicCache` before they play), `MusicBrowser` and `MusicFix` (`Session/MusicBrowser.swift`, `AppModel.music`),

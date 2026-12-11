@@ -456,6 +456,7 @@ fun DownloadsTab(viewModel: MediaViewModel) {
                     wifiOnly = !wifiOnly
                     DownloadStore.wifiOnly = wifiOnly
                     DownloadWorker.schedule(context, restart = true)
+                    com.vargon.weirdstreamer.music.MusicDownloadWorker.schedule(context, restart = true)
                 }.padding(horizontal = 16.dp, vertical = 12.dp)
             ) {
                 Column(Modifier.weight(1f)) {
@@ -467,6 +468,7 @@ fun DownloadsTab(viewModel: MediaViewModel) {
                     wifiOnly = it
                     DownloadStore.wifiOnly = it
                     DownloadWorker.schedule(context, restart = true)
+                    com.vargon.weirdstreamer.music.MusicDownloadWorker.schedule(context, restart = true)
                 })
             }
         }
@@ -492,12 +494,12 @@ fun DownloadsTab(viewModel: MediaViewModel) {
             }
         }
         item(key = "used") {
-            DownloadStorage(items)
+            DownloadStorage(items, viewModel.connectedServer?.address)
             HorizontalDivider(Modifier.padding(top = 8.dp))
         }
         if (items.isEmpty()) {
             item(key = "empty") {
-                Text("Nothing downloaded yet. Use the download button next to a file, or ⋮ › Download this folder.",
+                Text("No videos downloaded yet. Use the download button next to a file, or ⋮ › Download this folder.",
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(16.dp))
             }
@@ -507,6 +509,7 @@ fun DownloadsTab(viewModel: MediaViewModel) {
                 onPlay = { viewModel.playDownload(d) },
                 onRemove = { confirm = d })
         }
+        viewModel.connectedServer?.let { repo -> item(key = "music") { PhoneMusicDownloadList(repo) } }
     }
     confirm?.let { d -> RemoveDownloadDialog(items.firstOrNull { it.id == d.id } ?: d) { confirm = null } }
 }
@@ -517,18 +520,25 @@ fun DownloadsTab(viewModel: MediaViewModel) {
  * the phone is used. Other accounts' downloads count as everything else.
  */
 @Composable
-private fun DownloadStorage(items: List<DownloadItem>) {
-    val storage = remember(items) {
+private fun DownloadStorage(items: List<DownloadItem>, server: String?) {
+    val music by com.vargon.weirdstreamer.music.MusicDownloads.tracks.collectAsState()
+    val storage = remember(items, music, server) {
+        val songs = server?.let { com.vargon.weirdstreamer.music.MusicDownloads.tracksOf(it, DownloadStore.accountOf(it), music) }.orEmpty()
         val ours = items.sumOf { d ->
             listOfNotNull(d.localFile?.let(::File), d.thumbFile?.let(::File), DownloadStore.partFile(d)).sumOf { it.length() } +
                 DownloadStore.subtitleDir(d).walkTopDown().filter { it.isFile }.sumOf { it.length() }
-        }
+        } + com.vargon.weirdstreamer.music.MusicDownloads.bytes(songs)
         val stat = android.os.StatFs(DownloadStore.directory.path)
-        Triple(ours, stat.totalBytes, stat.availableBytes)
+        listOf(ours, stat.totalBytes, stat.availableBytes, songs.count { it.state == com.vargon.weirdstreamer.music.MusicDownload.State.DONE }.toLong())
     }
-    val (ours, total, free) = storage
+    val (ours, total, free, songsDone) = storage
     val usedByOthers = (total - free - ours).coerceAtLeast(0)
     val done = items.count { it.state == DownloadItem.State.DONE }
+    // "84 MB · 2 videos · 12 songs"
+    val counts = listOfNotNull(
+        "$done ${if (done == 1) "video" else "videos"}".takeIf { done > 0 || songsDone == 0L },
+        "$songsDone ${if (songsDone == 1L) "song" else "songs"}".takeIf { songsDone > 0 }
+    ).joinToString(" · ")
     Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text("Storage", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
         if (total > 0) {
@@ -546,7 +556,7 @@ private fun DownloadStorage(items: List<DownloadItem>) {
             }
         }
         StorageLegend(MaterialTheme.colorScheme.primary, "Downloads",
-            "${formatBytes(ours).ifEmpty { "0 B" }} · $done ${if (done == 1) "file" else "files"}")
+            "${formatBytes(ours).ifEmpty { "0 B" }} · $counts")
         StorageLegend(MaterialTheme.colorScheme.outline, "Everything else", formatBytes(usedByOthers))
         StorageLegend(MaterialTheme.colorScheme.surfaceVariant, "Free", "${formatBytes(free)} of ${formatBytes(total)}")
     }
