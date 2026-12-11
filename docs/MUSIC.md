@@ -249,7 +249,7 @@ Each phase ends working on every client it touches, with its tests, CLAUDE.md no
    *Built (2026-12-11); see "Phase 4a as built".*
 5. **Android:** `MusicService`, the phone and TV screens, Fix and playlists there. *Built (2026-12-11); see
    "Phase 5 as built".*
-6. **iPhone:** the same.
+6. **iPhone:** the same. *Built (2026-12-11); see "Phase 6 as built".*
 7. **Downloads:** phone and iPhone.
 8. **Lyrics:** server and every client.
 9. **The Guide's music channels.**
@@ -459,6 +459,35 @@ Where it differs from the plan above:
   playlist, Fix's search, match and covers, the notification. Not tried: Bluetooth and the lock screen on a
   real phone, a video stopping the music on the TV.
 - **Not done:** Android Auto (`MediaLibraryService`'s browse tree); offline music (phase 7).
+
+## Phase 6 as built
+
+- **Playing** (`Session/MusicPlayer.swift`): `MusicPlayer.shared`, one `AVQueuePlayer` holding the track playing and
+  the one after it (made again whenever the queue, shuffle or repeat changes), so the next starts without a gap. The
+  queue, shuffle (the queue reordered around the track playing, the order kept to go back to), repeat (off, all, one)
+  and play reports (half the track or 4 minutes) work as Android's. The lock screen and Control Center show the track
+  and its cover (`MPNowPlayingInfoCenter`) and work it (`MPRemoteCommandCenter`: play, pause, next, previous, seek);
+  the app's audio background mode keeps it playing, and a call's end resumes it. Originals stream through
+  `OriginalLoader` (the server's certificate trusted as for videos) where AVPlayer decodes them (`playsAsIs`: MP3, AAC,
+  ALAC, FLAC, AC-3, E-AC-3, PCM); the rest are converted, lossless ones (`cdda` among them) to FLAC and the others to
+  AAC 256k. AVPlayer can't stream a transcode, whose length isn't known while it's made, so a converted track is
+  fetched whole into `Caches/music` first (`MusicCache`: named by a hash of the server, path and conversion, kept under
+  1 GB, the next track fetched while this one plays) and then seeks as a file. An original that fails is tried once
+  converted (`fallback`: by codec, else the name's extension). Starting a video or the Guide pauses the music, and a
+  title page's theme music doesn't start over music playing (on Android too).
+- **Browsing** (`Session/MusicBrowser.swift`): `MusicBrowser` as Android's (tabs kept per library, sorts, the page
+  stack, playlist changes), `AppModel.music` while a music library is in Library view; `goToMusic` for now playing's
+  Album and Artist; Back (the edge swipe) pops pages. `MusicFix` is the Fix sheet's model (MusicBrainz calls wait up to
+  180 s, `ServerClient.call`'s and `data`'s `timeout`). In folder view a tapped audio file plays its folder's audio files
+  (`playAudioFile`).
+- **Screens** (`Views/MusicViews.swift`, `MusicPlayerViews.swift`, `MusicFixSheet.swift`): the views as tabs, album,
+  artist, genre and playlist pages, each album's and track's menu (a long press or its ⋮); the mini player under every
+  screen (`MiniPlayer` in `RootView`); now playing as a full-screen cover (cover or queue, seek slider, shuffle, repeat,
+  Add to playlist, Album, Artist), the queue's menu (Move up and down, Play next, Remove; a swipe removes), Clear and
+  Save as playlist; the Fix sheet. Cover Art Archive pictures (Fix's results and covers) load without the server's
+  sign-in (`WebImage`), so the token never goes to a third party.
+- **Tried:** compiled and unit-tested (`MusicTests`: the JSON, the conversion choice, cache names, the text) through
+  `mac-ios`. Not yet run on a simulator or phone.
 
 ## Testing
 

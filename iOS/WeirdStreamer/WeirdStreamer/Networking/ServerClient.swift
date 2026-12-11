@@ -339,8 +339,11 @@ final class ServerClient: Sendable {
         _ = try await perform(try request(method, path, body: try Self.encodeBody(body, snakeCase: snakeCase)))
     }
 
-    func call<B: Encodable, T: Decodable>(_ method: String, _ path: String, body: B) async throws -> T {
-        return try decode(T.self, from: try await perform(try request(method, path, body: try Self.encodeBody(body))))
+    /// `timeout` (seconds) is how long the reply may take, when longer than the session's 30.
+    func call<B: Encodable, T: Decodable>(_ method: String, _ path: String, body: B, timeout: TimeInterval? = nil) async throws -> T {
+        var req = try request(method, path, body: try Self.encodeBody(body))
+        if let timeout { req.timeoutInterval = timeout }
+        return try decode(T.self, from: try await perform(req))
     }
 
     /// A request whose body is sent with snake_case keys (for bodies that go back to the server

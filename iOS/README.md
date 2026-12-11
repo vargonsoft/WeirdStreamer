@@ -50,6 +50,13 @@ together.
   Server. Channel 1 is the Guide channel (previews and cards of what's coming up over every channel's
   listings, rolling) and Weather the local forecast (the National Weather Service's), both drawn by the app,
   with music under their cards and pages.
+- **Music** (docs/MUSIC.md): a music library's Library view has Albums, Artists, Genres, Songs and
+  Playlists, with album, artist, genre and playlist pages and each album's and track's menu (a long
+  press or ⋮: Play next, Add to queue, Add to playlist, Go to album or artist, Fix match for admins).
+  The mini player sits under every screen and opens now playing (the cover or the queue, seeking,
+  shuffle, repeat). Music plays on in the background, with the lock screen's and Control Center's
+  controls. Tracks the iPhone can't play (WMA, Opus, APE, DSD, CD images) are converted by the
+  server and fetched whole before they play. In folder view, a tap on an audio file plays its folder.
 - **Player:** controls (Back and title, Transcode menu with its nine modes and what the
   stream does, Rotate; −10 s / play / +30 s and frame steps; trickplay frames, aspect ratio, speed,
   seek bar), pinch to zoom, Skip Intro / Skip Credits, the next episode at the end, progress every

@@ -92,7 +92,7 @@ struct FileRow: View {
                     if item.isDirectory {
                         FolderPreview(url: item.thumbnailUrl, kind: item.libraryType)
                     } else {
-                        Image(systemName: item.isImage ? "photo" : (item.isPdf ? "doc.richtext" : "doc.text"))
+                        Image(systemName: item.isImage ? "photo" : item.isPdf ? "doc.richtext" : item.isAudio ? "music.note" : "doc.text")
                             .font(.system(size: 20))
                             .foregroundStyle(Palette.text)
                     }
@@ -147,7 +147,7 @@ struct FileTile: View {
                     if item.isDirectory {
                         FolderPreview(url: item.thumbnailUrl, kind: item.libraryType).padding(4)
                     } else {
-                        Image(systemName: "doc.text")
+                        Image(systemName: item.isAudio ? "music.note" : "doc.text")
                             .font(.system(size: 28))
                             .foregroundStyle(Palette.text)
                     }
@@ -211,6 +211,8 @@ private func open(_ model: AppModel, _ item: FileEntry) {
         model.viewingImage = item
     } else if item.isPdf {
         model.viewingPdf = item
+    } else if item.isAudio {
+        model.playAudioFile(item)
     }
 }
 

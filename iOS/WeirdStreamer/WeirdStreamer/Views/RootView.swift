@@ -16,6 +16,8 @@ struct RootView: View {
             VStack(spacing: 0) {
                 TopBar(showAddSource: $showAddSource, showSettings: $showSettings)
                 content
+                // The music playing, under every screen
+                MiniPlayer()
             }
             // Back from the background to an account with a PIN: nothing of it shows behind the prompt.
             if model.locked { ThemeBackground() }
@@ -52,6 +54,9 @@ struct RootView: View {
             if let client = model.client {
                 MatchSheet(client: client, target: target) { changed in if changed { model.matchChanged() } }
             }
+        }
+        .fullScreenCover(isPresented: Binding(get: { MusicPlayer.shared.nowPlayingOpen }, set: { MusicPlayer.shared.nowPlayingOpen = $0 })) {
+            NowPlayingView().environment(model)
         }
         .fullScreenCover(isPresented: $showSettings) {
             SettingsView(startTab: settingsTab) { showSettings = false; settingsTab = "App" }
@@ -112,6 +117,8 @@ struct RootView: View {
                     }
                     .padding()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else if model.isLibraryView, let music = model.music {
+                    MusicScreen(music: music)
                 } else if model.isLibraryView {
                     if let title = model.openTitle {
                         TitleScreen(title: title)

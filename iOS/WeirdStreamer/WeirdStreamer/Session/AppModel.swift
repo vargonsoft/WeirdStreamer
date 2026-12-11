@@ -11,7 +11,7 @@ struct FileEntry: Identifiable, Hashable {
     let name: String
     let path: String           // the client path ("<library ID>/<path below it>")
     let isDirectory: Bool
-    var type: String? = nil    // video, image, document
+    var type: String? = nil    // video, image, document, audio
     var size: Int64 = 0
     var duration: Double? = nil
     var thumbnailUrl: String? = nil
@@ -25,6 +25,7 @@ struct FileEntry: Identifiable, Hashable {
     var id: String { path }
     var isVideo: Bool { type == "video" }
     var isImage: Bool { type == "image" }
+    var isAudio: Bool { type == "audio" }
     var isPdf: Bool { name.lowercased().hasSuffix(".pdf") }
 }
 
@@ -100,6 +101,10 @@ final class AppModel {
     private(set) var libraryListing: LibraryListing?
     private(set) var libraryError: String?
     private(set) var openTitle: TitleDetail?
+    /// A music library's views, while Library view shows one (docs/MUSIC.md).
+    private(set) var music: MusicBrowser?
+    // A page to open once a music library's views are open (now playing's Album and Artist)
+    @ObservationIgnored private var pendingMusic: ((MusicBrowser) -> Void)?
 
     // ---- Rows above the list ----
     private(set) var continueItems: [ContinueItem] = []
@@ -311,6 +316,7 @@ final class AppModel {
     }
 
     func returnToSourceSelection() {
+        music = nil
         currentAddress = nil
         currentAccount = nil
         client = nil
@@ -424,6 +430,7 @@ final class AppModel {
 
     /// The title in the bar: the title page's, the library's, else the folder's ("/" at the top).
     var barTitle: String {
+        if isLibraryView, let music { return music.title }
         if let openTitle { return openTitle.title }
         if let openCollection { return openCollection.name }
         if let openUserCollection { return openUserCollection.name }
@@ -435,6 +442,7 @@ final class AppModel {
 
     func loadPath(_ newPath: String, displayName: String? = nil) {
         guard let client else { return }
+        if let music, music.lib != String(newPath.prefix(while: { $0 != "/" })) || music.client !== client { self.music = nil }
         path = newPath
         pathDisplayName = displayName ?? (newPath.isEmpty ? nil : libraryNames[newPath] ?? newPath.components(separatedBy: "/").last)
         openTitle = nil
@@ -568,6 +576,7 @@ final class AppModel {
         if openTitle != nil { openTitle = nil; return }
         if openCollection != nil { openCollection = nil; return }
         if openUserCollection != nil { openUserCollection = nil; return }
+        if isLibraryView, music?.back() == true { return }
         if isLibraryView { leaveLibrary(); return }
         guard currentAddress != nil else { return }
         if path.isEmpty { returnToSourceSelection(); return }
@@ -626,6 +635,7 @@ final class AppModel {
             openUserCollection = nil
         } else if isLibraryView {
             if libraryType == "movie" { setSetting(subViewKey, "posters") }
+            music = nil
             openCollection = nil
             openUserCollection = nil
             setSetting(libraryKey, "false")
@@ -647,6 +657,7 @@ final class AppModel {
         if isUserCollectionsView { return "square.stack.3d.up" }
         if isLibraryView { return "list.bullet" }
         if !isGridView { return "square.grid.2x2" }
+        if libraryType == "music" { return "music.note.house" }
         if libraryType != nil { return "film.stack" }
         return "list.bullet"
     }
@@ -655,6 +666,7 @@ final class AppModel {
 
     func loadLibrary() {
         guard let client, let lib = currentLibraryId else { return }
+        if libraryType == "music" { openMusic(client, lib); return }
         libraryError = nil
         if libraryListing?.libraryId != lib { libraryListing = nil }
         Task {
@@ -779,8 +791,50 @@ final class AppModel {
         openLibraryTitle(kind: title.kind, tmdbId: title.tmdbId)
     }
 
+    // MARK: Music libraries (docs/MUSIC.md): Library view is the music views, kept in their own model
+
+    private func openMusic(_ client: ServerClient, _ lib: String) {
+        if music?.lib != lib || music?.client !== client {
+            music = MusicBrowser(client: client, lib: lib, libraryName: libraryNames[lib] ?? pathDisplayName ?? "Music", admin: isAdmin)
+        }
+        if let then = pendingMusic, let music {
+            pendingMusic = nil
+            then(music)
+        }
+    }
+
+    /// Opens music library `lib`'s views (in Library view) and then `then` on them (now playing's Album and Artist).
+    func goToMusic(_ lib: String, then: @escaping (MusicBrowser) -> Void) {
+        guard let address = currentAddress else { return }
+        if let music, music.lib == lib, isLibraryView {
+            music.closePages()
+            then(music)
+            return
+        }
+        setSetting("library_mode_\(address)|\(lib)", "true")
+        openTitle = nil; openCollection = nil; openUserCollection = nil
+        pendingMusic = then
+        loadPath(lib)
+    }
+
+    /// Folder view: plays a tapped audio file, its folder's audio files as the queue.
+    func playAudioFile(_ entry: FileEntry) {
+        guard let client else { return }
+        let files = filteredEntries.filter { !$0.isDirectory && $0.type == "audio" }
+        let cdTrack = try! Regex(#"\.(toc|cue)/\d+$"#).ignoresCase()
+        let tracks = files.map { f in
+            // a CD image's track (<sheet>/<n>) is raw audio the server sends as FLAC
+            let cd = f.path.contains(cdTrack)
+            return MusicTrack(path: f.path, title: cd ? f.name : (f.name as NSString).deletingPathExtension,
+                              album: pathDisplayName ?? "", duration: f.duration ?? 0, codec: cd ? "cdda" : nil)
+        }
+        let start = files.firstIndex { $0.path == entry.path } ?? 0
+        MusicPlayer.shared.play(client, library: currentLibraryId, tracks, start: start)
+    }
+
     /// Leaves Library view for the server's list of libraries.
     func leaveLibrary() {
+        music = nil
         openTitle = nil
         openCollection = nil
         openUserCollection = nil
@@ -803,7 +857,10 @@ final class AppModel {
     // (the home screen's Guide is a tile after its TV Shows and Movies libraries; a library's own page has a Guide row)
     var hasTopRows: Bool { !continueItems.isEmpty || !newRows.isEmpty || !(guideRow ?? "").isEmpty }
 
-    func openGuide(_ library: String) { guideOpen = library }
+    func openGuide(_ library: String) {
+        MusicPlayer.shared.pause()
+        guideOpen = library
+    }
 
     /// A library's own page (Library view, or its top folder) shows its own videos; the server's
     /// front page shows every library's (Recently Added a row per library); deeper folders none.
@@ -985,6 +1042,7 @@ final class AppModel {
     }
 
     private func startPlaying(_ path: String, name: String, from start: Double, file: URL?) {
+        MusicPlayer.shared.pause()
         lastPlayedFile = path
         playing = PlayRequest(path: path, title: name, startAt: start, libraryId: String(path.prefix(while: { $0 != "/" })),
                               localFile: file)
@@ -1001,6 +1059,7 @@ final class AppModel {
 
     /// Plays a download from this phone, resuming where it was left.
     func playDownload(_ d: Download, file: URL) {
+        MusicPlayer.shared.pause()
         lastPlayedFile = d.sourcePath
         playing = PlayRequest(path: d.sourcePath, title: d.title ?? d.name, startAt: resumeSeconds(d.sourcePath, nil),
                               libraryId: String(d.sourcePath.prefix(while: { $0 != "/" })), localFile: file)

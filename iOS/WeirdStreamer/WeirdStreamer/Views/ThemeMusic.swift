@@ -29,7 +29,7 @@ final class ThemeMusicPlayer {
     /// Plays this title's theme, unless it's the one already playing.
     func play(client: ServerClient, lib: String, kind: String, id: Int, volume: Float) async {
         let key = "\(lib)/\(kind)/\(id)"
-        guard playingKey != key else { return }
+        guard playingKey != key, !MusicPlayer.shared.playing else { return } // not over music playing
         stop(fade: 0)
         playingKey = key
         guard let data = try? await client.data("/api/library/theme", query: [("lib", lib), ("kind", kind), ("id", String(id))]),

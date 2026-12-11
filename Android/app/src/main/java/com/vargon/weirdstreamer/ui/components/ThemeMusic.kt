@@ -37,7 +37,9 @@ fun TitleThemeMusic(viewModel: MediaViewModel, title: TitleDetail) {
     val key = "${title.kind}:${title.tmdbId}"
     var player by remember(key) { mutableStateOf<MediaPlayer?>(null) }
     var started by remember(key) { mutableStateOf(false) } // once per visit
-    val wanted = title.theme && viewModel.themeMusic && viewModel.selectedVideoPath == null
+    // Not over a video, nor over music playing (MusicPlayer)
+    val wanted = title.theme && viewModel.themeMusic && viewModel.selectedVideoPath == null &&
+        !com.vargon.weirdstreamer.music.MusicPlayer.playing
     LaunchedEffect(key, wanted) {
         if (!wanted) {
             player?.let { fadeOut(viewModel, it, themeVolume(viewModel.themeVolume)) }
