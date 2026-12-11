@@ -277,6 +277,8 @@ class ServerSettingsModel(val server: ServerRepository, private val scope: Corou
     var backupMessage by mutableStateOf<Notice?>(null)
     var tmdbToken by mutableStateOf("")
     var openSubtitlesKey by mutableStateOf("")
+    var acoustIdKey by mutableStateOf("") // the application key: Weird Streamer's, from config.example.yml
+    var acoustIdUserKey by mutableStateOf("") // the server owner's, which AcoustID wants from 2027
     var language by mutableStateOf("")
     var message by mutableStateOf<Notice?>(null)
     var saving by mutableStateOf(false); private set
@@ -313,6 +315,8 @@ class ServerSettingsModel(val server: ServerRepository, private val scope: Corou
         c.getAsJsonObject("metadata")?.let {
             tmdbToken = it.get("tmdbAccessToken")?.asString ?: ""
             openSubtitlesKey = it.get("openSubtitlesApiKey")?.asString ?: ""
+            acoustIdKey = it.get("acoustidKey")?.asString ?: ""
+            acoustIdUserKey = it.get("acoustidUserKey")?.asString ?: ""
             language = it.get("language")?.asString ?: ""
         }
     }
@@ -360,6 +364,8 @@ class ServerSettingsModel(val server: ServerRepository, private val scope: Corou
         val metadata = c.getAsJsonObject("metadata") ?: JsonObject().also { c.add("metadata", it) }
         metadata.addProperty("tmdbAccessToken", tmdbToken.trim())
         metadata.addProperty("openSubtitlesApiKey", openSubtitlesKey.trim())
+        metadata.addProperty("acoustidKey", acoustIdKey.trim())
+        metadata.addProperty("acoustidUserKey", acoustIdUserKey.trim())
         metadata.addProperty("language", language.trim())
         return c
     }

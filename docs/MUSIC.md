@@ -38,7 +38,7 @@ in the Guide. Keep this file up to date as the work goes, and follow its decisio
   (`meta=recordings releases`). Two keys, sent in headers (`Acoustid-App-Key`, `Acoustid-User-Key`): the
   application key, Weird Streamer's, registered at acoustid.org/new-application and shipped in
   config.example.yml's `metadata.acoustidKey` (2026-12-10); and from 1 January 2027 the
-  server owner's user key (acoustid.org/api-key), `metadata.acoustidUserKey`, never shipped. An application
+  server owner's user key (acoustid.org/api-key), `metadata.acoustidUserKey`, never shipped. Both are set in Settings' Metadata on every client. An application
   key not yet approved is refused as a wrong one (error 4). 3 requests a second.
 - **LRCLIB** (`lrclib.net/api/get`): plain and timed lyrics by artist, title, album and length. No key.
 - Lookups go out from the server, as TMDB's do; Settings says so where the library's type is chosen.

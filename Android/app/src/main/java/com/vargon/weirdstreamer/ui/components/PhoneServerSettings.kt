@@ -181,6 +181,8 @@ fun ServerSettingsTab(server: ServerRepository, onPlay: (path: String, name: Str
     var emptying by remember { mutableStateOf(false) }
     var restoring by remember { mutableStateOf<com.vargon.weirdstreamer.api.models.TrashItem?>(null) }
     var showSubtitlesKey by remember { mutableStateOf(false) }
+    var showAcoustIdKey by remember { mutableStateOf(false) }
+    var showAcoustIdUserKey by remember { mutableStateOf(false) }
     var showToken by remember { mutableStateOf(false) }
     val libs = m.libraries
     libs.editing?.let { e -> PhoneLibraryDialog(libs, e, m.groupNames) }
@@ -428,7 +430,7 @@ fun ServerSettingsTab(server: ServerRepository, onPlay: (path: String, name: Str
             }
             item { SectionTitle("Metadata") }
             item {
-                Text("TMDB is used for libraries with a Movies or TV Shows type.", style = MaterialTheme.typography.bodySmall,
+                Text("TMDB is used for libraries with a Movies or TV Shows type, MusicBrainz and AcoustID for Music libraries.", style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                 OutlinedTextField(
                     m.tmdbToken, { m.tmdbToken = it }, label = { Text("TMDB API read access token") }, singleLine = true,
@@ -451,6 +453,32 @@ fun ServerSettingsTab(server: ServerRepository, onPlay: (path: String, name: Str
                         IconButton(onClick = { showSubtitlesKey = !showSubtitlesKey }) {
                             Icon(if (showSubtitlesKey) Icons.Default.VisibilityOff else Icons.Default.Visibility,
                                 contentDescription = if (showSubtitlesKey) "Hide key" else "Show key")
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+                )
+                OutlinedTextField(
+                    m.acoustIdKey, { m.acoustIdKey = it }, label = { Text("AcoustID application key") }, singleLine = true,
+                    supportingText = { Text("For matching music by its sound: Weird Streamer's, or one from acoustid.org/new-application") },
+                    visualTransformation = if (showAcoustIdKey) VisualTransformation.None else PasswordVisualTransformation(),
+                    keyboardOptions = secretKeyboard(),
+                    trailingIcon = {
+                        IconButton(onClick = { showAcoustIdKey = !showAcoustIdKey }) {
+                            Icon(if (showAcoustIdKey) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                contentDescription = if (showAcoustIdKey) "Hide key" else "Show key")
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+                )
+                OutlinedTextField(
+                    m.acoustIdUserKey, { m.acoustIdUserKey = it }, label = { Text("Your AcoustID user key") }, singleLine = true,
+                    supportingText = { Text("From acoustid.org/api-key; needed from 2027. Keep it to yourself.") },
+                    visualTransformation = if (showAcoustIdUserKey) VisualTransformation.None else PasswordVisualTransformation(),
+                    keyboardOptions = secretKeyboard(),
+                    trailingIcon = {
+                        IconButton(onClick = { showAcoustIdUserKey = !showAcoustIdUserKey }) {
+                            Icon(if (showAcoustIdUserKey) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                contentDescription = if (showAcoustIdUserKey) "Hide key" else "Show key")
                         }
                     },
                     modifier = Modifier.fillMaxWidth().padding(top = 8.dp)

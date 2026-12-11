@@ -76,6 +76,8 @@ struct ServerSettingsTab: View {
     @State private var backupMessage: (String, Bool)?
     @State private var tmdbToken = ""
     @State private var openSubtitlesKey = ""
+    @State private var acoustIdKey = ""      // the application key: Weird Streamer's, from config.example.yml
+    @State private var acoustIdUserKey = ""  // the server owner's, which AcoustID wants from 2027
     @State private var language = ""
     @State private var newGroup = ""
     @State private var renaming: String?
@@ -149,9 +151,13 @@ struct ServerSettingsTab: View {
                 DamagedVideosSection()
 
                 SectionTitle(text: "Metadata")
-                Text("TMDB is used for libraries with a Movies or TV Shows type.").font(.caption).foregroundStyle(Palette.muted)
+                Text("TMDB is used for libraries with a Movies or TV Shows type, MusicBrainz and AcoustID for Music libraries.").font(.caption).foregroundStyle(Palette.muted)
                 PhoneTextField(label: "TMDB API read access token", text: $tmdbToken, secure: true)
                 PhoneTextField(label: "OpenSubtitles API key", text: $openSubtitlesKey, secure: true, hint: "For searching subtitles online")
+                PhoneTextField(label: "AcoustID application key", text: $acoustIdKey, secure: true,
+                               hint: "For matching music by its sound: Weird Streamer's, or one from acoustid.org/new-application")
+                PhoneTextField(label: "Your AcoustID user key", text: $acoustIdUserKey, secure: true,
+                               hint: "From acoustid.org/api-key; needed from 2027. Keep it to yourself.")
                 PhoneTextField(label: "Language", text: $language, placeholder: "en-US")
 
                 MessageLine(message: message)
@@ -305,6 +311,8 @@ struct ServerSettingsTab: View {
         let metadata = c["metadata"] as? [String: Any]
         tmdbToken = metadata?["tmdbAccessToken"] as? String ?? ""
         openSubtitlesKey = metadata?["openSubtitlesApiKey"] as? String ?? ""
+        acoustIdKey = metadata?["acoustidKey"] as? String ?? ""
+        acoustIdUserKey = metadata?["acoustidUserKey"] as? String ?? ""
         language = metadata?["language"] as? String ?? ""
     }
 
@@ -335,6 +343,8 @@ struct ServerSettingsTab: View {
         var metadata = c["metadata"] as? [String: Any] ?? [:]
         metadata["tmdbAccessToken"] = tmdbToken.trimmingCharacters(in: .whitespaces)
         metadata["openSubtitlesApiKey"] = openSubtitlesKey.trimmingCharacters(in: .whitespaces)
+        metadata["acoustidKey"] = acoustIdKey.trimmingCharacters(in: .whitespaces)
+        metadata["acoustidUserKey"] = acoustIdUserKey.trimmingCharacters(in: .whitespaces)
         metadata["language"] = language.trimmingCharacters(in: .whitespaces)
         c["metadata"] = metadata
         return c

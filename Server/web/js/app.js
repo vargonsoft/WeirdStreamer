@@ -3216,6 +3216,8 @@ async function showSettings(pushHistory = true, tab = 'account') {
             const metadata = config.metadata || {};
             document.getElementById('tmdb-token').value = metadata.tmdbAccessToken || '';
             document.getElementById('opensubtitles-key').value = metadata.openSubtitlesApiKey || '';
+            document.getElementById('acoustid-key').value = metadata.acoustidKey || '';
+            document.getElementById('acoustid-user-key').value = metadata.acoustidUserKey || '';
             document.getElementById('metadata-language').value = metadata.language || '';
 
             // Render the groups and the libraries
@@ -4180,6 +4182,8 @@ async function handleSaveSettings() {
             ...(state.currentConfig.metadata || {}),
             tmdbAccessToken: document.getElementById('tmdb-token').value.trim(),
             openSubtitlesApiKey: document.getElementById('opensubtitles-key').value.trim(),
+            acoustidKey: document.getElementById('acoustid-key').value.trim(),
+            acoustidUserKey: document.getElementById('acoustid-user-key').value.trim(),
             language: document.getElementById('metadata-language').value.trim(),
         };
         

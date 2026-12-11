@@ -233,10 +233,10 @@ type MetadataConfig struct {
 	OpenSubtitlesAPIKey string `json:"openSubtitlesApiKey,omitempty" yaml:"openSubtitlesApiKey"`
 	// AcoustID application key, for matching music by its sound (empty: matching by tags only).
 	// config.example.yml has Weird Streamer's; a server can use its own.
-	AcoustIDKey string `json:"-" yaml:"acoustidKey"`
+	AcoustIDKey string `json:"acoustidKey" yaml:"acoustidKey"`
 	// The server owner's AcoustID user key (acoustid.org/api-key), which lookups need from 2027. Never
 	// shipped: each server's own.
-	AcoustIDUserKey string `json:"-" yaml:"acoustidUserKey"`
+	AcoustIDUserKey string `json:"acoustidUserKey" yaml:"acoustidUserKey"`
 }
 
 type ServerConfig struct {

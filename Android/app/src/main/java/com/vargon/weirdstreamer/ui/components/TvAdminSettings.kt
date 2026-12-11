@@ -450,12 +450,20 @@ fun TvServerTab(server: ServerRepository, first: FocusRequester, up: FocusReques
     }
 
     TvSectionTitle("Metadata")
-    TvNote("TMDB is used for libraries with a Movies or TV Shows type.")
+    TvNote("TMDB is used for libraries with a Movies or TV Shows type, MusicBrainz and AcoustID for Music libraries.")
     TvSettingsRow("TMDB API read access token", if (m.tmdbToken.isBlank()) "Not set" else "Set", onClick = {
         entry = TextEntry("TMDB API read access token", m.tmdbToken, TvEntryKind.Secret) { m.tmdbToken = it; m.save() }
     }) { Icon(Icons.Default.Key, contentDescription = null) }
     TvSettingsRow("OpenSubtitles API key", (if (m.openSubtitlesKey.isBlank()) "Not set" else "Set") + " · for searching subtitles online", onClick = {
         entry = TextEntry("OpenSubtitles API key", m.openSubtitlesKey, TvEntryKind.Secret) { m.openSubtitlesKey = it; m.save() }
+    }) { Icon(Icons.Default.Key, contentDescription = null) }
+    TvSettingsRow("AcoustID application key", (if (m.acoustIdKey.isBlank()) "Not set" else "Set") + " · for matching music by its sound", onClick = {
+        entry = TextEntry("AcoustID application key", m.acoustIdKey, TvEntryKind.Secret,
+            "Weird Streamer's, or one from acoustid.org/new-application.") { m.acoustIdKey = it; m.save() }
+    }) { Icon(Icons.Default.Key, contentDescription = null) }
+    TvSettingsRow("Your AcoustID user key", (if (m.acoustIdUserKey.isBlank()) "Not set" else "Set") + " · needed from 2027", onClick = {
+        entry = TextEntry("Your AcoustID user key", m.acoustIdUserKey, TvEntryKind.Secret,
+            "From acoustid.org/api-key, once signed in. Keep it to yourself.") { m.acoustIdUserKey = it; m.save() }
     }) { Icon(Icons.Default.Key, contentDescription = null) }
     TvSettingsRow("Language", m.language.ifBlank { "Not set (en-US)" }, onClick = {
         entry = TextEntry("Language", m.language, TvEntryKind.Plain, "For TMDB's titles and overviews, such as en-US.") { m.language = it; m.save() }

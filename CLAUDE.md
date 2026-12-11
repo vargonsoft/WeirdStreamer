@@ -1035,7 +1035,8 @@ goes. Built so far (server and web):
   are matched by fingerprint (`metadata/musicfingerprint.go`: ffmpeg's chromaprint muxer, AcoustID's lookup,
   the releases the tracks vote for; fingerprints and recordings kept in `music_tracks`). AcoustID's application
   key is Weird Streamer's, in config.example.yml (`metadata.acoustidKey`); from 2027 lookups also need the
-  server owner's user key (`acoustidUserKey`), which is never shipped.
+  server owner's user key (`acoustidUserKey`), which is never shipped. Both are in Settings' Metadata (web, phone,
+  TV, iPhone), saved through `settingsUpdate`.
 - Playlists: each account's own, of any music library's tracks (`database/playlists.go`, users DB, by client
   path; `handlers/playlists.go`, `/api/music/playlists`, `/api/music/playlist`); the web's Playlists view.
 

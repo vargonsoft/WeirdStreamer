@@ -191,14 +191,15 @@ func TestSettingsChangeOnlyTheirOwnFields(t *testing.T) {
 	current.Groups = []string{"adults", "normal"}
 	body := `{"server":{"name":"Den","port":9000,"host":"0.0.0.0","certFile":"/etc/shadow"},
 		"auth":{"jwtSecret":"mine"},"groups":["everyone"],
-		"metadata":{"tmdbAccessToken":"tok","language":"de-DE"},
+		"metadata":{"tmdbAccessToken":"tok","language":"de-DE","acoustidKey":" app ","acoustidUserKey":"mine"},
 		"media":{"subsetCommand":"/bin/sh","thumbnailPath":"/","paths":[{"name":"Films","path":` + jsonString(movies) + `,"id":"movies","groups":["normal"],"showNewAdditions":"on"}]}}`
 	var u settingsUpdate
 	if err := json.Unmarshal([]byte(body), &u); err != nil {
 		t.Fatal(err)
 	}
 	c := u.applyTo(current)
-	if c.Server.Name != "Den" || c.Metadata.TMDBAccessToken != "tok" || c.Metadata.Language != "de-DE" {
+	if c.Server.Name != "Den" || c.Metadata.TMDBAccessToken != "tok" || c.Metadata.Language != "de-DE" ||
+		c.Metadata.AcoustIDKey != "app" || c.Metadata.AcoustIDUserKey != "mine" {
 		t.Errorf("Settings' own fields weren't applied: %+v", c)
 	}
 	// The libraries are saved from their own dialog (/api/admin/libraries), not with the rest.

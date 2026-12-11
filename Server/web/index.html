@@ -185,7 +185,7 @@
 
                     <div class="settings-group">
                         <h3>Metadata</h3>
-                        <p style="font-size: 13px; color: var(--muted-text); margin-bottom: 10px;">TMDB is used for libraries with a Movies or TV Shows type.</p>
+                        <p style="font-size: 13px; color: var(--muted-text); margin-bottom: 10px;">TMDB is used for libraries with a Movies or TV Shows type, MusicBrainz and AcoustID for Music libraries.</p>
                         <label>TMDB API Read Access Token:<br>
                             <span class="secret-field" style="width: calc(100% - 20px);">
                                 <input type="password" id="tmdb-token" class="settings-input" autocomplete="off" placeholder="From themoviedb.org → Settings → API">
@@ -196,6 +196,18 @@
                             <span class="secret-field" style="width: calc(100% - 20px);">
                                 <input type="password" id="opensubtitles-key" class="settings-input" autocomplete="off" placeholder="From opensubtitles.com → API consumers">
                                 <button type="button" class="secret-toggle" data-for="opensubtitles-key" title="Show key" aria-label="Show key" aria-pressed="false"></button>
+                            </span>
+                        </label><br><br>
+                        <label>AcoustID application key (for matching music by its sound):<br>
+                            <span class="secret-field" style="width: calc(100% - 20px);">
+                                <input type="password" id="acoustid-key" class="settings-input" autocomplete="off" placeholder="Weird Streamer's, or one from acoustid.org/new-application">
+                                <button type="button" class="secret-toggle" data-for="acoustid-key" title="Show key" aria-label="Show key" aria-pressed="false"></button>
+                            </span>
+                        </label><br><br>
+                        <label>Your AcoustID user key (needed from 2027; keep it to yourself):<br>
+                            <span class="secret-field" style="width: calc(100% - 20px);">
+                                <input type="password" id="acoustid-user-key" class="settings-input" autocomplete="off" placeholder="From acoustid.org/api-key, once signed in">
+                                <button type="button" class="secret-toggle" data-for="acoustid-user-key" title="Show key" aria-label="Show key" aria-pressed="false"></button>
                             </span>
                         </label><br><br>
                         <label>Language: <input type="text" id="metadata-language" class="settings-input" style="width: 100px;" placeholder="en-US"></label>
