@@ -527,7 +527,7 @@ fun TitleBackdrop(viewModel: MediaViewModel, title: TitleDetail) {
 }
 
 @OptIn(ExperimentalFoundationApi::class)
-private val MinimalBringIntoView = object : BringIntoViewSpec {
+internal val MinimalBringIntoView = object : BringIntoViewSpec {
     override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
         val trailing = offset + size
         return when {

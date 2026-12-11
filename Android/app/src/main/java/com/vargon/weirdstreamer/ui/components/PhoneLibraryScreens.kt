@@ -383,7 +383,7 @@ private fun PhoneCastRow(viewModel: MediaViewModel, cast: List<CreditInfo>) {
 }
 
 @Composable
-private fun PhoneSectionHeader(text: String) {
+internal fun PhoneSectionHeader(text: String) {
     Text(text, style = MaterialTheme.typography.titleMedium,
         modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 8.dp))
 }

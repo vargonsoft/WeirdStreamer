@@ -246,7 +246,9 @@ Each phase ends working on every client it touches, with its tests, CLAUDE.md no
    web. *Built (2026-12-10); see "Phase 3 as built".*
 4. **Playlists:** API and web. *Built (2026-12-10); see "Phase 4 as built".*
 4a. **CD images:** the TOC readers, tracks streamed from the image, disc ID matching (after phase 3).
-5. **Android:** `MusicService`, the phone and TV screens, Fix and playlists there.
+   *Built (2026-12-11); see "Phase 4a as built".*
+5. **Android:** `MusicService`, the phone and TV screens, Fix and playlists there. *Built (2026-12-11); see
+   "Phase 5 as built".*
 6. **iPhone:** the same.
 7. **Downloads:** phone and iPhone.
 8. **Lyrics:** server and every client.
@@ -413,6 +415,50 @@ Where it differs from the plan above:
   Your Faith Part 2 left for the next run after MusicBrainz answered 503. Played and seeked in the web.
 - **Not done:** a single disc image of a several-disc release with no disc in its name pairs with the first
   medium. CD-TEXT, mixed-mode discs and the other image formats aren't read (none seen).
+
+## Phase 5 as built
+
+- **Playing** (`music/MusicService.kt`, `music/MusicPlayer.kt`): `MusicService` is a Media3 `MediaSessionService`
+  with one ExoPlayer (music audio attributes and focus, pause on unplugging headphones, a network wake lock), its
+  data through the app's OkHttp client (signed in, the server's certificate trusted as elsewhere) and covers
+  through a cached `DataSourceBitmapLoader`; the notification, lock screen and Bluetooth buttons come with the
+  session. It stops when the app's task is swiped away with nothing playing. `MusicPlayer` is the app's side: a
+  `MediaController` and Compose state (the queue, the index, playing, position, shuffle, repeat), the queue as
+  ExoPlayer's playlist. A track plays as it is where the device decodes it (`playsAsIs`: MP3, AAC, FLAC, Opus,
+  Vorbis and PCM always; ALAC, AC-3 and E-AC-3 when `MediaCodecList` has a decoder), else lossless ones (`cdda`
+  among them) as FLAC and the rest as AAC 256k; a seek in a converted track replaces its item with one from
+  `start=`. Shuffle reorders the playlist around the track playing and keeps the order to go back to; repeat is
+  ExoPlayer's. A play is reported (`POST /api/music/played`) after half the track or 4 minutes. A track that fails
+  shows its error and goes on to the next. Starting a video or the Guide pauses the music.
+- **Browsing** (`music/MusicBrowser.kt`): a music library's Library view is a `MusicBrowser` (`MediaViewModel.music`):
+  the tab (kept per library), the sorts, each view's list, a stack of pages (album, artist, genre, playlist; Back
+  pops them) and the playlist and Fix actions. `goToMusic(lib) { … }` opens the library's view from anywhere (now
+  playing's Album and Artist). In folder view a tapped audio file plays its folder's audio files (`playAudioFile`;
+  a CD image's tracks as FLAC).
+- **Phone** (`PhoneMusic.kt`, `PhoneMusicPlayer.kt`, `PhoneMusicDialogs.kt`): the views as tabs, album and artist
+  tiles in grids, the songs list with its sort, playlists; long press on an album or track for its menu (Play,
+  Shuffle, Play next, Add to queue, Add to playlist, Go to artist or album, Fix match for admins); the mini
+  player as the screen's bottom bar; now playing as a full-screen dialog (the cover or the queue, a seek slider,
+  shuffle, repeat, Add to playlist, Album, Artist); the queue's menu (Move up and down, Play next, Remove), Clear
+  and Save as playlist; the Fix sheet as the web's dialog.
+- **TV** (`TvMusic.kt`, `TvMusicPlayer.kt`, `TvMusicFix.kt`): the views as a row of buttons over a six-column
+  grid (albums, artists, genres, playlists as tiles; songs as rows), each view's Shuffle and sort; pages with
+  their cover, details and buttons; hold OK on an album or a track for its menu (a playlist's tracks also Move up,
+  Move down, Remove). The mini player is a row between the header and the content while there's music (Down
+  from the header reaches it, Down again the content). Now playing is full screen: the cover or the queue
+  (OK plays a track, hold OK moves or removes it), the seek bar (Left and Right: 10 s), the controls, and Add to
+  playlist, Album, Artist, Stop. Fix is a dialog of rows: the album and artist to search for, the searches,
+  results (OK matches, Right shows other editions) and covers.
+- **Server fixes found on the way:** config.yml's `supportedAudioFormats: []` (written by the config saver) turned
+  every audio file off, so a WMA took the video transcode path: the setting is left out when empty
+  (`omitempty`) and an empty list means the defaults. The Cover Art Archive sends some releases' picture IDs as
+  numbers (`CAAImageID` takes both). MusicBrainz can take more than OkHttp's 30 s: the apps' match calls carry
+  `X-Timeout-Seconds: 180`, which `ApiClient`'s interceptor turns into that call's read timeout.
+- **Tried** on the emulators against the test server: albums, album pages, playing (WMA converted, seeking in it),
+  CD image tracks from folder view, the queue, shuffle and back, Save as playlist, playlists' pages, Add to
+  playlist, Fix's search, match and covers, the notification. Not tried: Bluetooth and the lock screen on a
+  real phone, a video stopping the music on the TV.
+- **Not done:** Android Auto (`MediaLibraryService`'s browse tree); offline music (phase 7).
 
 ## Testing
 

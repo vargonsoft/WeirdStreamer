@@ -4,6 +4,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.material3.Icon
 import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.background
@@ -68,6 +69,7 @@ fun FolderPreview(url: String?, tint: Color, modifier: Modifier = Modifier, requ
         val kindIcon = when (kind) {
             "tv" -> Icons.Default.Tv
             "movie" -> Icons.Default.Movie
+            "music" -> Icons.Default.LibraryMusic
             else -> null
         }
         if (kindIcon != null) {

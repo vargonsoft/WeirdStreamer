@@ -66,12 +66,16 @@ fun PhoneMediaBrowser(viewModel: MediaViewModel, onOpenSettings: () -> Unit) {
             viewModel.openTitle != null -> viewModel.closeLibraryTitle()
             viewModel.openCollection != null -> viewModel.closeCollection()
             viewModel.openUserCollection != null -> viewModel.closeUserCollection()
+            viewModel.music?.page != null -> viewModel.music?.back()
             viewModel.isLibraryView -> viewModel.leaveLibrary()
             else -> viewModel.navigateUp()
         }
     }
+    PhoneNowPlaying(viewModel)
 
     Scaffold(
+        // The music playing, under every screen
+        bottomBar = { PhoneMiniPlayer(Modifier.navigationBarsPadding()) },
         topBar = {
             PhoneTopBarPanel(above = currentSource?.let { source ->
                 {
@@ -100,6 +104,7 @@ fun PhoneMediaBrowser(viewModel: MediaViewModel, onOpenSettings: () -> Unit) {
                                 viewModel.openTitle != null -> viewModel.openTitle!!.title
                                 viewModel.openCollection != null -> viewModel.openCollection!!.name
                                 viewModel.openUserCollection != null -> viewModel.openUserCollection!!.name
+                                viewModel.music != null && viewModel.isLibraryView -> musicTitle(viewModel.music!!)
                                 viewModel.isUserCollectionsView -> (viewModel.libraryListing?.libraryName ?: "Library") + " · Collections"
                                 viewModel.isCollectionsView -> (viewModel.libraryListing?.libraryName ?: "Library") + " · TMDB Collections"
                                 viewModel.isLibraryView -> viewModel.libraryListing?.libraryName ?: "Library"
@@ -139,6 +144,7 @@ fun PhoneMediaBrowser(viewModel: MediaViewModel, onOpenSettings: () -> Unit) {
                                 viewModel.isUserCollectionsView -> Icons.Default.CollectionsBookmark
                                 viewModel.isLibraryView -> Icons.AutoMirrored.Filled.ViewList
                                 !viewModel.isGridView -> Icons.Default.GridView
+                                viewModel.libraryType == "music" -> Icons.Default.LibraryMusic
                                 viewModel.libraryType != null -> Icons.Default.VideoLibrary
                                 else -> Icons.AutoMirrored.Filled.ViewList
                             },
@@ -251,7 +257,9 @@ fun PhoneMediaBrowser(viewModel: MediaViewModel, onOpenSettings: () -> Unit) {
                     val title = viewModel.openTitle
                     val collection = viewModel.openCollection
                     val userCollection = viewModel.openUserCollection
+                    val music = viewModel.music
                     when {
+                        music != null -> PhoneMusicScreen(viewModel, music)
                         title != null -> PhoneTitleScreen(viewModel, title)
                         viewModel.isUserCollectionsView ->
                             if (userCollection != null) PhoneUserCollectionScreen(viewModel, userCollection) else PhoneUserCollectionsScreen(viewModel)
@@ -489,6 +497,7 @@ private fun handlePhoneFileClick(viewModel: MediaViewModel, item: FileItem) {
             viewModel.isVideo(item) -> viewModel.openVideo(item)
             viewModel.isImage(item.path) -> viewModel.showImage(item.path)
             viewModel.isPdf(item.path) -> viewModel.showPdf(item.path)
+            item.type == "audio" -> viewModel.playAudioFile(item)
         }
     }
 }

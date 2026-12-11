@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.SubdirectoryArrowLeft
@@ -79,6 +80,7 @@ fun PhoneFileRowItem(item: FileItem, modifier: Modifier = Modifier, onClick: () 
         HomeTiles.isGuide(item) -> Icons.Default.LiveTv // the home screen's Guide
         isParent -> Icons.Default.SubdirectoryArrowLeft
         item.isDirectory -> Icons.Default.Folder
+        item.type == "audio" -> Icons.Default.MusicNote
         else -> Icons.Default.Description
     }
 
@@ -191,6 +193,7 @@ fun PhoneFileTileItem(item: FileItem, modifier: Modifier = Modifier, onClick: ()
     val icon = when {
         isParent -> Icons.Default.SubdirectoryArrowLeft
         item.isDirectory -> Icons.Default.Folder
+        item.type == "audio" -> Icons.Default.MusicNote
         else -> Icons.Default.Description
     }
 

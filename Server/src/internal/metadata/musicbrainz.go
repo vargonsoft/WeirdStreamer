@@ -180,9 +180,22 @@ func luceneEscape(s string) string {
 	return strings.Join(words, " ")
 }
 
+// CAAImageID is a picture's ID, which the Cover Art Archive sends as a string for some releases and a
+// number for others.
+type CAAImageID string
+
+func (id *CAAImageID) UnmarshalJSON(b []byte) error {
+	var n json.Number
+	if err := json.Unmarshal(b, &n); err != nil {
+		return err
+	}
+	*id = CAAImageID(n)
+	return nil
+}
+
 // CAAImage is one of a release's pictures on the Cover Art Archive.
 type CAAImage struct {
-	ID         string   `json:"id"`
+	ID         CAAImageID `json:"id"`
 	Image      string   `json:"image"`
 	Front      bool     `json:"front"`
 	Back       bool     `json:"back"`

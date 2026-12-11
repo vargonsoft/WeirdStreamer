@@ -221,7 +221,7 @@ func (h *MediaHandler) MusicMatchCovers(w http.ResponseWriter, r *http.Request) 
 	}
 	out := []cover{}
 	for _, i := range images {
-		out = append(out, cover{i.ID, i.Thumbnails.Large, i.Front, i.Types})
+		out = append(out, cover{string(i.ID), i.Thumbnails.Large, i.Front, i.Types})
 	}
 	m.reply(w, map[string]any{"covers": out})
 }

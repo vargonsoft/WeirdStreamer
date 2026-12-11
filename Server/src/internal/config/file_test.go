@@ -144,6 +144,30 @@ func TestSaveFromTemplate(t *testing.T) {
 }
 
 // Saving what was loaded changes nothing, however often: Settings saves the whole config.
+// A config without supportedAudioFormats is saved without it: an empty list written once turned off every
+// audio format (a music library's files then played as videos).
+func TestSaveLeavesAudioFormatsOut(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.yml")
+	if err := os.WriteFile(path, []byte(commented), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := Load(path); err != nil {
+		t.Fatal(err)
+	}
+	c := *GlobalConfig
+	c.Server.Port = 9443
+	if err := Save(path, &c); err != nil {
+		t.Fatal(err)
+	}
+	data, _ := os.ReadFile(path)
+	if strings.Contains(string(data), "supportedAudioFormats") {
+		t.Errorf("saved config has supportedAudioFormats:\n%s", data)
+	}
+	if got := (MediaConfig{SupportedAudioFormats: []string{}}).AudioFormats(); len(got) != len(DefaultAudioFormats) {
+		t.Errorf("an empty list gives %v, want the defaults", got)
+	}
+}
+
 func TestSaveUnchangedIsIdentical(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.yml")
 	// As Load leaves it: ids filled in, defaults written.

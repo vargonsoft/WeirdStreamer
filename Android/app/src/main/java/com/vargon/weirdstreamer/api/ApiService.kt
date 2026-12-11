@@ -38,6 +38,7 @@ import retrofit2.Response
 import retrofit2.http.Body
 import retrofit2.http.DELETE
 import retrofit2.http.GET
+import retrofit2.http.Headers
 import retrofit2.http.POST
 import retrofit2.http.PUT
 import retrofit2.http.Path
@@ -396,4 +397,81 @@ interface ApiService {
         @Query("kind") kind: String,
         @Query("id") tmdbId: Int
     ): Response<TitleDetail>
+
+    // ---- Music libraries (docs/MUSIC.md) ----
+
+    @GET("/api/music/albums")
+    suspend fun musicAlbums(@Query("lib") lib: String, @Query("sort") sort: String? = null,
+                            @Query("artist") artist: String? = null, @Query("genre") genre: String? = null
+    ): Response<com.vargon.weirdstreamer.api.models.MusicAlbumList>
+
+    @GET("/api/music/album")
+    suspend fun musicAlbum(@Query("lib") lib: String, @Query("id") id: String): Response<com.vargon.weirdstreamer.api.models.MusicAlbumPage>
+
+    @GET("/api/music/artists")
+    suspend fun musicArtists(@Query("lib") lib: String): Response<com.vargon.weirdstreamer.api.models.MusicArtistList>
+
+    @GET("/api/music/artist")
+    suspend fun musicArtist(@Query("lib") lib: String, @Query("id") id: String): Response<com.vargon.weirdstreamer.api.models.MusicArtistPage>
+
+    @GET("/api/music/genres")
+    suspend fun musicGenres(@Query("lib") lib: String): Response<com.vargon.weirdstreamer.api.models.MusicGenreList>
+
+    @GET("/api/music/songs")
+    suspend fun musicSongs(@Query("lib") lib: String, @Query("sort") sort: String? = null,
+                           @Query("offset") offset: Int = 0, @Query("limit") limit: Int = 500
+    ): Response<com.vargon.weirdstreamer.api.models.MusicTrackList>
+
+    @GET("/api/music/shuffle")
+    suspend fun musicShuffle(@Query("lib") lib: String, @Query("scope") scope: String? = null,
+                             @Query("id") id: String? = null, @Query("count") count: Int = 100
+    ): Response<com.vargon.weirdstreamer.api.models.MusicTrackList>
+
+    @GET("/api/music/recent")
+    suspend fun musicRecent(@Query("lib") lib: String): Response<com.vargon.weirdstreamer.api.models.MusicAlbumList>
+
+    @POST("/api/music/played")
+    suspend fun musicPlayed(@Body body: com.vargon.weirdstreamer.api.models.MusicPlayed): Response<Unit>
+
+    @GET("/api/music/playlists")
+    suspend fun musicPlaylists(): Response<com.vargon.weirdstreamer.api.models.MusicPlaylistList>
+
+    @GET("/api/music/playlist")
+    suspend fun musicPlaylist(@Query("id") id: Long): Response<com.vargon.weirdstreamer.api.models.MusicPlaylistPage>
+
+    @POST("/api/music/playlists")
+    suspend fun createPlaylist(@Body body: com.vargon.weirdstreamer.api.models.PlaylistCreate): Response<com.vargon.weirdstreamer.api.models.PlaylistCreated>
+
+    @PUT("/api/music/playlists")
+    suspend fun changePlaylist(@Body body: com.vargon.weirdstreamer.api.models.PlaylistChange): Response<Unit>
+
+    @DELETE("/api/music/playlists")
+    suspend fun deletePlaylist(@Query("id") id: Long): Response<Unit>
+
+    @GET("/api/music/match")
+    suspend fun musicMatch(@Query("lib") lib: String, @Query("id") id: String): Response<com.vargon.weirdstreamer.api.models.MusicMatchInfo>
+
+    @GET("/api/music/match/search")
+    @Headers("X-Timeout-Seconds: 180") // MusicBrainz: a request every 1.1 s
+    suspend fun musicMatchSearch(@Query("lib") lib: String, @Query("id") id: String,
+                                 @Query("album") album: String, @Query("artist") artist: String
+    ): Response<com.vargon.weirdstreamer.api.models.MusicReleaseList>
+
+    @GET("/api/music/match/fingerprint")
+    @Headers("X-Timeout-Seconds: 180") // MusicBrainz: a request every 1.1 s
+    suspend fun musicMatchFingerprint(@Query("lib") lib: String, @Query("id") id: String): Response<com.vargon.weirdstreamer.api.models.MusicReleaseList>
+
+    @GET("/api/music/match/group")
+    @Headers("X-Timeout-Seconds: 180") // MusicBrainz: a request every 1.1 s
+    suspend fun musicMatchGroup(@Query("lib") lib: String, @Query("id") id: String, @Query("group") group: String
+    ): Response<com.vargon.weirdstreamer.api.models.MusicReleaseList>
+
+    @GET("/api/music/match/covers")
+    @Headers("X-Timeout-Seconds: 180") // MusicBrainz: a request every 1.1 s
+    suspend fun musicMatchCovers(@Query("lib") lib: String, @Query("id") id: String, @Query("release") release: String
+    ): Response<com.vargon.weirdstreamer.api.models.MusicCoverList>
+
+    @POST("/api/music/match")
+    @Headers("X-Timeout-Seconds: 180") // MusicBrainz: a request every 1.1 s
+    suspend fun saveMusicMatch(@Body body: com.vargon.weirdstreamer.api.models.MusicMatchSave): Response<com.vargon.weirdstreamer.api.models.MusicMatchSaved>
 }

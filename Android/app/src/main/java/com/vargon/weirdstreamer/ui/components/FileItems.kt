@@ -5,6 +5,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Image
@@ -76,6 +77,7 @@ fun FileTileItem(item: FileItem, thumbnailUrl: String?, modifier: Modifier = Mod
         icon = when {
             isParent -> Icons.Default.SubdirectoryArrowLeft
             item.isDirectory -> Icons.Default.Folder
+            item.type == "audio" -> Icons.Default.MusicNote
             else -> Icons.Default.Description
         },
         modifier = modifier,
@@ -231,6 +233,7 @@ fun FileRowItem(item: FileItem, thumbnailUrl: String?, modifier: Modifier = Modi
         HomeTiles.isGuide(item) -> Icons.Default.LiveTv // the home screen's Guide
         isParent -> Icons.Default.SubdirectoryArrowLeft
         item.isDirectory -> Icons.Default.Folder
+        item.type == "audio" -> Icons.Default.MusicNote
         else -> Icons.Default.Description
     }
     Row(

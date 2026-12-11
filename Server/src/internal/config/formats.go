@@ -56,9 +56,9 @@ func MediaType(path string) string {
 var DefaultAudioFormats = []string{".mp3", ".m4a", ".aac", ".flac", ".alac", ".opus", ".ogg", ".oga", ".wav",
 	".aif", ".aiff", ".wma", ".ape", ".dsf", ".dff", ".mka", ".wv"}
 
-// AudioFormats is supportedAudioFormats, else DefaultAudioFormats.
+// AudioFormats is supportedAudioFormats, else (none, or an empty list) DefaultAudioFormats.
 func (m MediaConfig) AudioFormats() []string {
-	if m.SupportedAudioFormats != nil {
+	if len(m.SupportedAudioFormats) > 0 {
 		return m.SupportedAudioFormats
 	}
 	return DefaultAudioFormats

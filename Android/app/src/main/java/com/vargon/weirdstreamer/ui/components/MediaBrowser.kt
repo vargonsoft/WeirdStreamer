@@ -41,6 +41,7 @@ import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.VideoLibrary
+import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.TextField
 import androidx.compose.runtime.Composable
@@ -107,6 +108,7 @@ fun MediaBrowser(viewModel: MediaViewModel, onOpenSettings: () -> Unit) {
             viewModel.openTitle != null -> viewModel.closeLibraryTitle()
             viewModel.openCollection != null -> viewModel.closeCollection()
             viewModel.openUserCollection != null -> viewModel.closeUserCollection()
+            viewModel.music?.page != null -> viewModel.music?.back()
             viewModel.isLibraryView -> viewModel.leaveLibrary()
             else -> viewModel.navigateUp()
         }
@@ -114,6 +116,10 @@ fun MediaBrowser(viewModel: MediaViewModel, onOpenSettings: () -> Unit) {
     BackHandler(enabled = currentSource != null) {
         goBack()
     }
+    TvNowPlaying(viewModel)
+    // The music playing: a row between the header and the content
+    val miniPlayerFocus = remember { FocusRequester() }
+    val miniPlayerShown = com.vargon.weirdstreamer.music.MusicPlayer.current != null
 
     Box(modifier = Modifier.fillMaxSize()) {
         // Background image from theme spec
@@ -173,7 +179,8 @@ fun MediaBrowser(viewModel: MediaViewModel, onOpenSettings: () -> Unit) {
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.onPreviewKeyEvent { event ->
                     if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionDown) {
-                        contentEntry.focusTop?.invoke() ?: false
+                        if (miniPlayerShown && runCatching { miniPlayerFocus.requestFocus() }.isSuccess) true
+                        else contentEntry.focusTop?.invoke() ?: false
                     } else false
                 }
             ) {
@@ -183,6 +190,7 @@ fun MediaBrowser(viewModel: MediaViewModel, onOpenSettings: () -> Unit) {
                             viewModel.openTitle != null -> viewModel.openTitle!!.title
                             viewModel.openCollection != null -> viewModel.openCollection!!.name
                             viewModel.openUserCollection != null -> viewModel.openUserCollection!!.name
+                            viewModel.music != null && viewModel.isLibraryView -> musicTitle(viewModel.music!!)
                             viewModel.isUserCollectionsView -> (viewModel.libraryListing?.libraryName ?: "Library") + " · Collections"
                             viewModel.isCollectionsView -> (viewModel.libraryListing?.libraryName ?: "Library") + " · TMDB Collections"
                             viewModel.isLibraryView -> viewModel.libraryListing?.libraryName ?: "Library"
@@ -235,6 +243,7 @@ fun MediaBrowser(viewModel: MediaViewModel, onOpenSettings: () -> Unit) {
                                 viewModel.isUserCollectionsView -> Icons.Default.CollectionsBookmark
                                 viewModel.isLibraryView -> Icons.AutoMirrored.Filled.ViewList
                                 !viewModel.isGridView -> Icons.Default.GridView
+                                viewModel.libraryType == "music" -> Icons.Default.LibraryMusic
                                 viewModel.libraryType != null -> Icons.Default.VideoLibrary
                                 else -> Icons.AutoMirrored.Filled.ViewList
                             },
@@ -277,7 +286,18 @@ fun MediaBrowser(viewModel: MediaViewModel, onOpenSettings: () -> Unit) {
             }
             }
 
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.height(if (miniPlayerShown) 16.dp else 24.dp))
+            if (miniPlayerShown) {
+                TvMiniPlayer(miniPlayerFocus, Modifier.onPreviewKeyEvent { event ->
+                    if (event.type != KeyEventType.KeyDown) false
+                    else when (event.key) {
+                        Key.DirectionDown -> contentEntry.focusTop?.invoke() ?: false
+                        Key.DirectionUp -> runCatching { upFocusRequester.requestFocus() }.isSuccess
+                        else -> false
+                    }
+                })
+                Spacer(modifier = Modifier.height(16.dp))
+            }
 
             // Content area: a box to the bottom (the source list boxes each server on its own instead)
             val serverList = currentSource == null && !viewModel.isLoading && viewModel.errorMessage == null &&
@@ -317,7 +337,9 @@ fun MediaBrowser(viewModel: MediaViewModel, onOpenSettings: () -> Unit) {
                     val title = viewModel.openTitle
                     val collection = viewModel.openCollection
                     val userCollection = viewModel.openUserCollection
+                    val music = viewModel.music
                     when {
+                        music != null -> TvMusicScreen(viewModel, music, if (miniPlayerShown) miniPlayerFocus else upFocusRequester, contentEntry)
                         title != null -> TitleScreen(viewModel, title)
                         viewModel.isUserCollectionsView ->
                             if (userCollection != null) TvUserCollectionScreen(viewModel, userCollection, upFocusRequester, contentEntry)
@@ -744,6 +766,7 @@ private fun handleFileClick(viewModel: MediaViewModel, item: FileItem) {
             viewModel.isVideo(item) -> viewModel.openVideo(item)
             viewModel.isImage(item.path) -> viewModel.showImage(item.path)
             viewModel.isPdf(item.path) -> viewModel.showPdf(item.path)
+            item.type == "audio" -> viewModel.playAudioFile(item)
         }
     }
 }

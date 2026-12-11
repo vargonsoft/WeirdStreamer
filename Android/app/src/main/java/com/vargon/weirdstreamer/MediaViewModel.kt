@@ -504,6 +504,7 @@ class MediaViewModel(application: Application) : AndroidViewModel(application) {
             }
             isLibraryView -> {
                 if (libraryType == "movie") setLibrarySubView("posters")
+                closeMusic()
                 openCollection = null
                 openUserCollection = null
                 setLibraryMode(false)
@@ -519,7 +520,72 @@ class MediaViewModel(application: Application) : AndroidViewModel(application) {
         loadContinueWatching()
     }
 
+    // ---- Music libraries (docs/MUSIC.md): Library view is the music views, kept in their own model ----
+
+    /** A music library's views, while Library view shows one. */
+    var music by mutableStateOf<com.vargon.weirdstreamer.music.MusicBrowser?>(null)
+        private set
+
+    private fun openMusic() {
+        val repo = serverRepository ?: return
+        val libraryId = currentLibraryId ?: return
+        if (music?.lib == libraryId && music?.repo === repo) return
+        music?.close()
+        music = com.vargon.weirdstreamer.music.MusicBrowser(repo, libraryId, repo.signedInAs()?.second == true, getApplication())
+        pendingMusic?.let { then -> pendingMusic = null; then(music!!) }
+    }
+
+    // A page to open once a music library's views are open (now playing's Go to album and artist)
+    private var pendingMusic: ((com.vargon.weirdstreamer.music.MusicBrowser) -> Unit)? = null
+
+    /** Opens music library [lib]'s views (in Library view) and then [then] on them. */
+    fun goToMusic(lib: String, then: (com.vargon.weirdstreamer.music.MusicBrowser) -> Unit) {
+        music?.takeIf { it.lib == lib && isLibraryView }?.let { m ->
+            m.pages.clear()
+            then(m)
+            return
+        }
+        val source = currentSource ?: return
+        val key = "${source.serverAddress}|$lib"
+        libraryModeMap = libraryModeMap + (key to true)
+        credentialManager.setLibraryMode(key, true)
+        openTitle = null
+        openCollection = null
+        openUserCollection = null
+        pendingMusic = then
+        currentPathDisplayName = null
+        loadPath(source, lib)
+    }
+
+    private fun closeMusic() {
+        music?.close()
+        music = null
+    }
+
+    /** Plays a folder's audio file, its folder's audio files as the queue. */
+    fun playAudioFile(item: FileItem) {
+        val repo = serverRepository ?: return
+        val files = fileList.filter { !it.isDirectory && it.type == "audio" }
+        val tracks = files.map { f ->
+            val path = f.originalPath ?: f.path // a server's file: path is its stream's address, originalPath its client path
+            com.vargon.weirdstreamer.api.models.MusicTrack(
+                path = path, title = f.name.substringBeforeLast('.').takeIf { path.substringAfterLast('/').toIntOrNull() == null } ?: f.name,
+                duration = f.duration ?: 0.0,
+                // a CD image's track (<sheet>/<n>) is raw audio the server sends as FLAC
+                codec = if (Regex("\\.(toc|cue)/\\d+$", RegexOption.IGNORE_CASE).containsMatchIn(path)) "cdda" else "",
+                album = currentPathDisplayName ?: ""
+            )
+        }
+        val start = files.indexOfFirst { it.path == item.path }.coerceAtLeast(0)
+        com.vargon.weirdstreamer.music.MusicPlayer.play(getApplication(), repo, currentLibraryId, tracks, start)
+    }
+
     fun loadLibrary() {
+        if (libraryType == "music") {
+            openMusic()
+            loadContinueWatching()
+            return
+        }
         val repo = serverRepository ?: return
         val libraryId = currentLibraryId ?: return
         viewModelScope.launch {
@@ -557,6 +623,7 @@ class MediaViewModel(application: Application) : AndroidViewModel(application) {
         openTitle = null
         openCollection = null
         openUserCollection = null
+        closeMusic()
         currentPathDisplayName = null
         loadPath(source, repo.getInitialPath())
     }
@@ -676,7 +743,10 @@ class MediaViewModel(application: Application) : AndroidViewModel(application) {
     /** The server the Guide is on (the server open). */
     val guideServer: ServerRepository? get() = serverRepository
 
-    fun openGuide(library: String) { guideOpen = library }
+    fun openGuide(library: String) {
+        com.vargon.weirdstreamer.music.MusicPlayer.pause()
+        guideOpen = library
+    }
 
     fun closeGuide() { guideOpen = null }
 
@@ -1271,6 +1341,7 @@ class MediaViewModel(application: Application) : AndroidViewModel(application) {
                         openTitle = null
                         openCollection = null
                         openUserCollection = null
+                        closeMusic()
                     }
                     libraryType = newLibraryType
                     if (isLibraryView && libraryListing == null) loadLibrary()
@@ -1410,6 +1481,7 @@ class MediaViewModel(application: Application) : AndroidViewModel(application) {
         openTitle = null
         openCollection = null
         openUserCollection = null
+        closeMusic()
         discardItemUpdates()
         stopThumbnailUpdates()
     }
@@ -1687,6 +1759,7 @@ class MediaViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun startVideo(path: String, fromStart: Boolean, local: String?) {
+        com.vargon.weirdstreamer.music.MusicPlayer.pause()
         // A viewing begins here; going on to the next video keeps where it began.
         if (selectedVideoPath == null) startedInFolder = fileList.any { it.path == path } && playbackQueue.none { it.path == path }
         playbackStartMs = if (fromStart || path.startsWith("smb://")) 0L else (resumeSeconds(path) * 1000).toLong()

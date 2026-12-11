@@ -61,6 +61,16 @@ object ApiClient {
                 .readTimeout(2, TimeUnit.MINUTES)
         ).build()
 
+    /** Header for a call that may take longer than the usual 30 s to answer (seconds); it isn't sent. */
+    const val TIMEOUT_HEADER = "X-Timeout-Seconds"
+
+    private val slowCalls = okhttp3.Interceptor { chain ->
+        val seconds = chain.request().header(TIMEOUT_HEADER)?.toIntOrNull()
+        if (seconds == null) chain.proceed(chain.request())
+        else chain.withReadTimeout(seconds, TimeUnit.SECONDS)
+            .proceed(chain.request().newBuilder().removeHeader(TIMEOUT_HEADER).build())
+    }
+
     /** The API of [serverUrl], signed in as [account] when given, else as the account in use. */
     fun create(
         serverUrl: String,
@@ -82,6 +92,7 @@ object ApiClient {
         val okHttpClientBuilder = OkHttpClient.Builder()
             .addInterceptor(authInterceptor)
             .addInterceptor(loggingInterceptor)
+            .addInterceptor(slowCalls)
             .connectTimeout(30, TimeUnit.SECONDS)
             .readTimeout(30, TimeUnit.SECONDS)
             .writeTimeout(30, TimeUnit.SECONDS)

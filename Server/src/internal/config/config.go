@@ -628,9 +628,9 @@ type MediaConfig struct {
 	SupportedVideoFormats []string    `json:"supportedVideoFormats" yaml:"supportedVideoFormats"`
 	SupportedImageFormats []string    `json:"supportedImageFormats" yaml:"supportedImageFormats"`
 	SupportedDocFormats   []string    `json:"supportedDocFormats" yaml:"supportedDocFormats"`
-	// Audio files, played in music libraries (and listed as files elsewhere). Without the setting,
-	// DefaultAudioFormats.
-	SupportedAudioFormats []string `json:"supportedAudioFormats,omitempty" yaml:"supportedAudioFormats"`
+	// Audio files, played in music libraries (and listed as files elsewhere). Without the setting (or with
+	// an empty list), DefaultAudioFormats. Left out when saved without one.
+	SupportedAudioFormats []string `json:"supportedAudioFormats,omitempty" yaml:"supportedAudioFormats,omitempty"`
 	IgnoreMacFiles        bool     `json:"ignoreMacFiles" yaml:"ignoreMacFiles"`
 }
 

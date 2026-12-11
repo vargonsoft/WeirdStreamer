@@ -1045,6 +1045,16 @@ goes. Built so far (server and web):
   track's record from both. Streams read the track's bytes of the `.bin` (`cdTrackInput`: the byte order read from
   the audio, `BigEndian`; de-emphasis where marked) and send FLAC. Folder view lists a sheet as a folder of its
   tracks. Matching tries the disc's MusicBrainz disc ID first (`metadata/musicdisc.go`, `ChooseDiscRelease`).
+- Android (`music/`): `MusicService` (a Media3 `MediaSessionService` with one ExoPlayer: notification, lock
+  screen, Bluetooth) and `MusicPlayer` (its `MediaController`, the queue as ExoPlayer's playlist, shuffle, repeat,
+  play reports; a track the device can't decode plays as FLAC or AAC, seeking by `start=`). A music library's
+  Library view is a `MusicBrowser` (`MediaViewModel.music`: tabs, sorts, a stack of pages, playlists, Fix through
+  `MusicFix`). Phone: `PhoneMusic.kt` (tabs, long-press menus), `PhoneMusicPlayer.kt` (mini player as the bottom
+  bar, now playing, the queue), `PhoneMusicDialogs.kt` (Add to playlist, the Fix sheet). TV: `TvMusic.kt` (view
+  buttons over a grid, hold-OK menus), `TvMusicPlayer.kt` (the mini player as a row under the header, full-screen
+  now playing with the queue), `TvMusicFix.kt`. Folder view plays a tapped audio file's folder
+  (`playAudioFile`). Starting a video or the Guide pauses the music. MusicBrainz calls carry
+  `X-Timeout-Seconds: 180` (`ApiClient`'s per-call read timeout).
 
 ### The Guide
 
