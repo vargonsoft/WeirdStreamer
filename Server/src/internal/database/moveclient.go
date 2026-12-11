@@ -174,6 +174,13 @@ func (db *DB) MoveDiskPaths(from, to string) (int, error) {
 			moved, _ := res.RowsAffected()
 			n = int(moved)
 		}
+		if table == "music_tracks" { // a CD image's tracks name its sheet
+			if _, err := tx.Exec(`UPDATE music_tracks SET image = ? || substr(image, ?) WHERE image > ? AND image < ?`,
+				to, utf8.RuneCountInString(from)+1, lo, hi); err != nil {
+				tx.Rollback()
+				return 0, err
+			}
+		}
 		if _, err := tx.Exec(`DELETE FROM `+table+` WHERE path = ? OR (path > ? AND path < ?)`, from, lo, hi); err != nil {
 			tx.Rollback()
 			return 0, err

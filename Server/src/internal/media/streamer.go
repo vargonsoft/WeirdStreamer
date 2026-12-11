@@ -3,6 +3,7 @@ package media
 import (
 	"errors"
 	"fmt"
+	"github.com/weirdstreamer/server/internal/cdimage"
 	"github.com/weirdstreamer/server/internal/config"
 	"io"
 	"log"
@@ -36,7 +37,11 @@ func (s *Streamer) ServeContent(w http.ResponseWriter, r *http.Request, filePath
 		return s.serveDisc(w, r, filePath, startTime, bitrate, resolution, sess)
 	}
 	if config.IsAudio(filePath) {
-		if music := musicTranscode(r, filePath, startTime, forceTranscode || bitrate != ""); music != nil {
+		music, err := musicTranscode(r, filePath, startTime, forceTranscode || bitrate != "")
+		if err != nil {
+			return err
+		}
+		if music != nil {
 			sess.StartTranscode(music.info)
 			return s.runTranscodeAs(w, r, filePath, music.args, music.contentType, sess)
 		}
@@ -366,6 +371,17 @@ func (e *UnreadableFile) Error() string { return e.Message + ": " + e.Err.Error(
 // CheckReadable opens filePath and reads its first byte, so a stream or a transcode fails with
 // the real reason before it starts, not with an empty response or a player error.
 func CheckReadable(filePath string) *UnreadableFile {
+	// A CD image's track reads if its disc's .bin does.
+	if _, _, ok := cdimage.SplitTrack(filePath); ok {
+		d, _, err := loadCDTrack(filePath)
+		if err != nil {
+			if errors.Is(err, os.ErrNotExist) {
+				return &UnreadableFile{http.StatusNotFound, "The CD image is missing from the server's disk or share", err}
+			}
+			return &UnreadableFile{http.StatusServiceUnavailable, "The server can't read the CD image", err}
+		}
+		filePath = d.Bin
+	}
 	// An unpacked DVD reads if its VIDEO_TS.IFO does.
 	if IsDiscImage(filePath) && !strings.EqualFold(filepath.Ext(filePath), ".iso") {
 		if ifo, err := findInFolder(filePath, "VIDEO_TS.IFO"); err == nil {

@@ -166,8 +166,9 @@ tracks come out of the image. What the user's are (`/smb/basestar/Audio/CDs`, 81
   `[NO] COPY`, `[NO] PRE_EMPHASIS` (26 tracks have it), `TWO_CHANNEL_AUDIO`, `FILE "x.bin" <start>
   <length>`, `START <pregap>`. Times are `mm:ss:ff` (75 frames a second) or `0`. A track's INDEX 01 is its
   FILE start plus its START.
-- **Byte order differs per image, not per format:** the Air Supply `.toc` and the Dan Fogelberg `.cue` are
-  big-endian, the Animaniacs `.cue` little-endian. So it's detected from the audio: read a few seconds at a
+- **Byte order:** the user's `.toc` images are big-endian and the `.cue` ones little-endian (first thought to
+  differ per image: Dan Fogelberg's `.cue` was wrongly read as big-endian, phase 4a found). The sheets don't say
+  it reliably, so it's detected from the audio: read a few seconds at a
   few places both ways and keep the order whose samples run smoothly (the wrong one is noise at about
   -4.8 dBFS RMS against -15 to -25 for music), stored with the disc. cdrdao's own `SWAP` keyword isn't used.
 - **Pre-emphasis:** tracks marked `PRE_EMPHASIS` play through ffmpeg's `aemphasis=mode=reproduction:type=cd`
@@ -369,6 +370,49 @@ Where it differs from the plan above:
   playlist's page (Play, Shuffle, Add to queue, Rename, Delete; rows dragged to reorder; the ⋮'s Move up, Move
   down and Remove from playlist; missing tracks dimmed and skipped), Add to playlist on album pages and in
   every track's ⋮ (`openAddToPlaylist`: the account's playlists or a new one).
+
+## Phase 4a as built
+
+- **Reading** (`internal/cdimage`): `Load` reads a `.toc` (cdrdao: `FILE "x.bin" <start> [<length>]` and
+  `START` per track, `CATALOG`, `ISRC`, `[NO] PRE_EMPHASIS`, CD-TEXT blocks skipped) or a `.cue` (one `FILE …
+  BINARY` or `MOTOROLA`, `TRACK nn AUDIO`, `INDEX 00`/`01`, `ISRC`, `FLAGS PRE`, `CATALOG`, `TITLE`, `PERFORMER`)
+  and checks the `.bin` is whole sectors. Anything else (data tracks, a WAVE or FLAC sheet, `PREGAP`, `SILENCE`,
+  several files) isn't an audio CD, and the sheet isn't listed. All 81 of the user's sheets read.
+  `DiscID` is MusicBrainz's (Air Supply's gives `W5JiTKBosm33kIr9M.sVO5VjvR4-`, as the plan found).
+  `BigEndian` reads a second at 5 places both ways and keeps the smoother: by the samples' change from one to
+  the next against their size, remembered per `.bin` size and time. The cue images all read little-endian and the
+  toc images big-endian; volumedetect agreed on Dan Fogelberg (-17.8 dB little-endian, the noise -4.8 dB the
+  other way: the plan's "big-endian" was wrong) and Animaniacs.
+- **Paths:** a track is `<sheet>/<n>` (`cdimage.TrackPath`, `SplitTrack`), on disk and as a client path.
+  `config.MediaType` takes a track for audio, and a sheet for audio when `config.IsAudioCD` (remembered per
+  sheet size and time). `config.DiskPath` takes a track as there when its sheet is (`onDisk`).
+- **Scanning:** the sheet gets a `media_items` row (its length, format "CD"), and each track a `music_tracks`
+  row (`media.CDTracks`, `ReplaceDiscTracks`), codec `cdda` ("CD · 16/44.1"), with the column `image` naming
+  the sheet. Tracks join the sheet's row for their arrival (`MusicTracksUnder`), go with it (`DeleteMediaItem`,
+  `ForgetMedia`) and move with it (`MoveDiskPaths`). `GetMediaItem` gives a track a record made from its sheet's
+  and its row, so the stream, the Streams page and playback reports need nothing else. Names: the cue's
+  TITLE and PERFORMER, else the sheet's name ("Artist - Album", "Artist - Album - Disc 2"), tracks "Track 1"…
+  (`CleanTags` leaves them: "Track 1" is otherwise a placeholder). The index joins disc images as it joins disc
+  folders (the sheet's name without its extension).
+- **Streaming** (`media/musicstream.go`): the track's bytes of the `.bin` as ffmpeg's raw input
+  (`-f s16be|s16le -ar 44100 -ac 2 -skip_initial_bytes <offset> -t <length>`, checked byte for byte against the
+  image), `start=` added to the offset, de-emphasis (`aemphasis=mode=reproduction:type=cd`) for pre-emphasised
+  tracks (The Wall's), sent as FLAC unless AAC is asked for. `CheckReadable` reads the `.bin`. Fingerprints read the
+  same way. The web asks for `audiocodec=flac` (codec `cdda`) and seeks by restarting at `start=`.
+- **Folder view:** a sheet is listed as a folder (its album's cover inside the icon), which opens to its tracks
+  ("01 Title", the index's names, so MusicBrainz's once matched).
+- **Matching** (`metadata/musicdisc.go`): before the tags, an album of CD images is looked up by its first
+  disc's ID (`/discid/<id>?inc=recordings artist-credits labels release-groups isrcs&cdstubs=no`; the media's
+  disc IDs come with it, and `discids` is refused there). `ChooseDiscRelease` ranks the releases: those with
+  more of the album's disc IDs, then the disc's barcode (`CATALOG`, leading zeros aside), then the most ISRCs in
+  common, then a US release, then the earliest dated. Source `disc ID`, score 1. Discs MusicBrainz doesn't know
+  go on to the tags (the sheet's name) and fingerprints. Tracks pair by number (`PairTracks`).
+- **Tried on the user's 81 images** (2026-12-11, test server): 74 albums (the "Disc 1"/"Disc 2" pairs joined); 66
+  matched by disc ID and 4 by fingerprint (Drop Nineteens, Nightlife, the Starlite Orchestra, Whiskey in the Jar),
+  3 not found (Believe in Your Faith Part 1, Drew's Famous Christmas Party Music, Savannah's Cryin'), and Believe in
+  Your Faith Part 2 left for the next run after MusicBrainz answered 503. Played and seeked in the web.
+- **Not done:** a single disc image of a several-disc release with no disc in its name pairs with the first
+  medium. CD-TEXT, mixed-mode discs and the other image formats aren't read (none seen).
 
 ## Testing
 

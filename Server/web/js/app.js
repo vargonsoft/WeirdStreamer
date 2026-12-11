@@ -637,7 +637,7 @@ function updateBreadcrumb() {
                 }
             }
             
-            link.textContent = displayName;
+            link.textContent = displayName.replace(/\.(toc|cue)$/i, ''); // a CD image is shown as a folder
             currentPath = currentPath ? currentPath + '/' + part : part; // no leading slash, like browse paths
             const pathCopy = currentPath;
             link.onclick = (e) => {

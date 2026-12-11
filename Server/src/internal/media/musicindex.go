@@ -191,7 +191,7 @@ func BuildMusicIndex(tracks []models.MusicTrack, images []database.PathSize, mat
 			if t.Disc == 0 {
 				t.Disc = disc
 			}
-			if _, _, ok := discOf(filepath.Base(dir)); ok {
+			if _, _, ok := discOf(strings.TrimSuffix(filepath.Base(dir), cdExt(dir))); ok {
 				dir = filepath.Dir(dir)
 			}
 		}

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -19,6 +20,7 @@ import (
 
 	"github.com/gorilla/mux"
 	"github.com/weirdstreamer/server/internal/auth"
+	"github.com/weirdstreamer/server/internal/cdimage"
 	"github.com/weirdstreamer/server/internal/config"
 	"github.com/weirdstreamer/server/internal/database"
 	"github.com/weirdstreamer/server/internal/fileio"
@@ -560,6 +562,11 @@ func (h *MediaHandler) BrowseDirectory(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if config.IsAudioCD(targetPath) { // a CD image opens as a folder of its tracks
+		h.browseCDImage(w, r, relativePath, targetPath, targetLib)
+		return
+	}
+
 	entries, err := mergedEntries(relativePath, targetPath)
 	if errors.Is(err, media.ErrNotAnswering) {
 		respondError(w, http.StatusServiceUnavailable, "The disk or share this folder is on isn't answering")
@@ -636,6 +643,11 @@ func (h *MediaHandler) BrowseDirectory(w http.ResponseWriter, r *http.Request) {
 			if mediaType == "" {
 				continue
 			}
+			if mediaType == "audio" && cdimage.IsSheet(entryPath) { // a CD image: a folder of its tracks
+				dirs = append(dirs, models.Directory{Path: relPath, Name: strings.TrimSuffix(name, filepath.Ext(name)),
+					ThumbnailURL: h.cdCover(targetLib, entryPath)})
+				continue
+			}
 			// An installer or data disc image isn't a video: scans leave it out, and so does this.
 			if media.IsNonDiscISOWithin(entryPath, 0) {
 				continue
@@ -690,6 +702,9 @@ func (h *MediaHandler) BrowseDirectory(w http.ResponseWriter, r *http.Request) {
 	// Every folder's picture for inside its icon: its own (thumbnail.png, .jpg…), else one from inside it, else
 	// (a movie's, show's or season's with nothing thumbnailed yet) its poster.
 	for i := range dirs {
+		if dirs[i].ThumbnailURL != "" {
+			continue // a CD image's album cover
+		}
 		if dirs[i].ThumbnailURL = h.mergedFolderImage(dirs[i].Path); dirs[i].ThumbnailURL == "" {
 			dirs[i].ThumbnailURL = h.mergedFolderPreview(dirs[i].Path)
 		}
@@ -709,6 +724,51 @@ func (h *MediaHandler) BrowseDirectory(w http.ResponseWriter, r *http.Request) {
 	}
 
 	respondJSON(w, http.StatusOK, result)
+}
+
+// browseCDImage lists a CD image's tracks, as a folder's audio files: by their names in the music index
+// (MusicBrainz's once matched), "01 Title".
+func (h *MediaHandler) browseCDImage(w http.ResponseWriter, r *http.Request, client, sheet string, lib config.MediaPath) {
+	tracks, _, err := media.CDTracks(sheet)
+	if err != nil {
+		respondError(w, http.StatusServiceUnavailable, "The server can't read this CD image")
+		return
+	}
+	var index *media.MusicIndex
+	if lib.Music() {
+		index, _ = h.music.For(lib)
+	}
+	items := make([]models.MediaItem, 0, len(tracks))
+	for _, t := range tracks {
+		if index != nil {
+			if known := index.Track(t.Path); known != nil {
+				t = known
+			}
+		}
+		items = append(items, models.MediaItem{Path: t.Path, Name: fmt.Sprintf("%02d %s", t.Track, t.Title),
+			Type: "audio", Size: int64(t.Duration * cdimage.BytesPerSecond), Duration: t.Duration,
+			Format: media.AudioFormat(t), MimeType: "audio/flac"})
+	}
+	annotateItems(items, h.requestPlayback(r))
+	clientItems(items)
+	respondJSON(w, http.StatusOK, models.Directory{Path: client, Name: strings.TrimSuffix(filepath.Base(sheet),
+		filepath.Ext(sheet)), Items: items, Dirs: []models.Directory{}, LibraryType: lib.Type})
+}
+
+// cdCover is the cover of a CD image's album in a music library ("" none).
+func (h *MediaHandler) cdCover(lib config.MediaPath, sheet string) string {
+	if !lib.Music() {
+		return ""
+	}
+	index, err := h.music.For(lib)
+	if err != nil {
+		return ""
+	}
+	a := index.AlbumOf(cdimage.TrackPath(sheet, 1))
+	if a == nil || a.Cover == "" {
+		return ""
+	}
+	return "/api/music/cover?lib=" + url.QueryEscape(lib.ID) + "&id=" + a.ID + "&v=" + a.CoverVersion
 }
 
 // readableRoot is the first of a library's folders that can be read ("" when none can: the library

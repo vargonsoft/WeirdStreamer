@@ -342,7 +342,7 @@ func (db *DB) ForgetMedia(files []GoneFile) error {
 	defer tx.Rollback()
 	for _, f := range files {
 		for _, q := range []string{`DELETE FROM media_items WHERE path = ?`, `DELETE FROM media_added WHERE path = ?`,
-			`DELETE FROM music_tracks WHERE path = ?`} {
+			`DELETE FROM music_tracks WHERE path = ?1 OR image = ?1`} {
 			if _, err := tx.Exec(q, f.Path); err != nil {
 				return err
 			}

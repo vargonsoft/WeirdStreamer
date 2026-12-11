@@ -1039,6 +1039,12 @@ goes. Built so far (server and web):
   TV, iPhone), saved through `settingsUpdate`.
 - Playlists: each account's own, of any music library's tracks (`database/playlists.go`, users DB, by client
   path; `handlers/playlists.go`, `/api/music/playlists`, `/api/music/playlist`); the web's Playlists view.
+- CD images (`internal/cdimage`): a `.toc` or `.cue` beside its `.bin` of raw sectors, every track audio
+  (`config.IsAudioCD`), is an album; a track is `<sheet>/<n>` on disk and as a client path (`SplitTrack`). The
+  sheet has the `media_items` row, its tracks `music_tracks` rows naming it (`image`), and `GetMediaItem` makes a
+  track's record from both. Streams read the track's bytes of the `.bin` (`cdTrackInput`: the byte order read from
+  the audio, `BigEndian`; de-emphasis where marked) and send FLAC. Folder view lists a sheet as a folder of its
+  tracks. Matching tries the disc's MusicBrainz disc ID first (`metadata/musicdisc.go`, `ChooseDiscRelease`).
 
 ### The Guide
 

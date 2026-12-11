@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/weirdstreamer/server/internal/cdimage"
 	"github.com/weirdstreamer/server/internal/models"
 )
 
@@ -47,8 +48,12 @@ CREATE TABLE IF NOT EXISTS music_tracks (
 	album_gain REAL,
 	fingerprint TEXT NOT NULL DEFAULT '',
 	recordings TEXT NOT NULL DEFAULT '',
-	fingerprint_at INTEGER NOT NULL DEFAULT 0
+	fingerprint_at INTEGER NOT NULL DEFAULT 0,
+	image TEXT NOT NULL DEFAULT ''
 );`
+
+// image is a CD image's track's sheet (cdimage.SplitTrack), whose media_items row stands for the
+// disc's tracks: they join it, and go with it. "" for a file.
 
 // fingerprint, recordings and fingerprint_at are the matcher's (SaveMusicFingerprint): the file's
 // Chromaprint fingerprint, the MusicBrainz recordings AcoustID gave for it (space-separated) and when it
@@ -61,7 +66,9 @@ func (db *DB) initMusicSchema() error {
 	_, _ = db.mediaConn.Exec("ALTER TABLE music_tracks ADD COLUMN fingerprint TEXT NOT NULL DEFAULT ''")
 	_, _ = db.mediaConn.Exec("ALTER TABLE music_tracks ADD COLUMN recordings TEXT NOT NULL DEFAULT ''")
 	_, _ = db.mediaConn.Exec("ALTER TABLE music_tracks ADD COLUMN fingerprint_at INTEGER NOT NULL DEFAULT 0")
-	return nil
+	_, _ = db.mediaConn.Exec("ALTER TABLE music_tracks ADD COLUMN image TEXT NOT NULL DEFAULT ''")
+	_, err := db.mediaConn.Exec("CREATE INDEX IF NOT EXISTS music_tracks_image ON music_tracks(image) WHERE image != ''")
+	return err
 }
 
 // SaveMusicFingerprint stores an audio file's fingerprint and the recordings AcoustID found for it.
@@ -89,9 +96,10 @@ const musicColumns = `path, title, artist, album, album_artist, track, track_tot
 
 // SaveMusicTrack stores (or replaces) an audio file's tags.
 func (db *DB) SaveMusicTrack(t *models.MusicTrack) error {
-	_, err := db.mediaConn.Exec(`INSERT OR REPLACE INTO music_tracks (`+musicColumns+`)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		t.Path, t.Title, t.Artist, t.Album, t.AlbumArtist, t.Track, t.TrackTotal, t.Disc, t.DiscTotal, t.Date,
+	image, _, _ := cdimage.SplitTrack(t.Path)
+	_, err := db.mediaConn.Exec(`INSERT OR REPLACE INTO music_tracks (image, `+musicColumns+`)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		image, t.Path, t.Title, t.Artist, t.Album, t.AlbumArtist, t.Track, t.TrackTotal, t.Disc, t.DiscTotal, t.Date,
 		t.OriginalDate, t.Genre, t.Composer, t.Compilation, t.MBAlbumID, t.MBTrackID, t.MBReleaseTrackID,
 		t.MBReleaseGroupID, t.MBArtistID, t.MBAlbumArtistID, t.ISRC, t.Barcode, t.Codec, t.SampleRate, t.Bits,
 		t.Channels, t.Bitrate, t.Duration, t.HasArt, t.HasLyrics, t.TrackGain, t.AlbumGain)
@@ -120,27 +128,46 @@ func (db *DB) MusicTrack(path string) (*models.MusicTrack, error) {
 	return scanMusicTrack(db.mediaConn.QueryRow(`SELECT `+musicColumns+` FROM music_tracks WHERE path = ?`, path))
 }
 
+// ReplaceDiscTracks stores a CD image's tracks in place of those stored before (a sheet that changed
+// may have fewer).
+func (db *DB) ReplaceDiscTracks(sheet string, tracks []*models.MusicTrack) error {
+	if _, err := db.mediaConn.Exec(`DELETE FROM music_tracks WHERE image = ?`, sheet); err != nil {
+		return err
+	}
+	for _, t := range tracks {
+		if err := db.SaveMusicTrack(t); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // MusicTracksUnder lists the tracks whose disk paths are under each of roots (a library's folders),
-// with each file's media_items size and when it arrived (media_added), in path order.
+// with each file's media_items size and when it arrived (media_added), in path order. A CD image's
+// tracks take its sheet's arrival, and their size is their audio's.
 func (db *DB) MusicTracksUnder(roots []string) ([]models.MusicTrack, error) {
 	var out []models.MusicTrack
 	for _, root := range roots {
 		lo, hi := under(root)
-		rows, err := db.mediaConn.Query(`SELECT `+prefixed("t.", musicColumns)+`, t.recordings, COALESCE(m.size, 0),
-			COALESCE(a.added_at, 0) FROM music_tracks t JOIN media_items m ON m.path = t.path
-			LEFT JOIN media_added a ON a.path = t.path WHERE t.path >= ? AND t.path < ? ORDER BY t.path`, lo, hi)
+		rows, err := db.mediaConn.Query(`SELECT `+prefixed("t.", musicColumns)+`, t.recordings, t.image, COALESCE(m.size, 0),
+			COALESCE(a.added_at, 0) FROM music_tracks t
+			JOIN media_items m ON m.path = (CASE t.image WHEN '' THEN t.path ELSE t.image END)
+			LEFT JOIN media_added a ON a.path = m.path WHERE t.path >= ? AND t.path < ? ORDER BY t.path`, lo, hi)
 		if err != nil {
 			return nil, err
 		}
 		for rows.Next() {
 			var size, added int64
-			var recordings string
-			t, err := scanMusicTrack(scanAlso{rows, []any{&recordings, &size, &added}})
+			var recordings, image string
+			t, err := scanMusicTrack(scanAlso{rows, []any{&recordings, &image, &size, &added}})
 			if err != nil {
 				rows.Close()
 				return nil, err
 			}
 			t.Size, t.AddedAt, t.Recordings = size, added, strings.Fields(recordings)
+			if image != "" {
+				t.Size = int64(t.Duration * cdimage.BytesPerSecond)
+			}
 			out = append(out, *t)
 		}
 		err = rows.Err()

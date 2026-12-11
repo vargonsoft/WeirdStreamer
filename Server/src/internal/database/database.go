@@ -8,6 +8,7 @@ import (
 	"time"
 
 	_ "github.com/mattn/go-sqlite3"
+	"github.com/weirdstreamer/server/internal/cdimage"
 	"github.com/weirdstreamer/server/internal/config"
 	"github.com/weirdstreamer/server/internal/models"
 	"golang.org/x/crypto/bcrypt"
@@ -390,9 +391,30 @@ func (db *DB) GetMediaItem(path string) (*models.MediaItem, error) {
 	`, path).Scan(&item.ID, &item.Path, &item.Name, &item.Type, &item.Size, &item.MimeType,
 		&item.ThumbnailURL, &item.Duration, &item.Width, &item.Height, &item.Format, &item.CreatedAt, &item.UpdatedAt)
 
+	if err == sql.ErrNoRows {
+		if sheet, _, ok := cdimage.SplitTrack(path); ok {
+			return db.cdTrackItem(sheet, path)
+		}
+	}
 	if err != nil {
 		return nil, err
 	}
+	return item, nil
+}
+
+// cdTrackItem is a CD image's track as a media item: its sheet's record, with the track's path, title,
+// length and size.
+func (db *DB) cdTrackItem(sheet, path string) (*models.MediaItem, error) {
+	item, err := db.GetMediaItem(sheet)
+	if err != nil {
+		return nil, err
+	}
+	t, err := db.MusicTrack(path)
+	if err != nil {
+		return nil, err
+	}
+	item.Path, item.Name, item.Duration = path, t.Title, t.Duration
+	item.Size, item.MimeType = int64(t.Duration*cdimage.BytesPerSecond), "audio/flac"
 	return item, nil
 }
 
@@ -490,7 +512,7 @@ func (db *DB) DeleteMediaItem(path string) error {
 		_, err = db.mediaConn.Exec("DELETE FROM media_added WHERE path = ?", path)
 	}
 	if err == nil {
-		_, err = db.mediaConn.Exec("DELETE FROM music_tracks WHERE path = ?", path)
+		_, err = db.mediaConn.Exec("DELETE FROM music_tracks WHERE path = ?1 OR image = ?1", path)
 		db.musicVersion.Add(1)
 	}
 	return err

@@ -274,7 +274,11 @@ func placeholderTag(v string) bool {
 
 // CleanTags reads a stored track's placeholder tags as missing, filling them from its file's name
 // (tracks stored before placeholders were known).
+// A CD image's tracks have no tags: their names are the scanner's (CDTracks), kept.
 func CleanTags(t *models.MusicTrack) {
+	if t.Codec == CDCodec {
+		return
+	}
 	if clearPlaceholders(t) {
 		fillFromName(t)
 	}
@@ -344,7 +348,7 @@ func gainOf(s string) *float64 {
 
 // lossless says whether a codec keeps every sample (its bit depth is worth showing).
 func lossless(codec string) bool {
-	return codec == "flac" || codec == "alac" || codec == "ape" || codec == "wavpack" || codec == "tta" ||
+	return codec == "flac" || codec == "alac" || codec == CDCodec || codec == "ape" || codec == "wavpack" || codec == "tta" ||
 		strings.HasPrefix(codec, "pcm_") || strings.HasPrefix(codec, "dsd_") || codec == "mlp" || codec == "truehd"
 }
 
@@ -395,6 +399,8 @@ func codecLabel(codec string) string {
 		return "FLAC"
 	case codec == "alac":
 		return "ALAC"
+	case codec == CDCodec:
+		return "CD"
 	case codec == "mp3":
 		return "MP3"
 	case codec == "aac":

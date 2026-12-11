@@ -841,8 +841,10 @@ function shuffled(list) {
 // Folder view: an audio file plays with the folder's audio files after it as the queue.
 function playFolderAudio(item) {
     const files = state.mediaItems.filter(i => i.type === 'audio');
-    const tracks = files.map(f => ({ path: f.path, title: f.name.replace(/\.[^.]+$/, ''), duration: f.duration, format: f.format,
-        cover: '', artist: '', album: '' }));
+    // A CD image's tracks ("01 Title", no extension) come as FLAC
+    const cd = f => /^CD\b/.test(f.format || '');
+    const tracks = files.map(f => ({ path: f.path, title: cd(f) ? f.name : f.name.replace(/\.[^.]+$/, ''), duration: f.duration,
+        format: f.format, codec: cd(f) ? 'cdda' : undefined, cover: '', artist: '', album: '' }));
     playTracks(tracks, Math.max(0, files.indexOf(item)), { lib: state.libraryId });
 }
 
@@ -889,8 +891,14 @@ function playsOriginal(t) {
 
 function trackUrl(t, start = 0) {
     let url = `${API_BASE}/api/media/stream?path=${encodeURIComponent(api.encodePath(t.path))}&auto-transcode=0`;
-    if (playsOriginal(t)) return { url, transcoded: false };
     const q = musicQuality();
+    if (t.codec === 'cdda' && q === 'original' && !t.failed && audioEl().canPlayType('audio/flac') !== '') {
+        // A CD image's track has no file of its own: it comes as FLAC, seeked by restarting
+        url += '&audiocodec=flac';
+        if (start > 0) url += `&start=${start.toFixed(3)}`;
+        return { url, transcoded: true };
+    }
+    if (playsOriginal(t)) return { url, transcoded: false };
     url += `&audiocodec=aac&bitrate=${q === 'original' ? '256k' : q}`;
     if (start > 0) url += `&start=${start.toFixed(3)}`;
     return { url, transcoded: true };

@@ -195,7 +195,7 @@ func DiskPathIn(libs []MediaPath, client string) (string, MediaPath, bool) {
 			if !Answers(p) {
 				continue
 			}
-			if _, err := os.Lstat(p); err == nil {
+			if onDisk(p) {
 				return p, lib, true
 			}
 		}
@@ -230,7 +230,7 @@ func FormerDiskPath(client string) (string, bool) {
 		if !Answers(p) {
 			continue
 		}
-		if _, err := os.Lstat(p); err == nil {
+		if onDisk(p) {
 			return p, true
 		}
 	}

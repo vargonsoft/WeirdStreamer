@@ -19,6 +19,7 @@ import (
 
 	_ "golang.org/x/image/webp"
 
+	"github.com/weirdstreamer/server/internal/cdimage"
 	"github.com/weirdstreamer/server/internal/config"
 	"github.com/weirdstreamer/server/internal/database"
 	"github.com/weirdstreamer/server/internal/fileio"
@@ -277,6 +278,18 @@ func (s *Scanner) scanDirectory(lib config.MediaPath, root string, processed *in
 		case "document":
 			item.ThumbnailURL = s.generateDocThumbnail(path)
 		case "audio":
+			if cdimage.IsSheet(path) { // a CD image: its sheet's row, and a track row per track
+				tracks, disc, err := CDTracks(path)
+				if err != nil {
+					log.Printf("[SCAN] Can't read %s: %v", path, err)
+					break
+				}
+				item.Duration, item.Format = disc.Seconds(), "CD"
+				if err := s.db.SaveMediaItem(item); err != nil {
+					return err
+				}
+				return s.db.ReplaceDiscTracks(path, tracks)
+			}
 			track, err := ProbeAudio(path)
 			if err != nil {
 				log.Printf("[SCAN] Can't read %s: %v", path, err)

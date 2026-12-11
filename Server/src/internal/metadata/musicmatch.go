@@ -205,6 +205,9 @@ func (m *MusicMatcher) find(ctx context.Context, a *media.MusicAlbum) (*models.M
 			return nil, "", 0, err
 		}
 	}
+	if r, err := m.byDiscID(ctx, a); err != nil || r != nil {
+		return r, "disc ID", 1, err
+	}
 	var candidates []Candidate
 	if a.TagTitle != "" {
 		var err error

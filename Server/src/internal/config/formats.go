@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/weirdstreamer/server/internal/cdimage"
 	"github.com/weirdstreamer/server/internal/fileio"
 )
 
@@ -21,6 +22,15 @@ func MediaType(path string) string {
 	}
 	if IsDVDFolder(path) {
 		return "video" // a DVD's VIDEO_TS folder, played as a disc
+	}
+	if _, _, ok := cdimage.SplitTrack(path); ok {
+		return "audio" // a CD image's track
+	}
+	if cdimage.IsSheet(path) {
+		if IsAudioCD(path) {
+			return "audio" // a CD image, listed as an album of its tracks
+		}
+		return ""
 	}
 	m := GlobalConfig.Media
 	ext := strings.ToLower(filepath.Ext(path))
@@ -52,6 +62,43 @@ func (m MediaConfig) AudioFormats() []string {
 		return m.SupportedAudioFormats
 	}
 	return DefaultAudioFormats
+}
+
+// onDisk says whether a disk path is there: a CD image's track is when its sheet is.
+func onDisk(p string) bool {
+	if sheet, _, ok := cdimage.SplitTrack(p); ok {
+		p = sheet
+	}
+	_, err := os.Lstat(p)
+	return err == nil
+}
+
+type sheetCheck struct {
+	size    int64
+	modTime time.Time
+	ok      bool
+}
+
+var sheetChecks sync.Map // path → sheetCheck
+
+// IsAudioCD reports whether a .toc or .cue is an audio CD image the server plays (cdimage.Load: one
+// .bin beside it, every track audio). A bare name isn't. Remembered per path until the sheet changes.
+func IsAudioCD(path string) bool {
+	if !cdimage.IsSheet(path) || !filepath.IsAbs(path) {
+		return false
+	}
+	info, err := os.Stat(path)
+	if err != nil || info.IsDir() {
+		return false
+	}
+	if c, ok := sheetChecks.Load(path); ok {
+		if c := c.(sheetCheck); c.size == info.Size() && c.modTime.Equal(info.ModTime()) {
+			return c.ok
+		}
+	}
+	_, err = cdimage.Load(path)
+	sheetChecks.Store(path, sheetCheck{info.Size(), info.ModTime(), err == nil})
+	return err == nil
 }
 
 // IsAudio reports whether a file has one of the audio extensions.

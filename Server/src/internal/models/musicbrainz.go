@@ -19,6 +19,7 @@ type MBRelease struct {
 	Genres          []MBGenre      `json:"genres,omitempty"`
 	Media           []MBMedium     `json:"media,omitempty"`
 	LabelInfo       []MBLabelInfo  `json:"label-info,omitempty"`
+	Barcode         string         `json:"barcode,omitempty"`
 	CoverArtArchive struct {
 		Front bool `json:"front"`
 		Count int  `json:"count"`
@@ -63,6 +64,9 @@ type MBMedium struct {
 	Title      string    `json:"title,omitempty"`
 	TrackCount int       `json:"track-count"`
 	Tracks     []MBTrack `json:"tracks,omitempty"`
+	Discs      []struct {
+		ID string `json:"id"`
+	} `json:"discs,omitempty"` // the disc IDs read from copies of it
 }
 
 type MBTrack struct {
@@ -73,9 +77,10 @@ type MBTrack struct {
 	Length       int        `json:"length,omitempty"` // milliseconds
 	ArtistCredit []MBCredit `json:"artist-credit,omitempty"`
 	Recording    struct {
-		ID     string `json:"id"`
-		Title  string `json:"title,omitempty"`
-		Length int    `json:"length,omitempty"`
+		ID     string   `json:"id"`
+		Title  string   `json:"title,omitempty"`
+		Length int      `json:"length,omitempty"`
+		ISRCs  []string `json:"isrcs,omitempty"`
 	} `json:"recording"`
 }
 
