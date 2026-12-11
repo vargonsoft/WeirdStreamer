@@ -549,6 +549,12 @@ func (s *Streamer) runTranscodeAs(w http.ResponseWriter, r *http.Request, filePa
 		log.Printf("Client disconnected from transcode for: %s\n", filePath)
 		return nil
 	}
+	if err != nil && strings.HasPrefix(contentType, "audio/") {
+		// A converted track is fetched whole and kept (the iPhone's MusicCache): a clean end would pass a
+		// track cut short for a whole one, so the connection is cut instead.
+		log.Printf("[TRANSCODE] Cut off a converted track that failed partway (%s): %v", filePath, err)
+		panic(http.ErrAbortHandler)
+	}
 	return err
 }
 

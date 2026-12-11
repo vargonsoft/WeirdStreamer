@@ -326,7 +326,7 @@ private fun TvTrackRow(music: MusicBrowser, track: MusicTrack, number: String?, 
     Row(
         Modifier.fillMaxWidth()
             .onFocusChanged { focused = it.isFocused }
-            .onHoldOk(if (track.missing) null else onHold)
+            .onHoldOk(onHold) // a missing track's menu has only the playlist's items
             .tvClickable(shape = RoundedCornerShape(8.dp), focusedScale = 1f, borderWidth = 0.dp) { if (!track.missing) onClick() }
             .background(if (focused) spec.focusColor.takeOrElse { Color.White } else Color.Transparent, RoundedCornerShape(8.dp))
             .padding(horizontal = 14.dp, vertical = 8.dp),
@@ -485,14 +485,17 @@ private fun TvTracksMenu(music: MusicBrowser, menu: TvMusicMenu.Tracks, onDismis
     val t = menu.tracks.first()
     val playlist = music.page as? MusicPage.Playlist
     val n = playlist?.data?.tracks?.size ?: 0
+    val i = menu.playlistIndex
+    if (t.missing && (playlist == null || i == null)) { onDismiss(); return }
     TvMenuDialog(menu.title, buildList {
-        add("Play next" to { music.playNext(menu.tracks) })
-        add("Add to queue" to { music.addToQueue(menu.tracks) })
-        add("Add to playlist" to { onAdd(menu.tracks) })
-        if (t.albumId.isNotEmpty() && (music.page as? MusicPage.Album)?.id != t.albumId && (t.libraryId == null || t.libraryId == music.lib)) {
-            add("Go to album" to { music.openAlbum(t.albumId) })
+        if (!t.missing) {
+            add("Play next" to { music.playNext(menu.tracks) })
+            add("Add to queue" to { music.addToQueue(menu.tracks) })
+            add("Add to playlist" to { onAdd(menu.tracks) })
+            if (t.albumId.isNotEmpty() && (music.page as? MusicPage.Album)?.id != t.albumId && (t.libraryId == null || t.libraryId == music.lib)) {
+                add("Go to album" to { music.openAlbum(t.albumId) })
+            }
         }
-        val i = menu.playlistIndex
         if (playlist != null && i != null) {
             if (i > 0) add("Move up" to { music.movePlaylistTrack(playlist, i, i - 1) })
             if (i < n - 1) add("Move down" to { music.movePlaylistTrack(playlist, i, i + 1) })

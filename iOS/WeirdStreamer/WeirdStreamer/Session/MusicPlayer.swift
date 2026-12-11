@@ -69,6 +69,7 @@ final class MusicPlayer {
     @ObservationIgnored private var ended = false
     @ObservationIgnored private var retried: Set<Int> = [] // entries whose original failed, tried converted
     @ObservationIgnored private var artwork: (url: URL, art: MPMediaItemArtwork)?
+    @ObservationIgnored private var playingWhenInterrupted = false
 
     private init() {
         player.actionAtItemEnd = .advance
@@ -91,12 +92,27 @@ final class MusicPlayer {
         center.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] note in
             let type = (note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt).flatMap(AVAudioSession.InterruptionType.init)
             let options = (note.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt).map(AVAudioSession.InterruptionOptions.init)
-            MainActor.assumeIsolated {
-                // A call ended: go on if it was playing (the player paused itself when it began)
-                if type == .ended, options?.contains(.shouldResume) == true, self?.current != nil { self?.resume() }
-            }
+            MainActor.assumeIsolated { self?.interrupted(began: type == .began, resume: options?.contains(.shouldResume) == true) }
+        }
+        center.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { [weak self] note in
+            let reason = (note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt).flatMap(AVAudioSession.RouteChangeReason.init)
+            // Headphones unplugged: the player paused itself
+            guard reason == .oldDeviceUnavailable else { return }
+            MainActor.assumeIsolated { self?.pause() }
         }
         setUpRemoteCommands()
+    }
+
+    /// A call, Siri or another app's audio paused the player (`began`); when it's over, music that was
+    /// playing goes on if the system says so.
+    private func interrupted(began: Bool, resume shouldResume: Bool) {
+        if began {
+            playingWhenInterrupted = playing
+            if playing { pause() }
+        } else if shouldResume, playingWhenInterrupted, current != nil {
+            playingWhenInterrupted = false
+            resume()
+        }
     }
 
     // MARK: What plays as it is
@@ -182,7 +198,9 @@ final class MusicPlayer {
     }
 
     private func insert(_ client: ServerClient, library: String?, _ tracks: [MusicTrack], next: Bool) {
-        guard !queue.isEmpty, self.client?.baseURL == client.baseURL else {
+        // Another server or account starts a new queue (its sign-in and play reports are the queue's)
+        guard !queue.isEmpty, self.client?.baseURL == client.baseURL,
+              self.client?.claims.username == client.claims.username else {
             play(client, library: library, tracks)
             return
         }
@@ -296,7 +314,16 @@ final class MusicPlayer {
             index -= 1
             prepareNext()
         } else if i == index {
-            load(min(i, queue.count - 1), play: playing)
+            if i < queue.count {
+                load(i, play: playing)
+            } else { // it was the last: played to the end
+                loadToken += 1
+                player.removeAllItems()
+                items = [:]
+                index = queue.count - 1
+                loading = false
+                finished()
+            }
         } else {
             prepareNext()
         }
@@ -349,6 +376,7 @@ final class MusicPlayer {
         index = i
         position = 0
         ended = false
+        reported.remove(e.key)
         player.removeAllItems()
         items = [:]
         updateNowPlaying()
@@ -410,10 +438,7 @@ final class MusicPlayer {
             if let n = upcoming, n != index || repeatMode == .one {
                 load(n, play: playing) // its conversion wasn't there yet
             } else {
-                ended = true
-                playing = false
-                position = 0
-                updateNowPlaying()
+                finished()
             }
             return
         }
@@ -421,6 +446,7 @@ final class MusicPlayer {
         if i != index || repeatMode == .one {
             index = i
             position = 0
+            reported.remove(key)
             updateNowPlaying()
             prepareNext()
         }
@@ -449,7 +475,15 @@ final class MusicPlayer {
         }
         error = "Couldn't play \(e.track.title)" + (message.map { ": \($0)" } ?? "")
         guard i == index else { return }
-        if i + 1 < queue.count { load(i + 1, play: true) } else { playing = false; ended = true }
+        if i + 1 < queue.count { load(i + 1, play: true) } else { finished() }
+    }
+
+    /// The queue played to its end: Play starts it again from the top.
+    private func finished() {
+        ended = true
+        playing = false
+        position = 0
+        updateNowPlaying()
     }
 
     // Position every half second; a play counts once half the track (or 4 minutes) has played

@@ -472,9 +472,13 @@ Where it differs from the plan above:
   ALAC, FLAC, AC-3, E-AC-3, PCM); the rest are converted, lossless ones (`cdda` among them) to FLAC and the others to
   AAC 256k. AVPlayer can't stream a transcode, whose length isn't known while it's made, so a converted track is
   fetched whole into `Caches/music` first (`MusicCache`: named by a hash of the server, path and conversion, kept under
-  1 GB, the next track fetched while this one plays) and then seeks as a file. An original that fails is tried once
-  converted (`fallback`: by codec, else the name's extension). Starting a video or the Guide pauses the music, and a
-  title page's theme music doesn't start over music playing (on Android too).
+  1 GB, the next track fetched while this one plays) and then seeks as a file. A conversion that fails partway has its
+  connection cut by the server (`runTranscodeAs`, audio only), so a short file is never kept as whole. An original that
+  fails is tried once converted (`fallback`: by codec, else the name's extension; Android's `onPlayerError` too, for a
+  folder's file whose codec isn't known). A call, Siri or unplugged headphones pause it as paused, and the end of a call
+  resumes it only if it was playing. Starting a video or the Guide pauses the music, and a title page's theme music
+  doesn't start over music playing (on Android too). Adding to the queue from another account starts a new queue, and
+  each listen of a track (Repeat one included) counts as a play.
 - **Browsing** (`Session/MusicBrowser.swift`): `MusicBrowser` as Android's (tabs kept per library, sorts, the page
   stack, playlist changes), `AppModel.music` while a music library is in Library view; `goToMusic` for now playing's
   Album and Artist; Back (the edge swipe) pops pages. `MusicFix` is the Fix sheet's model (MusicBrainz calls wait up to

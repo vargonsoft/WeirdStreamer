@@ -37,8 +37,13 @@ import kotlinx.coroutines.launch
  * [Entry.offset] is where in the track it starts.
  */
 object MusicPlayer {
-    /** A track in the queue. [key] is its place's own (a track can be queued twice). */
-    class Entry(val key: Long, val track: MusicTrack, val transcoded: Boolean, var offset: Double = 0.0)
+    /**
+     * A track in the queue. [key] is its place's own (a track can be queued twice). [query] is the stream's
+     * conversion ("" plays the original), chosen when it's queued and changed when the original fails.
+     */
+    class Entry(val key: Long, val track: MusicTrack, var query: String, var offset: Double = 0.0) {
+        val transcoded: Boolean get() = query.isNotEmpty()
+    }
 
     var queue by mutableStateOf<List<Entry>>(emptyList())
         private set
@@ -75,6 +80,8 @@ object MusicPlayer {
     private var unshuffled: List<Entry>? = null
     private var nextKey = 1L
     private var reported = mutableSetOf<Long>()
+    private val retried = mutableSetOf<Long>() // entries whose original failed, tried converted
+    private var lastKey: Long? = null // the entry the player was on
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var ticker: Job? = null
     private lateinit var appContext: Context
@@ -123,13 +130,21 @@ object MusicPlayer {
         }
     }
 
+    /** The conversion for a track whose original wouldn't play: by its codec, else its name's extension. */
+    private fun fallback(t: MusicTrack): String {
+        val ext = t.path.substringAfterLast('/').substringAfterLast('.', "").lowercase()
+        val lossless = lossless(t.codec) ||
+            (t.codec.isEmpty() && ext in setOf("flac", "wav", "aif", "aiff", "ape", "wv", "tta", "dsf", "dff", "m4a", "alac"))
+        return if (lossless) "&audiocodec=flac" else "&audiocodec=aac&bitrate=256k"
+    }
+
     private fun encode(path: String) = Base64.encodeToString(path.toByteArray(), Base64.NO_WRAP)
 
     private fun mediaItem(e: Entry): MediaItem {
         val repo = server
         val t = e.track
         var url = repo?.absoluteUrl("/api/media/stream?path=${Uri.encode(encode(t.path))}&auto-transcode=0") ?: ""
-        url += transcodeQuery(t)
+        url += e.query
         if (e.transcoded && e.offset > 0) url += "&start=" + String.format(java.util.Locale.US, "%.3f", e.offset)
         val cover = t.cover?.let { repo?.absoluteUrl("$it&size=600") }
         return MediaItem.Builder()
@@ -150,7 +165,7 @@ object MusicPlayer {
     }
 
     private fun entries(tracks: List<MusicTrack>): List<Entry> = tracks.filter { !it.missing }.map {
-        Entry(nextKey++, it, transcoded = transcodeQuery(it).isNotEmpty())
+        Entry(nextKey++, it, query = transcodeQuery(it))
     }
 
     // ---- The controller ----
@@ -184,10 +199,36 @@ object MusicPlayer {
             sync(player)
         }
 
-        override fun onPlayerError(e: androidx.media3.common.PlaybackException) {
-            error = "Couldn't play ${current?.track?.title ?: "the track"}: ${e.errorCodeName}"
-            // Go on with the next one, as a CD player skips a bad track
+        override fun onMediaItemTransition(item: MediaItem?, reason: Int) {
+            if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED) return // a seek's new item, a reorder
             val c = controller ?: return
+            val key = item?.mediaId?.toLongOrNull()
+            // A converted track sought in starts from its beginning when it plays again
+            val left = queue.firstOrNull { it.key == lastKey }
+            val again = reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT
+            val reset = if (again) queue.firstOrNull { it.key == key } else left?.takeIf { it.key != key }
+            if (reset != null && reset.offset > 0) {
+                reset.offset = 0.0
+                val i = queue.indexOf(reset)
+                if (i in 0 until c.mediaItemCount) c.replaceMediaItem(i, mediaItem(reset))
+            }
+            lastKey = key
+            key?.let { reported -= it } // each listen counts
+        }
+
+        override fun onPlayerError(e: androidx.media3.common.PlaybackException) {
+            val c = controller ?: return
+            val now = current
+            // An original that won't play is tried once converted (a folder's WMA or APE, whose codec isn't known)
+            if (now != null && !now.transcoded && retried.add(now.key) && index in 0 until c.mediaItemCount) {
+                now.query = fallback(now.track)
+                c.replaceMediaItem(index, mediaItem(now))
+                c.prepare()
+                c.play()
+                return
+            }
+            error = "Couldn't play ${now?.track?.title ?: "the track"}: ${e.errorCodeName}"
+            // Go on with the next one, as a CD player skips a bad track
             if (c.hasNextMediaItem()) {
                 c.seekToNextMediaItem()
                 c.prepare()
@@ -249,6 +290,8 @@ object MusicPlayer {
         unshuffled = null
         shuffled = false
         reported.clear()
+        retried.clear()
+        lastKey = list[first].key
         queue = list
         index = first
         error = null
@@ -276,7 +319,8 @@ object MusicPlayer {
 
     private fun insert(context: Context, repo: ServerRepository, library: String?, tracks: List<MusicTrack>, next: Boolean) {
         appContext = context.applicationContext
-        if (queue.isEmpty() || server?.absoluteUrl("/") != repo.absoluteUrl("/")) {
+        // Another server or account starts a new queue (its sign-in and play reports are the queue's)
+        if (queue.isEmpty() || server?.absoluteUrl("/") != repo.absoluteUrl("/") || server?.signedInAs()?.first != repo.signedInAs().first) {
             play(context, repo, library, tracks)
             return
         }
