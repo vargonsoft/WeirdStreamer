@@ -198,8 +198,8 @@ fun ServerSettingsTab(server: ServerRepository, onPlay: (path: String, name: Str
         else -> LazyColumn(contentPadding = PaddingValues(16.dp)) {
             item { SectionTitle("Libraries") }
             item {
-                Text("The home screen shows the libraries in this order, TV Shows and Movies first; the arrows move one. " +
-                    "A library can have several folders. Each one shows as a separate folder or merges with the others.",
+                Text("Libraries appear on the home screen in this order, with TV Shows, Movies and Music first. The arrows " +
+                    "change the order. A library can have several folders. Each folder shows separately or merges with the others.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(bottom = 8.dp))
                 Message(libs.message?.first, libs.message?.second ?: false)

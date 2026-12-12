@@ -846,8 +846,8 @@ destination that isn't connected, or a failed install, makes it exit non-zero.
   thumbnails stay until they're regenerated. A file whose thumbnail failed isn't tried again until its size or time
   changes (or a restart, or Regenerate Thumbnails), except one the server couldn't open or read (`CheckReadable`:
   refused, gone, the share failing), which is checked each time, so fixing its permissions brings its thumbnail.
-- **The home screen's libraries** (web `renderMedia`, Android `HomeTiles`, iPhone `FileBrowserScreen`): the TV
-  Shows and Movies libraries come first, in config.yml's order (each client keeps the order the server listed them in; Settings' library list moves them: arrows on the web, phone and iPhone, the TV library dialog's Place in the list, `/api/admin/libraries/order`; `config/file.go` keeps the comment above the first library at the top), each with its kind's icon on its folder (Material movie and
+- **The home screen's libraries** (web `renderMedia`, Android `HomeTiles`, iPhone `FileBrowserScreen`): the typed
+  libraries (TV Shows, Movies and Music) come first, in config.yml's order (each client keeps the order the server listed them in; Settings' library list moves them: arrows on the web, phone and iPhone, the TV library dialog's Place in the list, `/api/admin/libraries/order`; `config/file.go` keeps the comment above the first library at the top), each with its kind's icon on its folder (Material movie and
   TV; in a corner badge over a folder picture; the browse response's `library_type`), then the Guide's tile,
   then the other libraries from the next row, also in config.yml's order (the TV's grid fills the row with empty cells, as it
   moves focus by index; the phone's grid spans a break; the iPhone draws two grids).
@@ -1141,7 +1141,7 @@ What's built (server):
   - Each logo has its own font. The server only draws the channel's number, in Liberation Sans Bold
     (`logofont/`, OFL). A solid holder takes the digits reversed (`reversePath`), so they cut it.
 - **Web** (`js/guide.js`, loaded after app.js and using its helpers): on the home screen the Guide is a
-  folder-sized tile after the TV Shows and Movies libraries (`createGuideTile`, placed by `renderMedia`); on a
+  folder-sized tile after the typed libraries (TV Shows, Movies and Music) (`createGuideTile`, placed by `renderMedia`); on a
   library's own page `createGuideRow` puts a Guide button just above the folders. The Guide is a screen like Settings
   (`SCREENS.guide`). A screen's history entry keeps what it shows (`pushScreenHistory`: Settings' `tab`, kept by
   `selectSettingsTab`; the Guide's `guideLib`), so a reload or Forward opens it again as it was, over the view the URL names.
@@ -1157,7 +1157,7 @@ What's built (server):
     Down change channel in full screen.
   - Settings' Guide tab (`loadGuideSettings` in `guide.js`): typed channels, prime time, the weather ZIP and the voice-over tester.
 - **Android** (`Guide.kt`: `GuideModel`, `GuidePlayer`, the cards; `TvGuide.kt`, `PhoneGuide.kt`):
-  - On the home screen the Guide is a tile after the TV Shows and Movies libraries (`HomeTiles`; `guideRow`
+  - On the home screen the Guide is a tile after the typed libraries (TV Shows, Movies and Music) (`HomeTiles`; `guideRow`
     is "" there); on a library's own page it's the last of the rows above the folders (`MediaViewModel.guideRow`,
     from `/api/guide/available`): a button in `TvContinueRow` and `PhoneContinueRow`. `openGuide` sets
     `guideOpen`, which `MainActivity` shows instead of the browser.
@@ -1294,7 +1294,7 @@ What's built (server):
   Plan again from now (asked first; only by hand, `POST /api/admin/guide/replan`, `Service.Replan`) plans every channel
   again from its next program, the next 6 hours too; what each airs now stays.
 - **iPhone** (`Session/Guide.swift`: `GuideModel`; `Views/GuideView.swift`: `GuideScreen`), as the phone's:
-  - On the home screen the Guide is a tile after the TV Shows and Movies libraries (`GuideTile`, `GuideRow` in
+  - On the home screen the Guide is a tile after the typed libraries (TV Shows, Movies and Music) (`GuideTile`, `GuideRow` in
     `FileBrowserScreen`); on a library's own page its button ends `ContinueRows` (`AppModel.guideRow`); `openGuide` sets `guideOpen`, which
     `RootView` shows as a full-screen cover. The last channel is kept per server and Guide (`UserDefaults`).
   - An item plays as is (`OriginalLoader`, seeked) where `OfflinePlayback` says the phone plays it, else

@@ -5,7 +5,7 @@ import SwiftUI
 // edit (name, type, folders added typed or picked and moved or removed, groups, its rows, the Guide's switches).
 // Every change is saved on the server at once (/api/admin/libraries), which answers with every library.
 
-let libraryTypes = [("", "No type"), ("movie", "Movies"), ("tv", "TV Shows")]
+let libraryTypes = [("", "No type"), ("movie", "Movies"), ("tv", "TV Shows"), ("music", "Music")]
 
 /// A library being edited: `source` is the library as the server has it (nil for a new one).
 struct LibraryDraft: Identifiable {
@@ -77,7 +77,7 @@ struct LibrariesSection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             SectionTitle(text: "Libraries")
-            Text("Libraries appear on the home screen in this order, with TV Shows and Movies first. The arrows change the order. A library can have several folders. Each folder shows separately or merges with the others.")
+            Text("Libraries appear on the home screen in this order, with TV Shows, Movies and Music first. The arrows change the order. A library can have several folders. Each folder shows separately or merges with the others.")
                 .font(.caption).foregroundStyle(Palette.muted)
             MessageLine(message: message)
             ForEach(Array(list.enumerated()), id: \.element.id) { i, l in card(l, index: i) }

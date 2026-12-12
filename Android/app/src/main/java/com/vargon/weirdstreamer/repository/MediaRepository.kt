@@ -46,8 +46,8 @@ data class FileItem(
     val fixable: Boolean = false, // a WS Server folder standing for one title, whose match an admin can fix
     val format: String? = null, // a WS Server video's: "4K · HEVC · Dolby Vision · TrueHD Atmos 7.1"
     val music: com.vargon.weirdstreamer.api.models.AudioTags? = null, // a WS Server audio file's tags
-    val libraryType: String? = null, // a WS Server library (the home screen's folders): "movie" or "tv"
-    val libraryOrder: Int = 0 // a WS Server library's place in the server's config (the home screen's order for TV Shows and Movies)
+    val libraryType: String? = null, // a WS Server library (the home screen's folders): "movie", "tv" or "music"
+    val libraryOrder: Int = 0 // a WS Server library's place in the server's config (the home screen's order for typed libraries)
 ) {
     /** What a folder view calls it: an audio file's song title from its tags, else its name. */
     val shownName: String get() = music?.title?.takeIf { it.isNotBlank() } ?: name

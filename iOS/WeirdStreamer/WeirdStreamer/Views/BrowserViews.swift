@@ -7,11 +7,11 @@ struct FileBrowserScreen: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        // The home screen: the TV Shows and Movies libraries first, the Guide's tile after them, then the
-        // others from the next row (Android's HomeTiles; the web's renderMedia).
+        // The home screen: typed libraries (TV Shows, Movies and Music) first, the Guide tile after them, then
+        // the others from the next row (Android's HomeTiles; the web's renderMedia).
         let all = model.filteredEntries
         let home = model.isServerRoot
-        let typed = home ? all.filter { $0.libraryType == "tv" || $0.libraryType == "movie" }
+        let typed = home ? all.filter { !($0.libraryType ?? "").isEmpty }
             .sorted { $0.libraryOrder < $1.libraryOrder } : [] // as config.yml lists them
         let rest = home ? all.filter { !typed.contains($0) }.sorted { $0.libraryOrder < $1.libraryOrder } : all.filter { !typed.contains($0) }
         let guide = home && model.guideRow == ""
@@ -406,7 +406,7 @@ struct IndexBar: View {
     }
 }
 
-/// The home screen's Guide: a tile like a library's folder, after the TV Shows and Movies libraries.
+/// The home screen's Guide: a tile like a library's folder, after the typed libraries (TV Shows, Movies and Music).
 struct GuideTile: View {
     @Environment(AppModel.self) private var model
 

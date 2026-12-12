@@ -329,8 +329,8 @@ fun TvServerTab(server: ServerRepository, first: FocusRequester, up: FocusReques
     }
 
     TvSectionTitle("Libraries")
-    TvNote("The home screen shows them in this order, TV Shows and Movies first. A library can have several folders, and " +
-        "each one shows as a separate folder or merges with the others.")
+    TvNote("Libraries appear on the home screen in this order, with TV Shows, Movies and Music first. A library can have " +
+        "several folders. Each folder shows separately or merges with the others.")
     libs.list.forEachIndexed { i, l ->
         val groups = if (l.groups.isEmpty()) "No groups (no one sees it)" else "Groups: ${l.groups.joinToString(", ")}"
         val problems = libraryProblems(l)

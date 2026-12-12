@@ -65,7 +65,7 @@ fun FolderPreview(url: String?, tint: Color, modifier: Modifier = Modifier, requ
                 .size(maxWidth * 0.72f, maxHeight * 0.44f)
                 .clip(RoundedCornerShape(minOf(maxWidth, maxHeight) * 0.04f))
         )
-        // A TV Shows or Movies library's kind: on the folder's front, or in a corner badge over its picture
+        // A typed library's kind (TV Shows, Movies or Music): on the folder's front, or in a corner badge over its picture
         val kindIcon = when (kind) {
             "tv" -> Icons.Default.Tv
             "movie" -> Icons.Default.Movie

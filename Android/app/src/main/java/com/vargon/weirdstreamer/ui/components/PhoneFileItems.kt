@@ -316,7 +316,7 @@ internal fun fixMatchTarget(viewModel: MediaViewModel, item: FileItem, isParent:
     else -> null
 }
 
-/** The home screen's Guide: a tile like a library's folder, after the TV Shows and Movies libraries. */
+/** The home screen's Guide: a tile like a library's folder, after the typed libraries (TV Shows, Movies and Music). */
 @Composable
 fun PhoneGuideTile(modifier: Modifier = Modifier, onClick: () -> Unit) {
     Card(

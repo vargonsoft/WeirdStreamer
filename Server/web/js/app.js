@@ -656,8 +656,8 @@ function renderMedia() {
     directoryList.innerHTML = '';
     mediaGrid.innerHTML = '';
     
-    // Render directories and media items in the same grid. On the home screen the TV Shows and Movies
-    // libraries come first, with the Guide's tile after them (createGuideTile, once the server says
+    // Render directories and media items in the same grid. On the home screen the typed libraries
+    // (TV Shows, Movies and Music) come first, with the Guide's tile after them (createGuideTile, once the server says
     // there's a Guide); the other libraries start the next row. All in config.yml's order.
     const home = !state.currentPath;
     document.querySelector('.tabs').hidden = home || state.view !== 'folders'; // the home screen has only libraries
@@ -3436,6 +3436,7 @@ const LIBRARY_TYPES = [
     { value: '', label: 'No type' },
     { value: 'movie', label: 'Movies' },
     { value: 'tv', label: 'TV Shows' },
+    { value: 'music', label: 'Music' },
 ];
 
 // Where a library's rows show: Continue Watching (continueWatchingMode, on by default), Recently

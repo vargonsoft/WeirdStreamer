@@ -20,7 +20,7 @@ struct FileEntry: Identifiable, Hashable {
     var fixable = false            // a folder standing for one title, whose match an admin can fix
     var format: String? = nil      // a video's: "4K · HEVC · Dolby Vision · TrueHD Atmos 7.1"
     var libraryType: String? = nil // a library on the home screen: "movie" or "tv"
-    var libraryOrder = 0           // a library's place in the server's config (the home screen's order for TV Shows and Movies)
+    var libraryOrder = 0           // a library's place in the server's config (the home screen's order for typed libraries)
     var music: AudioTags? = nil    // an audio file's tags
 
     var id: String { path }
@@ -873,7 +873,7 @@ final class AppModel {
 
     // MARK: Continue Watching and Recently Added
 
-    // (the home screen's Guide is a tile after its TV Shows and Movies libraries; a library's own page has a Guide row)
+    // (the home screen's Guide is a tile after its typed libraries (TV Shows, Movies and Music); a library's own page has a Guide row)
     var hasTopRows: Bool { !continueItems.isEmpty || !newRows.isEmpty || !(guideRow ?? "").isEmpty }
 
     func openGuide(_ library: String) {

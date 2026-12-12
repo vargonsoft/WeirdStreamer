@@ -357,7 +357,7 @@ private fun PhoneFileBrowserScreen(viewModel: MediaViewModel) {
     PhoneResumeDialog(viewModel)
     
     // The A–Z strip: folders' letters, then files'.
-    // The home screen leads with the TV Shows and Movies libraries and the Guide's tile (HomeTiles).
+    // The home screen leads with the typed libraries (TV Shows, Movies and Music) and the Guide's tile (HomeTiles).
     val shown = remember(items, viewModel.isGridView, viewModel.atFrontPage, viewModel.guideRow) {
         homeItems(viewModel, items, if (viewModel.isGridView) 0 else null)
     }
@@ -612,6 +612,6 @@ private fun PhoneAuthDialog(host: String, onDismiss: () -> Unit, initialUsername
     )
 }
 
-/** The home screen's libraries as HomeTiles arranges them (TV Shows and Movies, the Guide, then the rest); elsewhere [items]. */
+/** The home screen's libraries as HomeTiles arranges them (TV Shows, Movies and Music, the Guide, then the rest); elsewhere [items]. */
 private fun homeItems(viewModel: MediaViewModel, items: List<FileItem>, columns: Int?): List<FileItem> =
     if (viewModel.atFrontPage) HomeTiles.arrange(items, viewModel.guideRow == "", columns) else items

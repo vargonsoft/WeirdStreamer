@@ -234,7 +234,7 @@ internal fun jsonNames(names: List<String>) = JsonArray().apply { names.forEach 
 // How one of a library's folders is shown: a folder at its top level, or its contents there (merged)
 internal val folderShownOptions = listOf("folder" to "Show as a folder at the library\u2019s top level", "merge" to "Merge into the library\u2019s top level")
 
-internal val libraryTypes = listOf("" to "No type", "movie" to "Movies", "tv" to "TV Shows")
+internal val libraryTypes = listOf("" to "No type", "movie" to "Movies", "tv" to "TV Shows", "music" to "Music")
 
 // Where a library's Continue Watching and Recently Added rows show (continueWatchingMode, showNewAdditions),
 // and its titles on the Guide's channels (the Guide tab's Show in Guide)

@@ -67,7 +67,7 @@ async function createGuideRow(lib = '') {
     return section;
 }
 
-// The home screen's Guide: a folder-sized tile after the TV Shows and Movies libraries, when there's a Guide.
+// The home screen's Guide: a folder-sized tile after the typed libraries (TV Shows, Movies and Music), when there's a Guide.
 async function createGuideTile() {
     let available = false;
     try {
