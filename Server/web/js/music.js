@@ -65,7 +65,9 @@ const MUSIC_PAGES = {
 
 // An album's cover at size (300, 600 or 1200), "" when it has none.
 function coverUrl(cover, size = 300) {
-    return cover ? `${API_BASE}${cover}&size=${size}` : '';
+    if (!cover) return '';
+    if (!cover.startsWith('/api/music/cover')) return api.getThumbnailUrl(cover); // a folder's audio file's picture
+    return `${API_BASE}${cover}&size=${size}`;
 }
 
 function coverBox(cover, size, icon = 'album') {
@@ -845,8 +847,10 @@ function playFolderAudio(item) {
     const files = state.mediaItems.filter(i => i.type === 'audio');
     // A CD image's tracks ("01 Title", no extension) come as FLAC
     const cd = f => /^CD\b/.test(f.format || '');
-    const tracks = files.map(f => ({ path: f.path, title: cd(f) ? f.name : f.name.replace(/\.[^.]+$/, ''), duration: f.duration,
-        format: f.format, codec: cd(f) ? 'cdda' : undefined, cover: '', artist: '', album: '' }));
+    // Each file's tags as the scan read them (any library's), else its name
+    const tracks = files.map(f => ({ path: f.path, title: f.music?.title || (cd(f) ? f.name : f.name.replace(/\.[^.]+$/, '')),
+        duration: f.duration, format: f.format, codec: cd(f) ? 'cdda' : f.music?.codec, cover: f.thumbnail_url || '',
+        artist: f.music?.artist || '', album: f.music?.album || '' }));
     playTracks(tracks, Math.max(0, files.indexOf(item)), { lib: state.libraryId });
 }
 

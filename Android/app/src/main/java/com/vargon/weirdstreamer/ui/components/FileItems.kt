@@ -72,7 +72,7 @@ fun FileTileItem(item: FileItem, thumbnailUrl: String?, modifier: Modifier = Mod
     }
 
     TileItem(
-        title = item.name,
+        title = item.shownName,
         subtitle = subtitle,
         icon = when {
             isParent -> Icons.Default.SubdirectoryArrowLeft
@@ -268,7 +268,10 @@ fun FileRowItem(item: FileItem, thumbnailUrl: String?, modifier: Modifier = Modi
         }
         Spacer(modifier = Modifier.width(16.dp))
         Column {
-            Text(text = item.name, style = MaterialTheme.typography.bodyLarge)
+            Text(text = item.shownName, style = MaterialTheme.typography.bodyLarge)
+            item.byline.takeIf { it.isNotEmpty() }?.let {
+                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+            }
             // A video's format, between its name and its size and length
             item.format?.takeIf { it.isNotEmpty() }?.let {
                 Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)

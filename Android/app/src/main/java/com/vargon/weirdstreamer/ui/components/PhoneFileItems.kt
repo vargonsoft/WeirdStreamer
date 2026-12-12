@@ -85,7 +85,7 @@ fun PhoneFileRowItem(item: FileItem, modifier: Modifier = Modifier, onClick: () 
     }
 
     ListItem(
-        headlineContent = { Text(item.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        headlineContent = { Text(item.shownName, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         supportingContent = if (!item.isDirectory && !isParent) {
             {
                 val sizeStr = formatFileSize(item.size)
@@ -96,6 +96,7 @@ fun PhoneFileRowItem(item: FileItem, modifier: Modifier = Modifier, onClick: () 
                 }
                 val left = timeLeftText(playback, item.duration)
                 Column {
+                    item.byline.takeIf { it.isNotEmpty() }?.let { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                     // A video's format, above its size and length
                     item.format?.takeIf { it.isNotEmpty() }?.let { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                     Text(if (left != null) "$infoStr · $left" else infoStr)
@@ -261,7 +262,7 @@ fun PhoneFileTileItem(item: FileItem, modifier: Modifier = Modifier, onClick: ()
             }
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = item.name,
+                text = item.shownName,
                 style = MaterialTheme.typography.labelMedium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,

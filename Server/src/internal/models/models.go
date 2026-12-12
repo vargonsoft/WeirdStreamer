@@ -35,6 +35,18 @@ type MediaItem struct {
 
 	Metadata *ItemMetadata `json:"metadata,omitempty"` // TMDB info, for files in movie/tv libraries
 	Playback *Playback     `json:"playback,omitempty"` // the signed-in user's progress, for videos
+	Music    *AudioTags    `json:"music,omitempty"`    // an audio file's tags (any library's), once scanned
+}
+
+// AudioTags are what a folder listing says of an audio file from its tags (the scan's music_tracks): what the
+// players show and need to play it (its codec, for the original or a conversion; its loudness).
+type AudioTags struct {
+	Title     string   `json:"title,omitempty"`
+	Artist    string   `json:"artist,omitempty"`
+	Album     string   `json:"album,omitempty"`
+	Codec     string   `json:"codec,omitempty"`
+	TrackGain *float64 `json:"track_gain,omitempty"`
+	AlbumGain *float64 `json:"album_gain,omitempty"`
 }
 
 // Playback is where a user is in a video. Times are in seconds; UpdatedAt is Unix milliseconds.

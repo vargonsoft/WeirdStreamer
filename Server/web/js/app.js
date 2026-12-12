@@ -822,7 +822,7 @@ function createMediaElement(item, { cornerButtons = true, filmstrip = false } = 
     
     const name = document.createElement('div');
     name.className = 'media-name';
-    name.textContent = item.name;
+    name.textContent = item.music?.title || item.name; // an audio file: its song's title (the file's name on hover)
     name.title = item.name;
     
     const size = document.createElement('div');
@@ -833,6 +833,9 @@ function createMediaElement(item, { cornerButtons = true, filmstrip = false } = 
     }
     
     info.appendChild(name);
+    // An audio file's artist and album, from its tags
+    const byline = [item.music?.artist, item.music?.album].filter(Boolean).join(' · ');
+    if (byline) info.appendChild(el('div', 'media-format', byline));
     // A video's format ("4K · HEVC · Dolby Vision · TrueHD Atmos 7.1"), between its name and its size and length
     if (item.format) info.appendChild(formatLineEl(item.format, 'media-format'));
     info.appendChild(size);

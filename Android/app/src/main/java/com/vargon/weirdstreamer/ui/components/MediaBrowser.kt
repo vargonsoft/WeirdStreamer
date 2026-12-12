@@ -33,6 +33,7 @@ import androidx.compose.material.icons.filled.Collections
 import androidx.compose.material.icons.filled.CollectionsBookmark
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.FilterList
+import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Home
@@ -269,6 +270,7 @@ fun MediaBrowser(viewModel: MediaViewModel, onOpenSettings: () -> Unit) {
                                     ContentFilter.ALL -> Icons.Default.FilterList
                                     ContentFilter.IMAGE -> Icons.Default.Image
                                     ContentFilter.VIDEO -> Icons.Default.VideoLibrary
+                                    ContentFilter.AUDIO -> Icons.Default.MusicNote
                                     ContentFilter.PDF -> Icons.Default.PictureAsPdf
                                 },
                                 contentDescription = "Content Filter"

@@ -16,7 +16,7 @@ struct MusicCover: View {
         ZStack {
             Palette.raised
             Image(systemName: placeholder).font(.system(size: 26)).foregroundStyle(Palette.muted)
-            RemoteImage(relative: cover.map { $0.hasPrefix("file:") ? $0 : "\($0)&size=\(size)" }) // a download's own, as it is
+            RemoteImage(relative: cover.map { sizedCover($0, size) }) // a download's own, as it is
         }
         .aspectRatio(1, contentMode: .fit)
         .clipShape(round ? AnyShape(Circle()) : AnyShape(RoundedRectangle(cornerRadius: 6)))

@@ -54,7 +54,7 @@ import java.util.ArrayDeque
 import java.util.Properties
 
 enum class ContentFilter {
-    ALL, IMAGE, VIDEO, PDF
+    ALL, IMAGE, VIDEO, AUDIO, PDF
 }
 
 class MediaViewModel(application: Application) : AndroidViewModel(application) {
@@ -107,6 +107,7 @@ class MediaViewModel(application: Application) : AndroidViewModel(application) {
                 ContentFilter.ALL -> currentFiles
                 ContentFilter.IMAGE -> currentFiles.filter { it.isDirectory || isImage(it.path) }
                 ContentFilter.VIDEO -> currentFiles.filter { it.isDirectory || isVideo(it) }
+                ContentFilter.AUDIO -> currentFiles.filter { it.isDirectory || it.type == "audio" } // the server's (SMB shares: none)
                 ContentFilter.PDF -> currentFiles.filter { it.isDirectory || isPdf(it.path) }
             }
 
@@ -568,12 +569,21 @@ class MediaViewModel(application: Application) : AndroidViewModel(application) {
         val files = fileList.filter { !it.isDirectory && it.type == "audio" }
         val tracks = files.map { f ->
             val path = f.originalPath ?: f.path // a server's file: path is its stream's address, originalPath its client path
+            // its tags as the scan read them (any library's), else its name and folder
+            val tags = f.music
             com.vargon.weirdstreamer.api.models.MusicTrack(
-                path = path, title = f.name.substringBeforeLast('.').takeIf { path.substringAfterLast('/').toIntOrNull() == null } ?: f.name,
+                path = path,
+                title = tags?.title?.takeIf { it.isNotBlank() }
+                    ?: f.name.substringBeforeLast('.').takeIf { path.substringAfterLast('/').toIntOrNull() == null } ?: f.name,
+                artist = tags?.artist.orEmpty(),
                 duration = f.duration ?: 0.0,
+                format = f.format.orEmpty(),
                 // a CD image's track (<sheet>/<n>) is raw audio the server sends as FLAC
-                codec = if (Regex("\\.(toc|cue)/\\d+$", RegexOption.IGNORE_CASE).containsMatchIn(path)) "cdda" else "",
-                album = currentPathDisplayName ?: ""
+                codec = if (Regex("\\.(toc|cue)/\\d+$", RegexOption.IGNORE_CASE).containsMatchIn(path)) "cdda" else tags?.codec.orEmpty(),
+                album = tags?.album?.takeIf { it.isNotBlank() } ?: currentPathDisplayName ?: "",
+                cover = f.thumbnailUrl, // its embedded picture, else its folder's cover.jpg
+                trackGain = tags?.trackGain,
+                albumGain = tags?.albumGain
             )
         }
         val start = files.indexOfFirst { it.path == item.path }.coerceAtLeast(0)
@@ -1183,7 +1193,8 @@ class MediaViewModel(application: Application) : AndroidViewModel(application) {
         contentFilter = when (contentFilter) {
             ContentFilter.ALL -> ContentFilter.IMAGE
             ContentFilter.IMAGE -> ContentFilter.VIDEO
-            ContentFilter.VIDEO -> ContentFilter.PDF
+            ContentFilter.VIDEO -> ContentFilter.AUDIO
+            ContentFilter.AUDIO -> ContentFilter.PDF
             ContentFilter.PDF -> ContentFilter.ALL
         }
         viewModelScope.launch {

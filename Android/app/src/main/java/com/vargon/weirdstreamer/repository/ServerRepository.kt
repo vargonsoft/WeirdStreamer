@@ -351,6 +351,7 @@ class ServerRepository(
                                 originalPath = mediaItem.path,
                                 id = mediaItem.id,
                                 format = mediaItem.format,
+                                music = mediaItem.music,
                                 playback = mediaItem.playback
                             )
                         )

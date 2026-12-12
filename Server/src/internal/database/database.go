@@ -430,14 +430,21 @@ func (db *DB) FolderPreview(dir string) string {
 func (db *DB) FolderPreviewItem(dir string) (url, path string) {
 	// +type keeps SQLite on the path index: by the type's it read every photo and video in the
 	// database for each folder (22 ms with 145,000, a minute for a listing of many folders).
+	// Nearest first (the fewest separators), and there an album's cover by its name (media.CoverRank's), so a
+	// music folder shows cover.jpg rather than back.jpg; an audio file's embedded picture counts too.
 	lo, hi := under(dir)
 	err := db.mediaConn.QueryRow(`
 		SELECT thumbnail_url, path FROM (
-			SELECT path, thumbnail_url FROM media_items
-			WHERE path > ? AND path < ? AND thumbnail_url != '' AND +type IN ('image', 'video')
+			SELECT path, name, type, thumbnail_url FROM media_items
+			WHERE path > ? AND path < ? AND thumbnail_url != '' AND +type IN ('image', 'video', 'audio')
 			ORDER BY path LIMIT 200)
-		ORDER BY length(path) - length(replace(path, ?, '')), path LIMIT 1
-	`, lo, hi, sep).Scan(&url, &path) // nearest first: the fewest separators
+		ORDER BY length(path) - length(replace(path, ?, '')),
+			CASE WHEN type != 'image' THEN 9
+				WHEN lower(name) LIKE 'cover.%' THEN 0 WHEN lower(name) LIKE 'folder.%' THEN 1
+				WHEN lower(name) LIKE 'front.%' THEN 2 WHEN lower(name) LIKE 'album.%' THEN 3
+				WHEN lower(name) LIKE 'albumart.%' THEN 4 ELSE 9 END,
+			path LIMIT 1
+	`, lo, hi, sep).Scan(&url, &path)
 	if err != nil {
 		return "", ""
 	}

@@ -515,3 +515,35 @@ func (h *MediaHandler) MusicRecent(w http.ResponseWriter, r *http.Request) {
 	}
 	m.reply(w, map[string]any{"albums": m.albums(list)})
 }
+
+// addAudioTags gives a folder listing's audio files (disk paths, any library's) their tags as the scan read
+// them, and those without a picture of their own the folder's cover image (cover.jpg, folder.jpg…, as an
+// album's: media.CoverRank).
+func (h *MediaHandler) addAudioTags(items []models.MediaItem) {
+	cover, best := "", -1
+	for _, it := range items {
+		if it.Type != "image" || it.ThumbnailURL == "" {
+			continue
+		}
+		if r := media.CoverRank(it.Path); r >= 0 && (best < 0 || r < best) {
+			cover, best = it.ThumbnailURL, r
+		}
+	}
+	for i := range items {
+		it := &items[i]
+		if it.Type != "audio" {
+			continue
+		}
+		if t, err := h.db.MusicTrack(it.Path); err == nil {
+			artist := t.Artist
+			if artist == "" {
+				artist = t.AlbumArtist
+			}
+			it.Music = &models.AudioTags{Title: t.Title, Artist: artist, Album: t.Album, Codec: t.Codec,
+				TrackGain: t.TrackGain, AlbumGain: t.AlbumGain}
+		}
+		if it.ThumbnailURL == "" {
+			it.ThumbnailURL = cover
+		}
+	}
+}

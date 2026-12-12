@@ -1024,6 +1024,11 @@ goes. Built so far (server and web):
 - `/api/music/…` (`handlers/music.go`): albums, album, artists, artist, genres, songs, shuffle, cover (made on
   request into `artwork/music/`), recent and `POST played` (`music_plays`, users DB, by client path).
   `/api/library/new?by=library` gives a music library's newest `albums`.
+- Audio files in any library: the scan reads their tags too, and folder listings give each its `music` (title,
+  artist, album, codec, gains; `addAudioTags` in `handlers/music.go`) and, without an embedded picture, its folder's
+  cover image (`media.CoverRank`: cover, folder, front…); `FolderPreview` prefers those names. Every client's folder
+  view shows the title and "artist · album", plays a folder's songs with them (web `playFolderAudio`, Android and iPhone
+  `playAudioFile`), and has an Audio filter. Covers that aren't `/api/music/cover` take no `&size=` (`sizedCover`).
 - Streams: an audio file's original as it is; `audiocodec=flac`, or AAC (`audiocodec=aac`, `bitrate=` 64k to
   320k) in fragmented MP4 through the transcode cache (`media/musicstream.go`).
 - Web: `js/music.js`, loaded after app.js and guide.js: the views (`showMusic`, `?view=musicalbums…`), the

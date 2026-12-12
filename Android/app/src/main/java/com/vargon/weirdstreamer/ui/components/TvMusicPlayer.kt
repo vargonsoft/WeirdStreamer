@@ -80,7 +80,7 @@ import kotlinx.coroutines.android.awaitFrame
 // The TV's music player (docs/MUSIC.md, Clients): the mini player, a focusable row above every screen's
 // content while the queue has music, and the now-playing screen it opens, with the queue.
 
-private fun cover(t: MusicTrack?, size: Int): String? = t?.cover?.let { MusicPlayer.server?.absoluteUrl("$it&size=$size") }
+private fun cover(t: MusicTrack?, size: Int): String? = t?.cover?.let { MusicPlayer.server?.absoluteUrl(com.vargon.weirdstreamer.api.models.sizedCover(it, size)) }
 
 @Composable
 private fun TvIconButton(icon: ImageVector, description: String, modifier: Modifier = Modifier, tint: Color? = null, onClick: () -> Unit) {

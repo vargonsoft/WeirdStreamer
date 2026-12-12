@@ -89,7 +89,7 @@ fun musicTitle(music: MusicBrowser): String = when (val p = music.page) {
 }
 
 internal fun MusicBrowser.coverUrl(cover: String?, size: Int = 300): String? =
-    cover?.let { repo.absoluteUrl("$it&size=$size") }
+    cover?.let { repo.absoluteUrl(com.vargon.weirdstreamer.api.models.sizedCover(it, size)) }
 
 /** Shows the browser's notices and errors as toasts. */
 @Composable

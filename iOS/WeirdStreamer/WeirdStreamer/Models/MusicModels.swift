@@ -113,6 +113,22 @@ struct MusicArtistPage: Decodable {
 
 struct MusicGenreList: Decodable { var genres: [MusicGenre]? = nil }
 
+/// What a folder listing says of an audio file from its tags: what the players show, and its codec and loudness.
+struct AudioTags: Decodable, Hashable {
+    var title: String? = nil
+    var artist: String? = nil
+    var album: String? = nil
+    var codec: String? = nil
+    var trackGain: Double? = nil
+    var albumGain: Double? = nil
+}
+
+/// A cover at size pixels across: a music cover (/api/music/cover…) takes &size=; a download's own file, or a track
+/// played from a folder (its file's thumbnail: its embedded picture, or its folder's cover.jpg), is as it is.
+func sizedCover(_ cover: String, _ size: Int) -> String {
+    cover.hasPrefix("/api/music/cover") ? "\(cover)&size=\(size)" : cover
+}
+
 struct MusicTrackList: Decodable {
     var tracks: [MusicTrack]? = nil
     var total: Int? = nil

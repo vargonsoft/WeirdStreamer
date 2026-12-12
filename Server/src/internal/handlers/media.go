@@ -692,6 +692,7 @@ func (h *MediaHandler) BrowseDirectory(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	items = media.PairLivePhotos(items)
+	h.addAudioTags(items)
 
 	if h.meta != nil {
 		if absTarget, err := filepath.Abs(targetPath); err == nil {

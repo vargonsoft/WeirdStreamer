@@ -153,7 +153,7 @@ object MusicPlayer {
         if (local != null) url = Uri.fromFile(local).toString()
         val cover = (if (local != null) repo?.let { MusicDownloads.localCover(it.address, account(it), t.path) } else null)
             ?.let { Uri.fromFile(it).toString() }
-            ?: t.cover?.let { repo?.absoluteUrl("$it&size=600") }
+            ?: t.cover?.let { repo?.absoluteUrl(com.vargon.weirdstreamer.api.models.sizedCover(it, 600)) }
         return MediaItem.Builder()
             .setMediaId(e.key.toString())
             .setUri(url)

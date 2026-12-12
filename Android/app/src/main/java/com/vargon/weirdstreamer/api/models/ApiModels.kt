@@ -24,7 +24,18 @@ data class MediaItem(
     @SerializedName("updated_at") val updatedAt: String,
     @SerializedName("playback") val playback: Playback? = null,
     @SerializedName("live_video") val liveVideo: String? = null, // an Apple Live Photo's .MOV
-    @SerializedName("format") val format: String? = null // a video's: "4K · HEVC · Dolby Vision · TrueHD Atmos 7.1"
+    @SerializedName("format") val format: String? = null, // a video's: "4K · HEVC · Dolby Vision · TrueHD Atmos 7.1"
+    @SerializedName("music") val music: AudioTags? = null // an audio file's tags (any library's), once scanned
+)
+
+/** What a folder listing says of an audio file from its tags: what the players show, and its codec and loudness. */
+data class AudioTags(
+    @SerializedName("title") val title: String? = null,
+    @SerializedName("artist") val artist: String? = null,
+    @SerializedName("album") val album: String? = null,
+    @SerializedName("codec") val codec: String? = null,
+    @SerializedName("track_gain") val trackGain: Double? = null,
+    @SerializedName("album_gain") val albumGain: Double? = null
 )
 
 /** Where the signed-in user is in a video (seconds); position is 0 once it's been watched. */

@@ -165,6 +165,7 @@ fun PhoneMediaBrowser(viewModel: MediaViewModel, onOpenSettings: () -> Unit) {
                                 listOf(
                                     Triple(ContentFilter.ALL, "Everything", Icons.Default.FilterList),
                                     Triple(ContentFilter.VIDEO, "Videos", Icons.Default.VideoLibrary),
+                                    Triple(ContentFilter.AUDIO, "Audio", Icons.Default.MusicNote),
                                     Triple(ContentFilter.IMAGE, "Images", Icons.Default.Image),
                                     Triple(ContentFilter.PDF, "PDFs", Icons.Default.PictureAsPdf)
                                 ).forEach { (filter, label, icon) ->

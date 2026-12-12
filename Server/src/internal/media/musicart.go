@@ -32,9 +32,9 @@ func embeddedPicture(src, out string, size int) error { return scaledPicture(src
 // coverNames are an album folder's picture files, best first (by name without extension, any case).
 var coverNames = []string{"cover", "folder", "front", "album", "albumart", "thumbnail"}
 
-// coverRank says how good an image file is as its folder's album cover (lower is better), -1 when its
+// CoverRank says how good an image file is as its folder's album cover (lower is better), -1 when its
 // name isn't a cover's. Windows Media Player's AlbumArt_{…}_Large.jpg counts after the others.
-func coverRank(path string) int {
+func CoverRank(path string) int {
 	name := strings.ToLower(strings.TrimSuffix(filepath.Base(path), filepath.Ext(path)))
 	if r := slices.Index(coverNames, name); r >= 0 {
 		return r

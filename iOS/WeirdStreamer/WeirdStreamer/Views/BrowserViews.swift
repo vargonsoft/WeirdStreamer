@@ -107,7 +107,10 @@ struct FileRow: View {
                 }
                 .frame(width: 40, height: 40)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(item.name).font(.body).lineLimit(1)
+                    Text(item.shownName).font(.body).lineLimit(1)
+                    if !item.byline.isEmpty {
+                        Text(item.byline).font(.caption).foregroundStyle(Palette.muted).lineLimit(1)
+                    }
                     // A video's format, between its name and its size and length
                     if let format = item.format, !format.isEmpty {
                         Text(format).font(.caption).foregroundStyle(Palette.muted).lineLimit(1)
@@ -159,7 +162,7 @@ struct FileTile: View {
                                          watched: item.playback?.watched == true, barHeight: 3, badgeSize: 18)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                Text(item.name).font(.caption.weight(.medium)).lineLimit(1)
+                Text(item.shownName).font(.caption.weight(.medium)).lineLimit(1)
                 if !item.isDirectory {
                     Text(sizeAndLength(item)).font(.caption2).foregroundStyle(Palette.muted).lineLimit(1)
                 }

@@ -48,6 +48,7 @@ struct MediaItem: Decodable, Hashable {
     let playback: Playback?
     let liveVideo: String?
     var format: String? = nil   // a video's: "4K · HEVC · Dolby Vision · TrueHD Atmos 7.1"
+    var music: AudioTags? = nil // an audio file's tags (any library's), once scanned
 
     var stableID: String { path }
     var isVideo: Bool { type == "video" }

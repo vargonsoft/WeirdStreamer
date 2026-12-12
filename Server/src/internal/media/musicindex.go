@@ -216,12 +216,12 @@ func BuildMusicIndex(tracks []models.MusicTrack, images []database.PathSize, mat
 	// Covers: the best-named image in the album's folder (or a disc folder's), else a track's embedded one
 	covers := map[string]database.PathSize{}
 	for _, img := range images {
-		r := coverRank(img.Path)
+		r := CoverRank(img.Path)
 		if r < 0 {
 			continue
 		}
 		dir := albumDir(filepath.Dir(img.Path))
-		if c, ok := covers[dir]; !ok || r < coverRank(c.Path) || (r == coverRank(c.Path) && img.Path < c.Path) {
+		if c, ok := covers[dir]; !ok || r < CoverRank(c.Path) || (r == CoverRank(c.Path) && img.Path < c.Path) {
 			covers[dir] = img
 		}
 	}

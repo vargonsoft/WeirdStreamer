@@ -21,21 +21,27 @@ struct FileEntry: Identifiable, Hashable {
     var format: String? = nil      // a video's: "4K · HEVC · Dolby Vision · TrueHD Atmos 7.1"
     var libraryType: String? = nil // a library on the home screen: "movie" or "tv"
     var libraryOrder = 0           // a library's place in the server's config (the home screen's order for TV Shows and Movies)
+    var music: AudioTags? = nil    // an audio file's tags
 
     var id: String { path }
+    /// What a folder view calls it: an audio file's song title from its tags, else its name.
+    var shownName: String { music?.title.flatMap { $0.isEmpty ? nil : $0 } ?? name }
+    /// An audio file's artist and album from its tags ("" none), under its name in a folder view's rows.
+    var byline: String { [music?.artist, music?.album].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ") }
     var isVideo: Bool { type == "video" }
     var isImage: Bool { type == "image" }
     var isAudio: Bool { type == "audio" }
     var isPdf: Bool { name.lowercased().hasSuffix(".pdf") }
 }
 
-/// Show in a folder: everything, or only videos, images or PDFs (the ⋮ menu's Show).
+/// Show in a folder: everything, or only videos, audio, images or PDFs (the ⋮ menu's Show).
 enum ContentFilter: String, CaseIterable {
-    case all, video, image, pdf
+    case all, video, audio, image, pdf
     var label: String {
         switch self {
         case .all: return "Everything"
         case .video: return "Videos"
+        case .audio: return "Audio"
         case .image: return "Images"
         case .pdf: return "PDFs"
         }
@@ -44,6 +50,7 @@ enum ContentFilter: String, CaseIterable {
         switch self {
         case .all: return "line.3.horizontal.decrease"
         case .video: return "play.rectangle.on.rectangle"
+        case .audio: return "music.note"
         case .image: return "photo"
         case .pdf: return "doc.richtext"
         }
@@ -472,7 +479,7 @@ final class AppModel {
                     + (directory.items ?? []).map {
                         FileEntry(name: $0.name, path: $0.path, isDirectory: false, type: $0.type, size: $0.size ?? 0,
                                   duration: $0.duration, thumbnailUrl: $0.thumbnailUrl, playback: $0.playback,
-                                  liveVideo: $0.liveVideo, format: $0.format)
+                                  liveVideo: $0.liveVideo, format: $0.format, music: $0.music)
                     }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
                 isLoading = false
                 if isLibraryView { loadLibrary() }
@@ -558,6 +565,7 @@ final class AppModel {
         switch contentFilter {
         case .all: return entries
         case .video: return entries.filter { $0.isDirectory || $0.isVideo }
+        case .audio: return entries.filter { $0.isDirectory || $0.isAudio }
         case .image: return entries.filter { $0.isDirectory || $0.type == "image" }
         case .pdf: return entries.filter { $0.isDirectory || $0.name.lowercased().hasSuffix(".pdf") }
         }
@@ -827,8 +835,17 @@ final class AppModel {
         let tracks = files.map { f in
             // a CD image's track (<sheet>/<n>) is raw audio the server sends as FLAC
             let cd = f.path.contains(cdTrack)
-            return MusicTrack(path: f.path, title: cd ? f.name : (f.name as NSString).deletingPathExtension,
-                              album: pathDisplayName ?? "", duration: f.duration ?? 0, codec: cd ? "cdda" : nil)
+            // its tags as the scan read them (any library's), else its name and folder
+            let tags = f.music
+            var t = MusicTrack(path: f.path, title: tags?.title.flatMap { $0.isEmpty ? nil : $0 }
+                                   ?? (cd ? f.name : (f.name as NSString).deletingPathExtension),
+                               artist: tags?.artist ?? "", album: tags?.album.flatMap { $0.isEmpty ? nil : $0 } ?? pathDisplayName ?? "",
+                               duration: f.duration ?? 0, codec: cd ? "cdda" : tags?.codec)
+            t.format = f.format
+            t.cover = f.thumbnailUrl // its embedded picture, else its folder's cover.jpg
+            t.trackGain = tags?.trackGain
+            t.albumGain = tags?.albumGain
+            return t
         }
         let start = files.firstIndex { $0.path == entry.path } ?? 0
         MusicPlayer.shared.play(client, library: currentLibraryId, tracks, start: start)

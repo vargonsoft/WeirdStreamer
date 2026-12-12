@@ -37,6 +37,23 @@ struct MusicTests {
         #expect(p.moreByArtist?.first?.year == nil && p.moreByArtist?.first?.yearText == "")
     }
 
+    /// A folder listing's audio file carries its tags; a music cover takes a size and a file's thumbnail doesn't.
+    @Test func folderAudioTags() throws {
+        let d = try decode(Directory.self, """
+        {"path":"lib/Album","name":"Album","items":[{"id":1,"path":"lib/Album/01.mp3","name":"01.mp3","type":"audio",
+         "thumbnail_url":"/api/thumbnails/ab/cd.jpg?v=1","duration":200,"format":"MP3 · 320k · 2.0",
+         "music":{"title":"Song","artist":"Band","album":"Album","codec":"mp3","track_gain":-6.5}}]}
+        """)
+        let item = try #require(d.items?.first)
+        #expect(item.music?.title == "Song" && item.music?.artist == "Band" && item.music?.codec == "mp3")
+        #expect(item.music?.trackGain == -6.5 && item.music?.albumGain == nil)
+        #expect(sizedCover("/api/music/cover?lib=a&id=b", 300) == "/api/music/cover?lib=a&id=b&size=300")
+        #expect(sizedCover("/api/thumbnails/ab/cd.jpg?v=1", 300) == "/api/thumbnails/ab/cd.jpg?v=1")
+        let e = FileEntry(name: "01.mp3", path: "lib/Album/01.mp3", isDirectory: false, music: item.music)
+        #expect(e.shownName == "Song" && e.byline == "Band · Album")
+        #expect(FileEntry(name: "02.mp3", path: "p", isDirectory: false).shownName == "02.mp3")
+    }
+
     @Test func artistGenreSongsAndPlaylists() throws {
         let a = try decode(MusicArtistPage.self, """
         {"artist":{"id":"r1","name":"Air","album_count":2,"cover":"/c"},"albums":[],

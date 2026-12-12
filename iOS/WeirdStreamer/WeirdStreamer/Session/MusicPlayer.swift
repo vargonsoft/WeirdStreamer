@@ -546,7 +546,7 @@ final class MusicPlayer {
             MPNowPlayingInfoPropertyPlaybackQueueCount: queue.count,
             MPNowPlayingInfoPropertyMediaType: MPNowPlayingInfoMediaType.audio.rawValue,
         ]
-        let cover = e.cover?.hasPrefix("file:") == true ? URL(string: e.cover!) : client?.url(for: e.cover.map { $0 + "&size=600" })
+        let cover = e.cover?.hasPrefix("file:") == true ? URL(string: e.cover!) : client?.url(for: e.cover.map { sizedCover($0, 600) })
         if let cover, let artwork, artwork.url == cover { info[MPMediaItemPropertyArtwork] = artwork.art }
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
         MPNowPlayingInfoCenter.default().playbackState = playing ? .playing : .paused

@@ -75,7 +75,7 @@ import com.vargon.weirdstreamer.ui.theme.WeirdStreamerTheme
 
 private fun coverOf(size: Int): String? {
     val t = MusicPlayer.current?.track ?: return null
-    return t.cover?.let { MusicPlayer.server?.absoluteUrl("$it&size=$size") }
+    return t.cover?.let { MusicPlayer.server?.absoluteUrl(com.vargon.weirdstreamer.api.models.sizedCover(it, size)) }
 }
 
 @Composable
@@ -257,7 +257,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.PhoneQueue(onSave: ()
             var menu by remember { mutableStateOf(false) }
             Row(Modifier.fillMaxWidth().clickable { MusicPlayer.skipTo(i) }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
-                    MusicCover(e.track.cover?.let { MusicPlayer.server?.absoluteUrl("$it&size=300") }, Modifier.fillMaxSize(), Icons.Default.MusicNote)
+                    MusicCover(e.track.cover?.let { MusicPlayer.server?.absoluteUrl(com.vargon.weirdstreamer.api.models.sizedCover(it, 300)) }, Modifier.fillMaxSize(), Icons.Default.MusicNote)
                     if (now) Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.5f)), contentAlignment = Alignment.Center) {
                         Icon(Icons.Default.VolumeUp, contentDescription = "Playing", tint = androidx.compose.ui.graphics.Color.White)
                     }

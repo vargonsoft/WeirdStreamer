@@ -197,3 +197,7 @@ data class MusicMatchSave(
 )
 
 data class MusicMatchSaved(@SerializedName("album_id") val albumId: String = "")
+
+/** A cover at size pixels across: a music cover (/api/music/cover…) takes &size=; a track played from a folder has
+ *  its file's thumbnail (its embedded picture, or its folder's cover.jpg), as it is. */
+fun sizedCover(cover: String, size: Int): String = if (cover.startsWith("/api/music/cover")) "$cover&size=$size" else cover
