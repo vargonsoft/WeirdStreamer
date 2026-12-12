@@ -93,7 +93,7 @@ type musicWork struct {
 func (m *MusicMatcher) runOnce(ctx context.Context) string {
 	m.job.Begin(0)
 	var work []musicWork
-	albums := 0
+	albums, dropped := 0, 0
 	for _, lib := range config.GlobalConfig.Media.Paths {
 		if !lib.Music() {
 			continue
@@ -111,6 +111,10 @@ func (m *MusicMatcher) runOnce(ctx context.Context) string {
 		for _, a := range x.Albums {
 			albums++
 			if row, ok := matches[a.MatchKey()]; ok {
+				if m.dropWeakMatch(a, row) {
+					dropped++
+					continue
+				}
 				if m.due(row) {
 					work = append(work, musicWork{lib, a, &row})
 				}
@@ -119,8 +123,12 @@ func (m *MusicMatcher) runOnce(ctx context.Context) string {
 			work = append(work, musicWork{lib, a, nil})
 		}
 	}
+	droppedNote := ""
+	if dropped > 0 {
+		droppedNote = fmt.Sprintf("; %d fingerprint matches dropped as too weak", dropped)
+	}
 	if len(work) == 0 {
-		return fmt.Sprintf("%d albums, none due", albums)
+		return fmt.Sprintf("%d albums, none due", albums) + droppedNote
 	}
 	m.job.SetTotal(len(work))
 	m.keyRefused = false
@@ -151,6 +159,7 @@ func (m *MusicMatcher) runOnce(ctx context.Context) string {
 	if failed > 0 {
 		result += fmt.Sprintf(", %d failed (MusicBrainz or AcoustID didn't answer)", failed)
 	}
+	result += droppedNote
 	switch {
 	case m.keyRefused:
 		result += "; AcoustID refused its keys (config.yml's metadata.acoustidKey and acoustidUserKey), so none by fingerprint"
@@ -158,6 +167,29 @@ func (m *MusicMatcher) runOnce(ctx context.Context) string {
 		result += "; no AcoustID key (config.yml's metadata.acoustidKey), so none by fingerprint"
 	}
 	return result
+}
+
+// dropWeakMatch scores a match made by fingerprint again, as FingerprintScore does now, and drops it
+// when it's under media.MatchScore (one made before the score counted how much of the release the
+// folder holds: a folder of one song matched to a compilation). Says whether it did.
+func (m *MusicMatcher) dropWeakMatch(a *media.MusicAlbum, row database.MusicMatch) bool {
+	if row.ByHand || row.Source != "fingerprint" || row.ReleaseID == "" {
+		return false
+	}
+	r, _, err := m.db.MusicRelease(row.ReleaseID)
+	if err != nil {
+		return false
+	}
+	score := media.FingerprintScore(a, r)
+	if score >= media.MatchScore {
+		return false
+	}
+	log.Printf("[MUSIC] %q no longer matched to %q by %s: its fingerprints score %.2f", a.Title, r.Title, models.Credit(r.ArtistCredit), score)
+	if err := m.db.SaveMusicMatch(database.MusicMatch{Folder: row.Folder, Album: row.Album, State: database.MusicNone}); err != nil {
+		log.Printf("[MUSIC] Dropping the match of %q: %v", a.Title, err)
+		return false
+	}
+	return true
 }
 
 // due: an album to look at again: not found 30 days ago, or its release fetched 90 days ago.

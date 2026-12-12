@@ -210,8 +210,11 @@ func ScoreRelease(a *MusicAlbum, r *models.MBRelease) float64 {
 }
 
 // FingerprintScore scores a release found by fingerprints, 0 to 1: the share of the album's tracks
-// whose recordings (AcoustID's, Track.Recordings) are on it, and whether its track count is the album's.
-// Tags count for nothing: the files' may be missing or wrong.
+// whose recordings (AcoustID's, Track.Recordings) are on it, and the share of its tracks that are the
+// album's. The second keeps a folder of one or two songs off the compilations they're on ("Eddie Murphy"
+// matched "Best of 80's Hits"): every song of it being on a release isn't enough, unless the release is
+// the album its tags name ("In 3D", one song of "In 3-D"). Otherwise tags count for nothing: the files'
+// may be missing or wrong.
 func FingerprintScore(a *MusicAlbum, r *models.MBRelease) float64 {
 	if len(a.Tracks) == 0 {
 		return 0
@@ -229,9 +232,13 @@ func FingerprintScore(a *MusicAlbum, r *models.MBRelease) float64 {
 			}
 		}
 	}
-	score := 0.8 * float64(found) / float64(len(a.Tracks))
-	if r.TrackTotal() == len(a.Tracks) {
-		score += 0.2
+	held := 0.0
+	if total := r.TrackTotal(); total > 0 {
+		held = min(float64(found)/float64(total), 1)
+	}
+	score := 0.6*float64(found)/float64(len(a.Tracks)) + 0.4*held
+	if found == len(a.Tracks) && a.TagTitle != "" && Similarity(a.TagTitle, r.Title) >= 0.8 {
+		score = max(score, 0.8)
 	}
 	return score
 }

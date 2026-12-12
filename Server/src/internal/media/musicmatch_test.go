@@ -1,6 +1,7 @@
 package media
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/weirdstreamer/server/internal/models"
@@ -77,7 +78,7 @@ func TestFingerprintPairAndScore(t *testing.T) {
 		t.Errorf("by recording: %v", p)
 	}
 	a := &MusicAlbum{Tracks: tracks}
-	if s := FingerprintScore(a, r); s < 0.73 || s > 0.74 { // two of three found, the count right
+	if s := FingerprintScore(a, r); s < 0.66 || s > 0.67 { // two of three found, holding two of its three
 		t.Errorf("two of three: %.2f", s)
 	}
 	tracks[2].Recordings = []string{"rec-b"}
@@ -86,5 +87,47 @@ func TestFingerprintPairAndScore(t *testing.T) {
 	}
 	if p := PairTracks(tracks, r); p[2] != 1 {
 		t.Errorf("all by recording: %v", p)
+	}
+}
+
+// A folder of one song is on every compilation that has it: those aren't its album, its single is.
+func TestFingerprintScoreSmallFolder(t *testing.T) {
+	names := make([]string, 20)
+	lengths := make([]int, 20)
+	for i := range names {
+		names[i], lengths[i] = fmt.Sprintf("Hit %d", i), 200
+	}
+	comp := release(names, lengths)
+	for i := range comp.Media[0].Tracks {
+		comp.Media[0].Tracks[i].Recording.ID = fmt.Sprintf("rec-%d", i)
+	}
+	single := release([]string{"Party", "Party (Remix)"}, []int{200, 300})
+	single.Media[0].Tracks[0].Recording.ID = "rec-3"
+	single.Media[0].Tracks[1].Recording.ID = "rec-remix"
+	a := &MusicAlbum{Tracks: []*models.MusicTrack{{Title: "Party", Recordings: []string{"rec-3"}}}}
+	if s := FingerprintScore(a, comp); s >= MatchScore {
+		t.Errorf("one song on a 20-track compilation: %.2f", s)
+	}
+	if s := FingerprintScore(a, single); s < MatchScore {
+		t.Errorf("one song on its 2-track single: %.2f", s)
+	}
+	// One song of the album its tags name
+	named := release([]string{"Party", "Other", "Another"}, []int{200, 200, 200})
+	named.Title = "Party Album (Remastered)"
+	named.Media[0].Tracks[0].Recording.ID = "rec-3"
+	a.TagTitle = "Party Album"
+	if s := FingerprintScore(a, named); s < MatchScore {
+		t.Errorf("one song of the album its tags name: %.2f", s)
+	}
+	if s := FingerprintScore(a, comp); s >= MatchScore {
+		t.Errorf("tagged, on a compilation: %.2f", s)
+	}
+	// Most of an album, matched to it
+	var tracks []*models.MusicTrack
+	for i := 0; i < 17; i++ {
+		tracks = append(tracks, &models.MusicTrack{Recordings: []string{fmt.Sprintf("rec-%d", i)}})
+	}
+	if s := FingerprintScore(&MusicAlbum{Tracks: tracks}, comp); s < MatchScore {
+		t.Errorf("17 of 20: %.2f", s)
 	}
 }

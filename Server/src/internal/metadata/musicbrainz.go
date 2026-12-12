@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -86,17 +87,30 @@ func (c *MBClient) get(ctx context.Context, path string, q url.Values, out any) 
 		case resp.StatusCode == http.StatusNotFound:
 			return errMBNotFound
 		case (resp.StatusCode == http.StatusServiceUnavailable || resp.StatusCode == http.StatusTooManyRequests ||
-			resp.StatusCode == http.StatusBadGateway || resp.StatusCode == http.StatusGatewayTimeout) && try < 5:
-			// Over the rate, or MusicBrainz is busy (it often is for a while): back off and try again,
-			// 2 s doubling to 32 s
+			resp.StatusCode == http.StatusBadGateway || resp.StatusCode == http.StatusGatewayTimeout) && try < len(mbRetryDelays):
+			// Over the rate, or MusicBrainz is busy (it turns some requests away whenever it's loaded): a few
+			// seconds' wait is enough. Doubling to 32 s made each refusal cost a minute, and albums took one each.
 			c.mu.Lock()
-			c.next = time.Now().Add(time.Duration(2<<try) * time.Second)
+			c.next = time.Now().Add(max(mbRetryDelays[try], retryAfter(resp.Header.Get("Retry-After"))))
 			c.mu.Unlock()
 			continue
 		default:
 			return fmt.Errorf("MusicBrainz: %s", resp.Status)
 		}
 	}
+}
+
+// mbRetryDelays: the waits before trying a refused request again (36 s in all).
+var mbRetryDelays = []time.Duration{2 * time.Second, 3 * time.Second, 4 * time.Second, 5 * time.Second,
+	6 * time.Second, 8 * time.Second, 8 * time.Second}
+
+// retryAfter is a Retry-After header's seconds (0 for none, or a date).
+func retryAfter(h string) time.Duration {
+	n, err := strconv.Atoi(strings.TrimSpace(h))
+	if err != nil || n <= 0 {
+		return 0
+	}
+	return min(time.Duration(n)*time.Second, time.Minute)
 }
 
 // Release is a release with its media, tracks, artists, genres and release group.
@@ -196,10 +210,10 @@ func (id *CAAImageID) UnmarshalJSON(b []byte) error {
 // CAAImage is one of a release's pictures on the Cover Art Archive.
 type CAAImage struct {
 	ID         CAAImageID `json:"id"`
-	Image      string   `json:"image"`
-	Front      bool     `json:"front"`
-	Back       bool     `json:"back"`
-	Types      []string `json:"types"`
+	Image      string     `json:"image"`
+	Front      bool       `json:"front"`
+	Back       bool       `json:"back"`
+	Types      []string   `json:"types"`
 	Thumbnails struct {
 		Small string `json:"250"`
 		Large string `json:"500"`

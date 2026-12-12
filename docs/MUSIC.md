@@ -321,8 +321,12 @@ Where it differs from the plan above:
   album its tags don't find (or with no album tag), each track's fingerprint (ffmpeg's chromaprint muxer, the
   first 120 s, at low priority after the disk check) goes to AcoustID; results 0.5 or surer count. Each release
   gets a vote per track it holds, at AcoustID's certainty, plus 0.5 for the album's track count; the 3 likeliest
-  are read from MusicBrainz and scored by `FingerprintScore` (80% the share of tracks found on it, 20% the same
-  track count; tags count for nothing), 0.75 or more taken (source `fingerprint`). Fingerprints and the
+  are read from MusicBrainz and scored by `FingerprintScore` (60% the share of the album's tracks found on it, 40%
+  the share of its tracks that are the album's, so a folder of one song doesn't match a compilation; 0.8 at least
+  when every track is on the release its tags' album name matches; otherwise tags count for nothing), 0.75 or more
+  taken (source `fingerprint`). Matches made before that score (it was 80% the tracks found, 20% the same count)
+  are scored again by each run and dropped below 0.75 (`dropWeakMatch`). MusicBrainz's refusals (503 when it's
+  busy) are tried again after 2 to 8 s (`mbRetryDelays`, or its Retry-After): doubling to 32 s cost a minute each. Fingerprints and the
   recordings found are kept in `music_tracks` (`fingerprint`, `recordings`, `fingerprint_at`; a changed file's
   save clears them), and `PairTracks` pairs by recording first (the tags' MusicBrainz track ID or AcoustID's)
   when that pairs half the tracks or more. The Fix dialog's Match by fingerprint
