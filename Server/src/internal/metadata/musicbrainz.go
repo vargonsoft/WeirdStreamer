@@ -91,14 +91,14 @@ var MusicBrainz = &MBClient{http: &http.Client{Timeout: 60 * time.Second}, base:
 
 var errMBNotFound = errors.New("not found on MusicBrainz")
 
-// wait holds a request until its turn: a second after the one before.
+// wait holds a request until its turn: mbGap after the one before (mbSlowGap for a while after a refusal).
 func (c *MBClient) wait(ctx context.Context) error {
 	c.mu.Lock()
 	at := time.Now()
 	if c.next.After(at) {
 		at = c.next
 	}
-	gap := 1100 * time.Millisecond // a little under its limit
+	gap := mbGap
 	if at.Before(c.slow) {
 		gap = mbSlowGap
 	}
@@ -146,7 +146,7 @@ func (c *MBClient) get(ctx context.Context, path string, q url.Values, out any) 
 		case refused && try < len(mbRetryDelays):
 			// Over the rate, or MusicBrainz is busy (it turns some requests away whenever it's loaded): a few
 			// seconds' wait is enough. Doubling to 32 s made each refusal cost a minute, and albums took one each.
-			// After a refusal, requests go slower for a minute: a third were refused at one every 1.1 s.
+			// After a refusal, requests go slower for a minute.
 			c.mu.Lock()
 			c.next = time.Now().Add(max(mbRetryDelays[try], retryAfter(resp.Header.Get("Retry-After"))))
 			c.slow = time.Now().Add(mbSlowFor)
@@ -158,9 +158,11 @@ func (c *MBClient) get(ctx context.Context, path string, q url.Values, out any) 
 	}
 }
 
-// mbSlowGap and mbSlowFor: the gap between requests after a refusal, and for how long.
+// The gap between requests' starts, and after a refusal the gap and for how long. MusicBrainz allows one a
+// second, but at 1.1 s a third were refused, and with 2 s only after a refusal still a fifth (2026-12-12).
 const (
-	mbSlowGap = 2 * time.Second
+	mbGap     = 1500 * time.Millisecond
+	mbSlowGap = 3 * time.Second
 	mbSlowFor = time.Minute
 )
 

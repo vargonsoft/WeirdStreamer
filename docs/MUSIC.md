@@ -335,7 +335,8 @@ Where it differs from the plan above:
   (`release`); covers download in the background (`saveCovers`). About 14 s an album before, mostly requests.
   A search result whose title, artist and track count can't reach the match score is not read (`media.ScoreBound`).
   MusicBrainz refused about a third of the requests at one every 1.1 s, each refusal costing a 2 to 8 s wait, with
-  nothing else on the network asking it: after a refusal requests are 2 s apart for a minute (`mbSlowGap`). The job
+  nothing else on the network asking it, and a fifth with requests 2 s apart for a minute after a refusal. So requests
+  are 1.5 s apart (`mbGap`), and 3 s apart for a minute after a refusal (`mbSlowGap`). The job
   logs its MusicBrainz and AcoustID requests, refusals and answer times every 25 albums (`RequestStats`). Fingerprints and the
   recordings found are kept in `music_tracks` (`fingerprint`, `recordings`, `fingerprint_at`; a changed file's
   save clears them), and `PairTracks` pairs by recording first (the tags' MusicBrainz track ID or AcoustID's)
@@ -360,8 +361,8 @@ Where it differs from the plan above:
   25%, track count 20%, album title 15%, artist 10%; `Similarity` folds case, accents, punctuation, "&" and a
   leading "The", and bracketed notes count nearly the same). 0.75 or more is taken. Not found: looked at
   again after 30 days; releases refreshed after 90. MusicBrainz (`metadata/musicbrainz.go`, one client for
-  the server) gets a request every 1.1 s and, when it answers 503, 502 or 504 (it does for minutes when busy), five
-  retries 2 to 32 s apart.
+  the server) gets a request every 1.5 s and, when it answers 503, 502 or 504 (it does for minutes when busy), five
+  retries 2 to 8 s apart.
 - **Fix** (admins; `handlers/musicmatch.go`, web `openMusicFix` from the album page's Fix match):
   `GET /api/music/match?lib=&id=` (the match with its release, the files' own tags paired with the release's
   titles, and what to search for), `/match/search?album=&artist=` (scored candidates first),
