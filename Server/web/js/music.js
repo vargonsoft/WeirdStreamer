@@ -156,7 +156,7 @@ async function shuffleFrom(lib, scope = 'library', id = '') {
 
 // Albums: Recently Played and Recently Added rows, then every album.
 async function albumsPage(lib) {
-    const sort = musicSort('albums', 'artist');
+    const sort = musicSort('albums', 'title'); // Artists lists them by artist
     const [all, recent] = await Promise.all([api.music('albums', lib, { sort }), api.music('recent', lib).catch(() => null)]);
     const added = [...all.albums].sort((a, b) => (b.added_at || 0) - (a.added_at || 0)).slice(0, 15);
     const grid = albumGrid(lib, all.albums);
@@ -168,7 +168,7 @@ async function albumsPage(lib) {
             albumRow(lib, 'Recently Added', added),
             el('h2', 'library-section', `Albums (${all.albums.length})`),
             musicActions(['shuffle', 'Shuffle all', () => shuffleFrom(lib)]),
-            sortSelect([['artist', 'Artist'], ['title', 'Title'], ['year', 'Year'], ['added', 'Recently added']], sort,
+            sortSelect([['title', 'Title'], ['artist', 'Artist'], ['year', 'Year'], ['added', 'Recently added']], sort,
                 v => { setMusicSort('albums', v); showMusic(lib, 'musicalbums', null, false); }),
             grid,
         ],

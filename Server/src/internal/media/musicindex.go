@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"unicode"
 
 	"github.com/weirdstreamer/server/internal/config"
 	"github.com/weirdstreamer/server/internal/database"
@@ -358,11 +359,19 @@ func albumLess(a, b *MusicAlbum) bool {
 	return fold(a.Title) < fold(b.Title)
 }
 
-// SortName is how a name sorts: without case and a leading "The ".
+// SortName is how a name sorts: without case, leading quotes and punctuation (“Weird Al” Yankovic, 'Til
+// Tuesday, (What's the Story) Morning Glory?) and a leading "The", "A" or "An", as the web's A–Z bar labels it.
+// A name of nothing else sorts as it is.
 func SortName(name string) string {
-	n := fold(name)
-	if strings.HasPrefix(n, "the ") {
-		n = n[4:]
+	n := strings.TrimLeftFunc(fold(name), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
+	for _, article := range []string{"the ", "a ", "an "} {
+		if rest := strings.TrimSpace(strings.TrimPrefix(n, article)); rest != n && rest != "" {
+			n = strings.TrimLeftFunc(rest, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
+			break
+		}
+	}
+	if n == "" {
+		return fold(name)
 	}
 	return n
 }

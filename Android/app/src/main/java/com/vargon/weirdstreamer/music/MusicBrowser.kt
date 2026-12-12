@@ -36,7 +36,7 @@ sealed class MusicPage {
 }
 
 /** The album sorts the server offers. */
-val ALBUM_SORTS = listOf("artist" to "Artist", "title" to "Title", "year" to "Year", "added" to "Recently added")
+val ALBUM_SORTS = listOf("title" to "Title", "artist" to "Artist", "year" to "Year", "added" to "Recently added")
 val SONG_SORTS = listOf("title" to "Title", "artist" to "Artist", "album" to "Album", "added" to "Recently added", "plays" to "Most played")
 
 /**
@@ -49,7 +49,7 @@ class MusicBrowser(val repo: ServerRepository, val lib: String, val admin: Boole
 
     var tab by mutableStateOf(MusicTab.ALBUMS)
         private set
-    var albumSort by mutableStateOf("artist")
+    var albumSort by mutableStateOf("title") // Artists lists them by artist
         private set
     var songSort by mutableStateOf("title")
         private set
@@ -78,7 +78,7 @@ class MusicBrowser(val repo: ServerRepository, val lib: String, val admin: Boole
     init {
         val prefs = context.getSharedPreferences("music", Context.MODE_PRIVATE)
         tab = runCatching { MusicTab.valueOf(prefs.getString("tab:$lib", "ALBUMS")!!) }.getOrDefault(MusicTab.ALBUMS)
-        albumSort = prefs.getString("albumSort", "artist") ?: "artist"
+        albumSort = prefs.getString("albumSort", "title") ?: "title"
         songSort = prefs.getString("songSort", "title") ?: "title"
         load(tab)
     }

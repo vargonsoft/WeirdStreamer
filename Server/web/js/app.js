@@ -5083,9 +5083,11 @@ const azBar = document.getElementById('az-bar');
 function azLabel(name, skipArticles = false) {
     let n = name.trim();
     if (!n || n === '..') return null;
-    if (skipArticles) {
+    if (skipArticles) { // as the server's media.SortName: leading quotes and punctuation, then "The", "A" or "An"
+        const bare = s => s.replace(/^[^\p{L}\p{N}]+/u, '');
+        n = bare(n) || n;
         const article = ['the ', 'a ', 'an '].find(a => n.toLowerCase().startsWith(a) && n.length > a.length);
-        if (article) n = n.slice(article.length).trimStart();
+        if (article) n = bare(n.slice(article.length).trimStart()) || n;
     }
     const c = n[0];
     return c.toLowerCase() !== c.toUpperCase() ? c.toUpperCase() : '#';

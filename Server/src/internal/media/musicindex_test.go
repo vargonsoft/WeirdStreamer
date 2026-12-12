@@ -119,3 +119,23 @@ func TestPlaceholderTag(t *testing.T) {
 		}
 	}
 }
+
+func TestSortName(t *testing.T) {
+	for name, want := range map[string]string{
+		"“Weird Al” Yankovic": "weird al” yankovic",
+		"'Weird Al'":          "weird al'",
+		"The Beatles":         "beatles",
+		"A Flock of Seagulls": "flock of seagulls",
+		"An Evening With":     "evening with",
+		"The 'Burbs":          "burbs",
+		"(What's the Story)":  "what's the story)",
+		"A-ha":                "a-ha",
+		"...":                 "...",
+		"10,000 Maniacs":      "10,000 maniacs",
+		"Theatre of Tragedy":  "theatre of tragedy",
+	} {
+		if got := SortName(name); got != want {
+			t.Errorf("%q: %q, want %q", name, got, want)
+		}
+	}
+}

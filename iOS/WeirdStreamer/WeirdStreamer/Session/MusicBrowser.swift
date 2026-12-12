@@ -8,7 +8,7 @@ enum MusicTab: String, CaseIterable, Identifiable {
 }
 
 /// The album and song sorts the server offers.
-let albumSorts = [("artist", "Artist"), ("title", "Title"), ("year", "Year"), ("added", "Recently added")]
+let albumSorts = [("title", "Title"), ("artist", "Artist"), ("year", "Year"), ("added", "Recently added")]
 let songSorts = [("title", "Title"), ("artist", "Artist"), ("album", "Album"), ("added", "Recently added"), ("plays", "Most played")]
 
 /// A page opened over a view: an album, an artist, a genre's albums or a playlist, each loaded when opened.
@@ -85,7 +85,7 @@ final class MusicBrowser {
         self.admin = admin
         let d = UserDefaults.standard
         tab = MusicTab(rawValue: d.string(forKey: "music_tab_\(lib)") ?? "") ?? .albums
-        albumSort = d.string(forKey: "music_album_sort") ?? "artist"
+        albumSort = d.string(forKey: "music_album_sort") ?? "title" // Artists lists them by artist
         songSort = d.string(forKey: "music_song_sort") ?? "title"
         load(tab)
     }
