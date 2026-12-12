@@ -33,7 +33,7 @@ internal fun TrickplayMemoryTable(table: TrickplayTable, style: TextStyle, modif
                     color = if (warn) MaterialTheme.colorScheme.error else muted)
             }
         }
-        line("", "At once", "Needs", "Has", "", false, true)
+        line("", "Videos × frames", "Memory needed", "Memory available", "", false, true)
         table.rows.forEach { line(it.what, it.frames, it.needs, it.has, it.note, it.warn, false) }
     }
 }

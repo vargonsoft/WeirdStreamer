@@ -153,8 +153,8 @@ struct APIContractTests {
         let table = trickplayMemoryTable(1, [20, 20], tiers, m)
         #expect(table.rows == [TrickplayRow(what: "4K", frames: "1 × 20", needs: "4.5 GB", has: "4.0 GB + 2.0 GB swap", note: "Uses swap", warn: true),
                                TrickplayRow(what: "1080p", frames: "1 × 20", needs: "1.7 GB", has: "4.0 GB + 2.0 GB swap", note: "Fits", warn: false)])
-        #expect(trickplayMemoryTable(3, [25, 25], tiers, m).rows.first?.note == "Too much: frames are made one at a time")
-        #expect(table.summary == "1 runner, decoded on the CPU; frames per runner depend on video size.")
+        #expect(trickplayMemoryTable(3, [25, 25], tiers, m).rows.first?.note == "Too much: made one frame at a time")
+        #expect(table.summary == "1 video at once, decoded on the CPU.")
 
         // An NVIDIA card: the server's memory, and the card's own.
         let gpu = try decode(TrickplayMemory.self, #"""
@@ -163,9 +163,9 @@ struct APIContractTests {
         """#)
         #expect(gpu.decoder == "cuda" && gpu.cardFrameBytes4K == 566_231_040 && gpu.cardBytes == 6_442_450_944)
         let cardTable = trickplayMemoryTable(1, [20], [tiers[0]], gpu)
-        #expect(cardTable.summary == "1 runner, decoded on the graphics card; frames per runner depend on video size.")
+        #expect(cardTable.summary == "1 video at once, decoded on the graphics card.")
         #expect(cardTable.rows == [TrickplayRow(what: "4K", frames: "1 × 20", needs: "2.6 GB", has: "46.0 GB", note: "Fits", warn: false),
-                                   TrickplayRow(what: "4K, graphics card", frames: "1 × 20", needs: "10.6 GB", has: "6.0 GB", note: "Too much: batches are made smaller", warn: true)])
+                                   TrickplayRow(what: "4K on the graphics card", frames: "1 × 20", needs: "10.6 GB", has: "6.0 GB", note: "Too much: made in smaller batches", warn: true)])
     }
 
     @Test func backupList() throws {

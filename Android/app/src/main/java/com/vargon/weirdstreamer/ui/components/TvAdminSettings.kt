@@ -903,14 +903,14 @@ fun TvJobsTab(server: ServerRepository, first: FocusRequester, up: FocusRequeste
     val load = d.load?.takeIf { it.defaultLimits != null }
     if (load != null) {
         firstUsed = true
-        TvSettingsRow("When jobs wait", waitLimitFields(load).joinToString(" · ") { "${it.value.ifEmpty { "${it.default}" }} ${it.unit}" },
+        TvSettingsRow("When background jobs wait", waitLimitFields(load).joinToString(" · ") { "${it.value.ifEmpty { "${it.default}" }} ${it.unit}" },
             focus = first, up = up, onClick = { waitLimits = true }) { TvChevron() }
     }
     if (tp != null) {
         val isFirst = !firstUsed
         firstUsed = true
         val auto = { on: Boolean -> if (on) " (auto)" else "" }
-        TvSettingsRow("Trickplay", "${tp.runners} runners${auto(tp.autoRunners)}; frames per runner " +
+        TvSettingsRow("Trickplay", "${tp.runners} video${if (tp.runners == 1) "" else "s"} at once${auto(tp.autoRunners)}; frames at once per video: " +
             tp.tiers.orEmpty().joinToString(" · ") { "${it.name} ${it.frames}${auto(it.auto)}" },
             focus = if (isFirst) first else null, up = if (isFirst) up else null,
             onClick = { trickplay = true }) { TvChevron() }
@@ -941,7 +941,7 @@ private fun TvWaitLimitsDialog(l: JobLoad, save: suspend (com.vargon.weirdstream
     val field = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { field.requestFocus() } }
     val context = LocalContext.current
-    TvDialogFrame("When jobs wait", onDismiss) {
+    TvDialogFrame("When background jobs wait", onDismiss) {
         val number = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next)
         fields.forEachIndexed { i, f ->
             TextField(values[i], { values[i] = it.filter(Char::isDigit) }, label = { FieldText("${f.label} (${f.unit})") },
@@ -1031,13 +1031,13 @@ private fun TvTrickplayDialog(tp: TrickplaySettings, save: suspend (Int, Map<Str
     val context = LocalContext.current
     TvDialogFrame("Trickplay", onDismiss) {
         val number = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next)
-        TextField(runners, { runners = it.filter(Char::isDigit) }, label = { FieldText("Runners") },
+        TextField(runners, { runners = it.filter(Char::isDigit) }, label = { FieldText("Videos at once") },
             placeholder = { FieldText(trickplayAutoRunners(tp)) }, singleLine = true,
             colors = tvTextFieldColors(), keyboardOptions = number,
             modifier = Modifier.fillMaxWidth().tvFieldLeavesOnUpDown().focusRequester(field))
         tp.tiers.orEmpty().forEachIndexed { i, t ->
             TextField(frames.getOrElse(i) { "" }, { v -> if (i < frames.size) frames[i] = v.filter(Char::isDigit) },
-                label = { FieldText("Frames per runner, ${t.name}") },
+                label = { FieldText("Frames at once per video, ${t.name}") },
                 placeholder = { FieldText(trickplayAutoFrames(runners, tp, i)) }, singleLine = true,
                 colors = tvTextFieldColors(), keyboardOptions = number, modifier = Modifier.fillMaxWidth().tvFieldLeavesOnUpDown())
         }

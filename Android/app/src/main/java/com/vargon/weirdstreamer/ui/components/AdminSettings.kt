@@ -855,9 +855,10 @@ internal fun trickplayTable(runners: String, frames: List<String>, tp: com.vargo
 
 /** The limits, and what automatic means. */
 internal fun trickplayLimits(tp: com.vargon.weirdstreamer.api.models.TrickplaySettings) =
-    "Runners 1 to ${tp.maxRunners}. Frames per runner: " +
-        tp.tiers.orEmpty().joinToString(", ") { "${it.name} 1 to ${it.maxFrames} (at most ${it.maxProduct} at once)" } + ". " +
-        "Empty means automatic: one runner per library disk, and enough frames to fill half of server memory with videos of that size."
+    "Trickplay frames are the previews over the seek bar. Each frame being made has a decoder of its own, so the memory used grows with the frames at once and the video's size. Videos at once: 1 to ${tp.maxRunners}. Frames at once per video: " +
+        tp.tiers.orEmpty().joinToString(", ") { "${it.name} 1 to ${it.maxFrames}" } + ". Videos × frames: at most " +
+        tp.tiers.orEmpty().joinToString(", ") { "${it.maxProduct} for ${it.name}" } + ". " +
+        "Leave a field empty for automatic: one video per disk the libraries are on, and as many frames as fill half the server's memory with videos of that size."
 
 /** A row of the trickplay memory table: the size it's about, its runners × frames, what that needs, what the server
  *  (or card) has, and whether that fits ([warn] when it doesn't). */
@@ -879,7 +880,7 @@ internal fun trickplayMemoryTable(r: Int, frames: List<Int>, tiers: List<com.var
         "cuda" -> ", decoded on the graphics card"
         else -> ", decoded on the CPU"
     }
-    val summary = "$r runner${if (r == 1) "" else "s"}$on; frames per runner depend on video size."
+    val summary = "$r video${if (r == 1) "" else "s"} at once$on."
     if (m == null || m.frameBytes4k <= 0) return TrickplayTable(summary, emptyList())
     val rows = mutableListOf<TrickplayRow>()
     val swap = m.swapBytes
@@ -894,7 +895,7 @@ internal fun trickplayMemoryTable(r: Int, frames: List<Int>, tiers: List<com.var
                 when {
                     ram <= m.totalBytes -> TrickplayRow(t.name, at, gb(ram), has, "Fits", false)
                     ram <= m.totalBytes + swap -> TrickplayRow(t.name, at, gb(ram), has, "Uses swap", true)
-                    else -> TrickplayRow(t.name, at, gb(ram), has, "Too much: frames are made one at a time", true)
+                    else -> TrickplayRow(t.name, at, gb(ram), has, "Too much: made one frame at a time", true)
                 }
             }
         }
@@ -902,12 +903,12 @@ internal fun trickplayMemoryTable(r: Int, frames: List<Int>, tiers: List<com.var
     if (m.cardFrameBytes4k > 0) tiers.forEachIndexed { i, t ->
         val f = frames.getOrElse(i) { t.frames }
         val card = r * (m.cardProcessBytes4k + f * m.cardFrameBytes4k * t.scale)
-        val what = "${t.name}, graphics card"
+        val what = "${t.name} on the graphics card"
         val at = "$r × $f"
         rows += when {
             m.cardBytes <= 0 -> TrickplayRow(what, at, gb(card), "?", "", false)
             card <= m.cardBytes -> TrickplayRow(what, at, gb(card), gb(m.cardBytes.toDouble()), "Fits", false)
-            else -> TrickplayRow(what, at, gb(card), gb(m.cardBytes.toDouble()), "Too much: batches are made smaller", true)
+            else -> TrickplayRow(what, at, gb(card), gb(m.cardBytes.toDouble()), "Too much: made in smaller batches", true)
         }
     }
     return TrickplayTable(summary, rows)
@@ -920,10 +921,10 @@ internal fun waitLimitFields(l: JobLoad): List<WaitLimitField> {
     val d = l.defaultLimits ?: com.vargon.weirdstreamer.api.models.WaitLimits(50, 90, 60, 500)
     fun v(n: Int) = if (n > 0) "$n" else ""
     return listOf(
-        WaitLimitField("Disk, someone playing from it", "%", v(set.diskPercent), d.diskPercent),
-        WaitLimitField("Disk, no one playing from it", "%", v(set.diskIdlePercent), d.diskIdlePercent),
-        WaitLimitField("Share reads, someone playing from it", "ms", v(set.shareMs), d.shareMs),
-        WaitLimitField("Share reads, no one playing from it", "ms", v(set.shareIdleMs), d.shareIdleMs))
+        WaitLimitField("Disk someone is playing from", "%", v(set.diskPercent), d.diskPercent),
+        WaitLimitField("Disk no one is playing from", "%", v(set.diskIdlePercent), d.diskIdlePercent),
+        WaitLimitField("Network share someone is playing from", "ms", v(set.shareMs), d.shareMs),
+        WaitLimitField("Network share no one is playing from", "ms", v(set.shareIdleMs), d.shareIdleMs))
 }
 
 internal data class WaitLimitField(val label: String, val unit: String, val value: String, val default: Int)
@@ -934,11 +935,7 @@ internal fun waitLimitsFrom(values: List<String>): com.vargon.weirdstreamer.api.
     return com.vargon.weirdstreamer.api.models.WaitLimits(n[0], n[1], n[2], n[3])
 }
 
-internal const val WAIT_LIMITS_ABOUT = "Jobs wait while the disk or share they read from is busier than these limits. Disks 5 to 99%, " +
-    "shares (network shares and mergerfs pools) 5 to 10000 ms. The idle limit can't be lower than the playing limit. A job " +
-    "already reading stops only at a higher level. For a disk, four fifths of the way from the limit to 100%. For a share, " +
-    "twice the limit or 90 ms more. " +
-    "Empty is the default."
+internal const val WAIT_LIMITS_ABOUT = "Background jobs such as trickplay and intro detection wait while the disk or network share they read from is busy, so they don't interrupt playback. A disk is busy above the percentage of time it's in use. A network share (or a FUSE mount such as a mergerfs pool) is busy when a test read takes longer than the time set. Disks: 5 to 99%. Network shares: 5 to 10,000 ms. The limit for no one playing can't be lower than the limit for someone playing. Leave a field empty to use the default shown in it. A job that has already started reading stops only at a higher level: for a disk, 80% of the way from the limit to 100%; for a network share, twice the limit and at least 90 ms above it."
 
 internal fun loadText(l: JobLoad): String {
     fun pct(f: Double) = "${(f * 100).roundToInt()}%"

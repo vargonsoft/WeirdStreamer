@@ -925,7 +925,7 @@ private fun WaitLimitsBox(l: com.vargon.weirdstreamer.api.models.JobLoad, save: 
     }
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("When jobs wait", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text("When background jobs wait", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             fields.forEachIndexed { i, f ->
                 OutlinedTextField(values[i], { values[i] = it.filter(Char::isDigit); edited = true },
                     label = { Text("${f.label} (${f.unit})") }, placeholder = { Text("Default: ${f.default}") },
@@ -972,10 +972,10 @@ private fun TrickplaySettingsBox(tp: TrickplaySettings, save: suspend (Int, Map<
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Trickplay", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            OutlinedTextField(runners, { runners = it.filter(Char::isDigit); edited = true }, label = { Text("Runners") },
+            OutlinedTextField(runners, { runners = it.filter(Char::isDigit); edited = true }, label = { Text("Videos at once") },
                 placeholder = { Text(trickplayAutoRunners(tp)) }, singleLine = true, keyboardOptions = number,
                 modifier = Modifier.fillMaxWidth())
-            Text("Frames per runner, by video size", style = MaterialTheme.typography.labelLarge)
+            Text("Frames at once per video, by video size", style = MaterialTheme.typography.labelLarge)
             tiers.indices.chunked(2).forEach { pair ->
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     pair.forEach { i ->
@@ -990,7 +990,7 @@ private fun TrickplaySettingsBox(tp: TrickplaySettings, save: suspend (Int, Map<
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("Decode on the GPU")
-                        Text("$gpu; off, the CPU decodes", style = MaterialTheme.typography.bodySmall,
+                        Text("$gpu. Off: the CPU decodes.", style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Switch(checked = tp.useGpu, onCheckedChange = { on ->

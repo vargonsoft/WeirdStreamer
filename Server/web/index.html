@@ -299,19 +299,20 @@
                         <p id="jobs-load" class="jobs-load"></p>
                         <!-- When jobs wait for a disk or share, kept in config.yml (jobs.wait…); empty is the default -->
                         <div id="wait-limits" class="trickplay-settings wait-limits" hidden>
-                            <span class="wait-limits-title">Jobs wait when</span>
-                            <label>a disk someone plays from is busier than <input type="number" id="wl-disk" class="settings-input"> %</label>
-                            <label>one no one plays from <input type="number" id="wl-disk-idle" class="settings-input"> %</label>
-                            <label>reads from a share in use take longer than <input type="number" id="wl-share" class="settings-input"> ms</label>
-                            <label>one no one plays from <input type="number" id="wl-share-idle" class="settings-input"> ms</label>
+                            <span class="wait-limits-title">When background jobs wait</span>
+                            <label>Disk someone is playing from: busier than <input type="number" id="wl-disk" class="settings-input"> %</label>
+                            <label>Disk no one is playing from: busier than <input type="number" id="wl-disk-idle" class="settings-input"> %</label>
+                            <label>Network share someone is playing from: reads slower than <input type="number" id="wl-share" class="settings-input"> ms</label>
+                            <label>Network share no one is playing from: reads slower than <input type="number" id="wl-share-idle" class="settings-input"> ms</label>
                             <button type="button" id="wl-save" class="btn">Save</button>
                             <span id="wl-message" class="groups-message"></span>
                             <p id="wl-hint" class="settings-hint"></p>
                         </div>
                         <!-- Trickplay's settings, kept in config.yml; they apply from its next batch -->
                         <div id="trickplay-settings" class="trickplay-settings" hidden>
-                            <label>Trickplay runners <input type="number" id="tp-runners" min="1" class="settings-input"></label>
-                            <!-- Frames per runner by the video's size: a field per tier (renderTrickplaySettings) -->
+                            <span class="wait-limits-title">Trickplay</span>
+                            <label>Videos at once <input type="number" id="tp-runners" min="1" class="settings-input"></label>
+                            <!-- Frames at once per video, by the video's size: a field per tier (renderTrickplaySettings) -->
                             <span id="tp-frames-fields" class="tp-frames-fields"></span>
                             <button type="button" id="tp-save" class="btn">Save</button>
                             <span id="tp-message" class="groups-message"></span>

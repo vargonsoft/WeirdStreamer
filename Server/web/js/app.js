@@ -6869,6 +6869,7 @@ function renderStorage(storage) {
 
 // When jobs wait for a disk or share: config.yml's limits (an empty field is the default, shown as its
 // placeholder). The fields follow the server while they aren't being edited, as trickplay's.
+const WAIT_LIMITS_ABOUT = 'Background jobs such as trickplay and intro detection wait while the disk or network share they read from is busy, so they don\'t interrupt playback. A disk is busy above the percentage of time it\'s in use. A network share (or a FUSE mount such as a mergerfs pool) is busy when a test read takes longer than the time set. Disks: 5 to 99%. Network shares: 5 to 10,000 ms. The limit for no one playing can\'t be lower than the limit for someone playing. Leave a field empty to use the default shown in it. A job that has already started reading stops only at a higher level: for a disk, 80% of the way from the limit to 100%; for a network share, twice the limit and at least 90 ms above it.';
 const WAIT_LIMIT_FIELDS = [['wl-disk', 'disk_percent'], ['wl-disk-idle', 'disk_idle_percent'],
     ['wl-share', 'share_ms'], ['wl-share-idle', 'share_idle_ms']];
 
@@ -6886,9 +6887,7 @@ function renderWaitLimits(load) {
         input.placeholder = String(load.default_limits[key]); // the default, which an empty field keeps
         if (box.dataset.edited !== '1') input.value = load.limits && load.limits[key] ? load.limits[key] : '';
     });
-    document.getElementById('wl-hint').textContent = 'Disks 5 to 99%, shares (network shares and mergerfs pools) 5 to 10000 ms; ' +
-        'the limit where no one plays can\'t be lower. A job that\'s already reading stops only at a higher ' +
-        'level: for a disk, four fifths of the way from the limit to 100%; for a share, twice the limit or 90 ms more. Empty is the default.';
+    document.getElementById('wl-hint').textContent = WAIT_LIMITS_ABOUT;
 }
 
 async function saveWaitLimits() {
@@ -6928,7 +6927,7 @@ function renderTrickplaySettings(tp) {
         runners.oninput = edited;
         document.getElementById('tp-save').onclick = saveTrickplaySettings;
         gpu.onchange = () => saveTrickplaySettings({ use_gpu: gpu.checked });
-        fields.append(el('span', 'tp-frames-title', 'Frames per runner, by the video\'s size'));
+        fields.append(el('span', 'tp-frames-title', 'Frames at once per video, by video size'));
         (tp.tiers || []).forEach(t => {
             const input = Object.assign(document.createElement('input'), { type: 'number', min: 1, max: t.max_frames,
                 className: 'settings-input', id: `tp-frames-${t.id}` });
@@ -6947,7 +6946,7 @@ function renderTrickplaySettings(tp) {
         });
     }
     document.getElementById('tp-gpu-row').hidden = !tp.gpu;
-    document.getElementById('tp-gpu-label').textContent = `Decode on the GPU (${tp.gpu || ''}); unchecked, the CPU decodes`;
+    document.getElementById('tp-gpu-label').textContent = `Decode on the GPU (${tp.gpu || ''}). Off: the CPU decodes.`;
     gpu.checked = !!tp.use_gpu;
     trickplayHint();
 }
@@ -6977,16 +6976,18 @@ function trickplayHint() {
     table.hidden = !t.rows.length;
     const cell = (tag, text, cls) => Object.assign(document.createElement(tag), { textContent: text, className: cls || '' });
     const head = document.createElement('tr');
-    head.append(cell('th', ''), cell('th', 'At once', 'num'), cell('th', 'Needs', 'num'), cell('th', 'Has', 'num'), cell('th', ''));
+    head.append(cell('th', ''), cell('th', 'Videos × frames', 'num'), cell('th', 'Memory needed', 'num'), cell('th', 'Memory available', 'num'), cell('th', ''));
     table.replaceChildren(head, ...t.rows.map(row => {
         const tr = document.createElement('tr');
         tr.append(cell('td', row.what), cell('td', row.frames, 'num'), cell('td', row.needs, 'num'), cell('td', row.has, 'num'),
             cell('td', row.note, row.warn ? 'tp-warn' : ''));
         return tr;
     }));
-    document.getElementById('tp-hint').textContent = `Runners 1 to ${tp.max_runners}. Frames per runner: ` +
-        (tp.tiers || []).map(t => `${t.name} 1 to ${t.max_frames} (at most ${t.max_product} at once)`).join(', ') + '. ' +
-        'Empty is automatic: a runner per disk the libraries are on, and frames filling half the server\'s memory with videos of that size.';
+    const tiers = tp.tiers || [];
+    document.getElementById('tp-hint').textContent = `Trickplay frames are the previews over the seek bar. Each frame being made has a decoder of its own, so the memory used grows with the frames at once and the video's size. Videos at once: 1 to ${tp.max_runners}. ` +
+        'Frames at once per video: ' + tiers.map(t => `${t.name} 1 to ${t.max_frames}`).join(', ') + '. ' +
+        'Videos × frames: at most ' + tiers.map(t => `${t.max_product} for ${t.name}`).join(', ') + '. ' +
+        'Leave a field empty for automatic: one video per disk the libraries are on, and as many frames as fill half the server\'s memory with videos of that size.';
 }
 
 // What r runners take with videos of each size, frames[i] frames per runner for tiers[i] (each frame
@@ -6998,7 +6999,7 @@ function trickplayHint() {
 function trickplayMemoryTable(r, frames, tiers, m) {
     const gb = bytes => `${(bytes / 2 ** 30).toFixed(1)} GB`;
     const on = !m ? '' : { vaapi: ', decoded on the GPU', cuda: ', decoded on the graphics card' }[m.decoder] || ', decoded on the CPU';
-    const summary = `${r} runner${r === 1 ? '' : 's'}${on}; frames per runner depend on video size.`;
+    const summary = `${r} video${r === 1 ? '' : 's'} at once${on}.`;
     if (!m || !m.frame_bytes_4k) return { summary, rows: [] };
     const rows = [];
     const swap = m.swap_bytes || 0;
@@ -7010,7 +7011,7 @@ function trickplayMemoryTable(r, frames, tiers, m) {
             row.has = gb(m.total_bytes) + (swap ? ` + ${gb(swap)} swap` : '');
             if (ram <= m.total_bytes) row.note = 'Fits';
             else if (ram <= m.total_bytes + swap) Object.assign(row, { note: 'Uses swap', warn: true });
-            else Object.assign(row, { note: 'Too much: frames are made one at a time', warn: true });
+            else Object.assign(row, { note: 'Too much: made one frame at a time', warn: true });
         }
         rows.push(row);
     });
@@ -7018,8 +7019,8 @@ function trickplayMemoryTable(r, frames, tiers, m) {
         tiers.forEach((t, i) => {
             const f = frames[i];
             const card = r * (m.card_process_bytes_4k + f * m.card_frame_bytes_4k * t.scale);
-            const c = { what: `${t.name}, graphics card`, frames: `${r} × ${f}`, needs: gb(card), has: m.card_bytes ? gb(m.card_bytes) : '?', note: '', warn: false };
-            if (m.card_bytes) Object.assign(c, card <= m.card_bytes ? { note: 'Fits' } : { note: 'Too much: batches are made smaller', warn: true });
+            const c = { what: `${t.name} on the graphics card`, frames: `${r} × ${f}`, needs: gb(card), has: m.card_bytes ? gb(m.card_bytes) : '?', note: '', warn: false };
+            if (m.card_bytes) Object.assign(c, card <= m.card_bytes ? { note: 'Fits' } : { note: 'Too much: made in smaller batches', warn: true });
             rows.push(c);
         });
     }

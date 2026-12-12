@@ -790,9 +790,9 @@ private struct TrickplayMemoryTableView: View {
                 Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 2) {
                     GridRow {
                         Text("")
-                        Text("At once").gridColumnAlignment(.trailing)
-                        Text("Needs").gridColumnAlignment(.trailing)
-                        Text("Has").gridColumnAlignment(.trailing)
+                        Text("Videos × frames").gridColumnAlignment(.trailing)
+                        Text("Memory needed").gridColumnAlignment(.trailing)
+                        Text("Memory available").gridColumnAlignment(.trailing)
                         Text("")
                     }
                     .fontWeight(.semibold)
@@ -825,21 +825,21 @@ private struct WaitLimitsBox: View {
 
     private var fields: [(label: String, set: Int?, def: Int?)] {
         let s = load.limits, d = load.defaultLimits
-        return [("Disk, someone playing (%)", s?.diskPercent, d?.diskPercent),
-                ("Disk, no one playing (%)", s?.diskIdlePercent, d?.diskIdlePercent),
-                ("Share reads, someone playing (ms)", s?.shareMs, d?.shareMs),
-                ("Share reads, no one playing (ms)", s?.shareIdleMs, d?.shareIdleMs)]
+        return [("Disk someone is playing from (%)", s?.diskPercent, d?.diskPercent),
+                ("Disk no one is playing from (%)", s?.diskIdlePercent, d?.diskIdlePercent),
+                ("Network share someone is playing from (ms)", s?.shareMs, d?.shareMs),
+                ("Network share no one is playing from (ms)", s?.shareIdleMs, d?.shareIdleMs)]
     }
 
     var body: some View {
         CardBox {
-            Text("When jobs wait").font(.headline)
+            Text("When background jobs wait").font(.headline)
             ForEach(0..<fields.count, id: \.self) { i in
                 PhoneTextField(label: fields[i].label,
                                text: Binding(get: { values[i] }, set: { values[i] = $0.filter(\.isNumber); edited = true }),
                                placeholder: "Default: \(fields[i].def ?? 0)", keyboard: .numberPad)
             }
-            Text("Jobs wait while the disk or share they read from is busier than these limits. Disks 5 to 99%, shares (network shares and mergerfs pools) 5 to 10000 ms. The idle limit can't be lower than the playing limit. A job already reading stops only at a higher level. For a disk, four fifths of the way from the limit to 100%. For a share, twice the limit or 90 ms more. Empty is the default.")
+            Text("Background jobs such as trickplay and intro detection wait while the disk or network share they read from is busy, so they don't interrupt playback. A disk is busy above the percentage of time it's in use. A network share (or a FUSE mount such as a mergerfs pool) is busy when a test read takes longer than the time set. Disks: 5 to 99%. Network shares: 5 to 10,000 ms. The limit for no one playing can't be lower than the limit for someone playing. Leave a field empty to use the default shown in it. A job that has already started reading stops only at a higher level: for a disk, 80% of the way from the limit to 100%; for a network share, twice the limit and at least 90 ms above it.")
                 .font(.caption).foregroundStyle(Palette.muted)
             HStack(spacing: 12) {
                 Button("Save") {
@@ -890,9 +890,9 @@ private struct TrickplayBox: View {
         let auto = settings.effective(runners, []).1
         CardBox {
             Text("Trickplay").font(.headline)
-            PhoneTextField(label: "Runners", text: Binding(get: { runners }, set: { runners = $0.filter(\.isNumber); edited = true }),
+            PhoneTextField(label: "Videos at once", text: Binding(get: { runners }, set: { runners = $0.filter(\.isNumber); edited = true }),
                            placeholder: "Auto: \(settings.effective("", []).0)", keyboard: .numberPad)
-            Text("Frames per runner, by video size").font(.subheadline.weight(.semibold))
+            Text("Frames at once per video, by video size").font(.subheadline.weight(.semibold))
             ForEach(Array(stride(from: 0, to: tiers.count, by: 2)), id: \.self) { row in
                 HStack(spacing: 8) {
                     ForEach(row..<min(row + 2, tiers.count), id: \.self) { i in
@@ -908,14 +908,15 @@ private struct TrickplayBox: View {
                 Toggle(isOn: Binding(get: { settings.useGpu ?? false }, set: { on in save(useGpu: on) })) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Decode on the GPU")
-                        Text("\(gpu); off, the CPU decodes").font(.caption).foregroundStyle(Palette.muted)
+                        Text("\(gpu). Off: the CPU decodes.").font(.caption).foregroundStyle(Palette.muted)
                     }
                 }
             }
             TrickplayMemoryTableView(table: trickplayMemoryTable(er, ef, tiers, settings.memory))
-            Text("Runners 1 to \(settings.maxRunners ?? 8). Frames per runner: " +
-                 tiers.map { "\($0.name) 1 to \($0.maxFrames ?? 50) (at most \($0.maxProduct ?? 100) at once)" }.joined(separator: ", ") +
-                 ". Empty is automatic: a runner per disk the libraries are on, and frames filling half the server's memory with videos of that size.")
+            Text("Trickplay frames are the previews over the seek bar. Each frame being made has a decoder of its own, so the memory used grows with the frames at once and the video's size. Videos at once: 1 to \(settings.maxRunners ?? 8). Frames at once per video: " +
+                 tiers.map { "\($0.name) 1 to \($0.maxFrames ?? 50)" }.joined(separator: ", ") + ". Videos × frames: at most " +
+                 tiers.map { "\($0.maxProduct ?? 100) for \($0.name)" }.joined(separator: ", ") +
+                 ". Leave a field empty for automatic: one video per disk the libraries are on, and as many frames as fill half the server's memory with videos of that size.")
                 .font(.caption).foregroundStyle(Palette.muted)
             HStack(spacing: 12) {
                 Button("Save") {

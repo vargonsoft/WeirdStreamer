@@ -716,7 +716,7 @@ func trickplayMemoryTable(_ r: Int, _ frames: [Int], _ tiers: [TrickplayTier], _
     default: ", decoded on the CPU"
     }
     let on = m == nil ? "" : decodedOn
-    let summary = "\(r) runner\(r == 1 ? "" : "s")\(on); frames per runner depend on video size."
+    let summary = "\(r) video\(r == 1 ? "" : "s") at once\(on)."
     guard let m, let process = m.processBytes4K, let frame = m.frameBytes4K, frame > 0 else { return TrickplayTable(summary: summary, rows: []) }
     var rows: [TrickplayRow] = []
     let swap = Double(m.swapBytes ?? 0)
@@ -731,7 +731,7 @@ func trickplayMemoryTable(_ r: Int, _ frames: [Int], _ tiers: [TrickplayTier], _
             } else if ram <= Double(total) + swap {
                 rows.append(TrickplayRow(what: t.name, frames: at, needs: gb(ram), has: has, note: "Uses swap", warn: true))
             } else {
-                rows.append(TrickplayRow(what: t.name, frames: at, needs: gb(ram), has: has, note: "Too much: frames are made one at a time", warn: true))
+                rows.append(TrickplayRow(what: t.name, frames: at, needs: gb(ram), has: has, note: "Too much: made one frame at a time", warn: true))
             }
         } else {
             rows.append(TrickplayRow(what: t.name, frames: at, needs: gb(ram), has: "?", note: "", warn: false))
@@ -742,13 +742,13 @@ func trickplayMemoryTable(_ r: Int, _ frames: [Int], _ tiers: [TrickplayTier], _
         for (i, t) in tiers.enumerated() {
             let f = i < frames.count ? frames[i] : (t.frames ?? 10)
             let card = Double(r) * (Double(m.cardProcessBytes4K ?? 0) + Double(f) * Double(cardFrame) * (t.scale ?? 1))
-            let what = "\(t.name), graphics card", at = "\(r) × \(f)"
+            let what = "\(t.name) on the graphics card", at = "\(r) × \(f)"
             if cardTotal <= 0 {
                 rows.append(TrickplayRow(what: what, frames: at, needs: gb(card), has: "?", note: "", warn: false))
             } else if card <= cardTotal {
                 rows.append(TrickplayRow(what: what, frames: at, needs: gb(card), has: gb(cardTotal), note: "Fits", warn: false))
             } else {
-                rows.append(TrickplayRow(what: what, frames: at, needs: gb(card), has: gb(cardTotal), note: "Too much: batches are made smaller", warn: true))
+                rows.append(TrickplayRow(what: what, frames: at, needs: gb(card), has: gb(cardTotal), note: "Too much: made in smaller batches", warn: true))
             }
         }
     }
