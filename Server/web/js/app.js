@@ -6946,7 +6946,7 @@ function renderTrickplaySettings(tp) {
         });
     }
     document.getElementById('tp-gpu-row').hidden = !tp.gpu;
-    document.getElementById('tp-gpu-label').textContent = `Decode on the GPU (${tp.gpu || ''}). Off: the CPU decodes.`;
+    document.getElementById('tp-gpu-label').textContent = `Decode on the GPU: ${(tp.gpu || '').replace(/\(/g, '[').replace(/\)/g, ']')}` // the model's own parentheses as brackets;
     gpu.checked = !!tp.use_gpu;
     trickplayHint();
 }

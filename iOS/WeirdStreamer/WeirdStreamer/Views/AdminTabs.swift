@@ -908,7 +908,7 @@ private struct TrickplayBox: View {
                 Toggle(isOn: Binding(get: { settings.useGpu ?? false }, set: { on in save(useGpu: on) })) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Decode on the GPU")
-                        Text("\(gpu). Off: the CPU decodes.").font(.caption).foregroundStyle(Palette.muted)
+                        Text(gpu.replacingOccurrences(of: "(", with: "[").replacingOccurrences(of: ")", with: "]")) // the model's own parentheses as brackets.font(.caption).foregroundStyle(Palette.muted)
                     }
                 }
             }

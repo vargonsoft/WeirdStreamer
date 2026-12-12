@@ -853,6 +853,9 @@ internal fun trickplayTable(runners: String, frames: List<String>, tp: com.vargo
     return trickplayMemoryTable(r, f, tp.tiers.orEmpty(), tp.memory)
 }
 
+/** A GPU's name with the model's own parentheses as brackets: "Intel Iris Xe Graphics [Alder Lake-P GT2]". */
+internal fun gpuLabel(gpu: String) = gpu.replace('(', '[').replace(')', ']')
+
 /** The limits, and what automatic means. */
 internal fun trickplayLimits(tp: com.vargon.weirdstreamer.api.models.TrickplaySettings) =
     "Trickplay frames are the previews over the seek bar. Each frame being made has a decoder of its own, so the memory used grows with the frames at once and the video's size. Videos at once: 1 to ${tp.maxRunners}. Frames at once per video: " +

@@ -990,7 +990,7 @@ private fun TrickplaySettingsBox(tp: TrickplaySettings, save: suspend (Int, Map<
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("Decode on the GPU")
-                        Text("$gpu. Off: the CPU decodes.", style = MaterialTheme.typography.bodySmall,
+                        Text(gpuLabel(gpu), style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Switch(checked = tp.useGpu, onCheckedChange = { on ->

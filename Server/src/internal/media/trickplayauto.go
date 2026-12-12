@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/weirdstreamer/server/internal/config"
+	"github.com/weirdstreamer/server/internal/shares"
 )
 
 // TrickplayRunners is how many videos the trickplay job makes frames for at once (live): the Jobs
@@ -93,7 +94,9 @@ func LibraryDisks() int {
 	return libraryDisks.n
 }
 
-// countDisks is how many disks the folders are on (LibraryDisks), at least 1.
+// countDisks is how many disks the folders are on (LibraryDisks), at least 1. A folder on a share that isn't
+// answering counts as its mount: asking for its device would wait for good (an NFS server off), and so did
+// the Jobs page, whose request counts them.
 func countDisks(paths []string) int {
 	disks := map[string]bool{}
 	for _, p := range paths {
@@ -105,6 +108,12 @@ func countDisks(paths []string) int {
 // diskKey names the disk a folder is on: its whole disk, else its device (a network or FUSE
 // mount), else its drive (Windows), else "?" (unknown ones count together).
 func diskKey(dir string) string {
+	if !Answers(dir) {
+		if mount := shares.MountOf(dir); mount != "" {
+			return "mount " + mount
+		}
+		return "?"
+	}
 	if dev, ok := folderDevice(filepath.Clean(dir)); ok {
 		if name := wholeDiskOf(dev); name != "" {
 			return "disk " + name

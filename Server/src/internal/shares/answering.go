@@ -90,6 +90,17 @@ func linksAnswer(path string) bool {
 	return true
 }
 
+// MountOf is the share or slow mount path is on ("" for a local disk, and on systems where shares are told
+// by library), found without asking the share: from the mount table, so a share that isn't answering can
+// still be named.
+func MountOf(path string) string {
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return ""
+	}
+	return mountOf(abs)
+}
+
 // NotAnswering is a PathError with ErrNotAnswering for path when its share isn't answering, else nil.
 func NotAnswering(op, path string) error {
 	if Answers(path) {

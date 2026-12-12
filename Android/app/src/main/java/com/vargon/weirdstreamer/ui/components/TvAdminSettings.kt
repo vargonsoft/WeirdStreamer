@@ -916,7 +916,7 @@ fun TvJobsTab(server: ServerRepository, first: FocusRequester, up: FocusRequeste
             onClick = { trickplay = true }) { TvChevron() }
         // Saved at once; a GPU can only be chosen when there's one trickplay can decode on.
         tp.gpu?.takeIf { it.isNotEmpty() }?.let { gpu ->
-            TvSettingsRow("Decode trickplay on the GPU", if (tp.useGpu) gpu else "Off: the CPU decodes",
+            TvSettingsRow("Decode trickplay on the GPU", if (tp.useGpu) gpuLabel(gpu) else "Off",
                 onClick = { scope.launch { m.saveTrickplayGpu(!tp.useGpu)?.let { Toast.makeText(context, it, Toast.LENGTH_LONG).show() } } }) {
                 Switch(checked = tp.useGpu, onCheckedChange = null, colors = tvSwitchColors())
             }
