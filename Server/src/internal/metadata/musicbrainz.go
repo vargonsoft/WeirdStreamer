@@ -31,11 +31,58 @@ const (
 
 // MBClient asks MusicBrainz, keeping to its rate.
 type MBClient struct {
-	http *http.Client
-	base string
-	caa  string
-	mu   sync.Mutex
-	next time.Time
+	http  *http.Client
+	base  string
+	caa   string
+	mu    sync.Mutex
+	next  time.Time
+	stats RequestStats
+}
+
+// RequestStats counts a service's requests: those sent, those refused (and tried again), and the time
+// spent waiting for answers. The matching job logs them, to show where its time goes.
+type RequestStats struct {
+	Service           string
+	Requests, Refused int
+	Answering         time.Duration
+}
+
+// Less is the counts since before.
+func (s RequestStats) Less(before RequestStats) RequestStats {
+	return RequestStats{s.Service, s.Requests - before.Requests, s.Refused - before.Refused, s.Answering - before.Answering}
+}
+
+func (s RequestStats) String() string {
+	if s.Requests == 0 {
+		return "no " + s.Service + " requests"
+	}
+	return fmt.Sprintf("%d %s requests, %d refused, %.1f s each to answer", s.Requests, s.Service, s.Refused,
+		s.Answering.Seconds()/float64(s.Requests))
+}
+
+// add counts a request and its answer time.
+func (s *RequestStats) add(took time.Duration, refused bool) {
+	s.Requests++
+	s.Answering += took
+	if refused {
+		s.Refused++
+	}
+}
+
+// Stats is the client's counts so far.
+func (c *MBClient) Stats() RequestStats {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	st := c.stats
+	st.Service = "MusicBrainz"
+	return st
+}
+
+// count adds a request and its answer time to the counts.
+func (c *MBClient) count(took time.Duration, refused bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.stats.add(took, refused)
 }
 
 // MusicBrainz is the server's one client, so its requests share the rate.
@@ -72,12 +119,17 @@ func (c *MBClient) get(ctx context.Context, path string, q url.Values, out any) 
 		}
 		req.Header.Set("User-Agent", mbAgent)
 		req.Header.Set("Accept", "application/json")
+		sent := time.Now()
 		resp, err := c.http.Do(req)
 		if err != nil {
+			c.count(time.Since(sent), false)
 			return err
 		}
 		body, err := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
 		resp.Body.Close()
+		refused := resp.StatusCode == http.StatusServiceUnavailable || resp.StatusCode == http.StatusTooManyRequests ||
+			resp.StatusCode == http.StatusBadGateway || resp.StatusCode == http.StatusGatewayTimeout
+		c.count(time.Since(sent), refused)
 		if err != nil {
 			return err
 		}
@@ -86,8 +138,7 @@ func (c *MBClient) get(ctx context.Context, path string, q url.Values, out any) 
 			return json.Unmarshal(body, out)
 		case resp.StatusCode == http.StatusNotFound:
 			return errMBNotFound
-		case (resp.StatusCode == http.StatusServiceUnavailable || resp.StatusCode == http.StatusTooManyRequests ||
-			resp.StatusCode == http.StatusBadGateway || resp.StatusCode == http.StatusGatewayTimeout) && try < len(mbRetryDelays):
+		case refused && try < len(mbRetryDelays):
 			// Over the rate, or MusicBrainz is busy (it turns some requests away whenever it's loaded): a few
 			// seconds' wait is enough. Doubling to 32 s made each refusal cost a minute, and albums took one each.
 			c.mu.Lock()

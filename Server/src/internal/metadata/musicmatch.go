@@ -139,7 +139,14 @@ func (m *MusicMatcher) runOnce(ctx context.Context) string {
 	m.job.SetTotal(len(work))
 	m.keyRefused = false
 	matched, missed, failed := 0, 0, 0
-	for _, w := range work {
+	runStart, runMB, runAID := time.Now(), m.mb.Stats(), m.acoustID.Stats()
+	batchStart, batchMB, batchAID := runStart, runMB, runAID
+	for i, w := range work {
+		if i > 0 && i%25 == 0 { // where the time goes
+			log.Printf("[MUSIC] 25 albums in %.0f s: %s; %s", time.Since(batchStart).Seconds(),
+				m.mb.Stats().Less(batchMB), m.acoustID.Stats().Less(batchAID))
+			batchStart, batchMB, batchAID = time.Now(), m.mb.Stats(), m.acoustID.Stats()
+		}
 		if !m.job.Wait(ctx, nil) {
 			return ""
 		}
@@ -165,6 +172,8 @@ func (m *MusicMatcher) runOnce(ctx context.Context) string {
 	if failed > 0 {
 		result += fmt.Sprintf(", %d failed (MusicBrainz or AcoustID didn't answer)", failed)
 	}
+	result += fmt.Sprintf("; %.1f s an album: %s; %s", time.Since(runStart).Seconds()/float64(len(work)),
+		m.mb.Stats().Less(runMB), m.acoustID.Stats().Less(runAID))
 	result += droppedNote
 	if photos := m.artistPhotos(ctx); photos != "" {
 		result += "; " + photos

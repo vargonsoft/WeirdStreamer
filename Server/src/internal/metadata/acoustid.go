@@ -26,10 +26,20 @@ const acoustIDAPI = "https://api.acoustid.org/v2/lookup"
 
 // AcoustIDClient asks AcoustID, keeping to its rate.
 type AcoustIDClient struct {
-	http *http.Client
-	base string
-	mu   sync.Mutex
-	next time.Time
+	http  *http.Client
+	base  string
+	mu    sync.Mutex
+	next  time.Time
+	stats RequestStats
+}
+
+// Stats is the client's counts so far.
+func (c *AcoustIDClient) Stats() RequestStats {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	st := c.stats
+	st.Service = "AcoustID"
+	return st
 }
 
 // AcoustID is the server's one client, so its requests share the rate.
@@ -114,12 +124,15 @@ func (c *AcoustIDClient) Lookup(ctx context.Context, fingerprint string, seconds
 		if user := acoustIDUserKey(); user != "" {
 			req.Header.Set("Acoustid-User-Key", user)
 		}
+		sent := time.Now()
 		resp, err := c.http.Do(req)
 		if err != nil {
+			c.count(time.Since(sent), false)
 			return nil, err
 		}
 		body, err := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
 		resp.Body.Close()
+		c.count(time.Since(sent), resp.StatusCode != http.StatusOK)
 		if err != nil {
 			return nil, err
 		}
@@ -154,4 +167,11 @@ func (c *AcoustIDClient) Lookup(ctx context.Context, fingerprint string, seconds
 			return nil, fmt.Errorf("AcoustID: %s", resp.Status)
 		}
 	}
+}
+
+// count adds a request and its answer time to the counts.
+func (c *AcoustIDClient) count(took time.Duration, refused bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.stats.add(took, refused)
 }
