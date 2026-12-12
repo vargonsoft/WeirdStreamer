@@ -190,6 +190,9 @@ metadata:
   # Your own AcoustID user key, from https://acoustid.org/api-key (sign in there): AcoustID asks for one with
   # every lookup from 2027. Keep it to yourself.
   acoustidUserKey: ""
+  # A fanart.tv API key, for music artists' photos (empty: photos from Wikimedia Commons and the artists'
+  # folders only). A personal key from https://fanart.tv/get-an-api-key/ (sign in there). Keep it to yourself.
+  fanartKey: ""
 
 # The trickplay job's speed (the Jobs page changes these)
 jobs:

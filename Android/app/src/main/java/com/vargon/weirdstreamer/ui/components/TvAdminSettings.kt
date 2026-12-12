@@ -465,6 +465,10 @@ fun TvServerTab(server: ServerRepository, first: FocusRequester, up: FocusReques
         entry = TextEntry("Your AcoustID user key", m.acoustIdUserKey, TvEntryKind.Secret,
             "From acoustid.org/api-key, once signed in. Keep it to yourself.") { m.acoustIdUserKey = it; m.save() }
     }) { Icon(Icons.Default.Key, contentDescription = null) }
+    TvSettingsRow("fanart.tv API key", (if (m.fanartKey.isBlank()) "Not set" else "Set") + " · music artists' photos", onClick = {
+        entry = TextEntry("fanart.tv API key", m.fanartKey, TvEntryKind.Secret,
+            "From fanart.tv/get-an-api-key, once signed in. Keep it to yourself.") { m.fanartKey = it; m.save() }
+    }) { Icon(Icons.Default.Key, contentDescription = null) }
     TvSettingsRow("Language", m.language.ifBlank { "Not set (en-US)" }, onClick = {
         entry = TextEntry("Language", m.language, TvEntryKind.Plain, "For TMDB's titles and overviews, such as en-US.") { m.language = it; m.save() }
     }) { TvChevron() }

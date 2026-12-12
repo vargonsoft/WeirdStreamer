@@ -54,6 +54,15 @@ struct MusicTests {
         #expect(FileEntry(name: "02.mp3", path: "p", isDirectory: false).shownName == "02.mp3")
     }
 
+    /// An artist's photo comes as their cover, with the credit line a Wikimedia Commons photo needs.
+    @Test func artistPhotoCredit() throws {
+        let a = try decode(MusicArtist.self, #"{"id":"a1","name":"Depeche Mode","album_count":3,"cover":"/api/music/cover?lib=l&artist=a1&v=1","photo_credit":"Photo: Jane, CC BY-SA 4.0, Wikimedia Commons"}"#)
+        #expect(a.photoCredit == "Photo: Jane, CC BY-SA 4.0, Wikimedia Commons")
+        #expect(sizedCover(a.cover ?? "", 600).hasSuffix("&size=600"))
+        let b = try decode(MusicArtist.self, #"{"id":"a2","name":"Yazoo","album_count":1}"#)
+        #expect(b.photoCredit == nil && b.cover == nil)
+    }
+
     @Test func artistGenreSongsAndPlaylists() throws {
         let a = try decode(MusicArtistPage.self, """
         {"artist":{"id":"r1","name":"Air","album_count":2,"cover":"/c"},"albums":[],

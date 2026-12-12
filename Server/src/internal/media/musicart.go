@@ -54,22 +54,45 @@ func MusicCover(a *MusicAlbum, size int) (string, error) {
 	if a.Cover == "" {
 		return "", os.ErrNotExist
 	}
+	return sizedMusicPicture(a.Cover, a.ID, a.CoverVersion, size)
+}
+
+// MusicArtistPhoto is the artist's photo at size pixels across, made as album covers are.
+func MusicArtistPhoto(ar *MusicArtist, size int) (string, error) {
+	if ar.Photo == "" {
+		return "", os.ErrNotExist
+	}
+	return sizedMusicPicture(ar.Photo, ar.ID, ar.PhotoVersion, size)
+}
+
+// ArtistPhotoFile is where a photo found online for the artist with this MusicBrainz ID is kept ("" without an
+// artwork folder).
+func ArtistPhotoFile(mbid string) string {
+	dir := config.GlobalConfig.Media.ArtworkPath
+	if dir == "" || !isMBID(mbid) {
+		return ""
+	}
+	return filepath.Join(dir, "music", "artist", mbid+".jpg")
+}
+
+// sizedMusicPicture is picture (an album's cover or an artist's photo, id) at size pixels across, made once.
+func sizedMusicPicture(picture, id, version string, size int) (string, error) {
 	if !slices.Contains(CoverSizes, size) {
 		size = CoverSizes[0]
 	}
-	out := filepath.Join(config.GlobalConfig.Media.ArtworkPath, "music", a.ID[:2],
-		fmt.Sprintf("%s-%s-%d.jpg", a.ID, a.CoverVersion, size))
+	out := filepath.Join(config.GlobalConfig.Media.ArtworkPath, "music", id[:2],
+		fmt.Sprintf("%s-%s-%d.jpg", id, version, size))
 	if info, err := os.Stat(out); err == nil && info.Size() > 0 {
 		return out, nil
 	}
-	if !Answers(a.Cover) {
+	if !Answers(picture) {
 		return "", ErrNotAnswering
 	}
 	if err := os.MkdirAll(filepath.Dir(out), 0o700); err != nil {
 		return "", err
 	}
 	part := partPath(out)
-	if err := scaledPicture(a.Cover, part, size); err != nil {
+	if err := scaledPicture(picture, part, size); err != nil {
 		os.Remove(part)
 		return "", err
 	}

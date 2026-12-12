@@ -280,6 +280,7 @@ async function artistPage(lib, id) {
     info.appendChild(el('div', 'music-kind', 'Artist'));
     info.appendChild(el('h1', 'music-title', ar.name));
     info.appendChild(el('div', 'music-facts', `${ar.album_count} album${ar.album_count === 1 ? '' : 's'}`));
+    if (ar.photo_credit) info.appendChild(el('div', 'music-credit', ar.photo_credit)); // Wikimedia Commons' licences want it
     info.appendChild(musicActions(['shuffle', 'Shuffle', () => shuffleFrom(lib, 'artist', ar.id)]));
     head.appendChild(info);
     return {

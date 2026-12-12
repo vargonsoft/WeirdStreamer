@@ -115,7 +115,8 @@ in `MoveClientPaths`, `MoveFile` and `DeleteUser`'s lists where they apply, as e
 - `GET /api/music/album?lib=&id=`: the album page: cover, artists, date, label, genres, discs and tracks
   (title, artists, length, format, `path`, play count), the other albums in its release group here.
 - `GET /api/music/artists?lib=` and `/artist?lib=&id=`: album artists (compilations under Various Artists);
-  an artist's albums by date and the tracks they appear on elsewhere; a photo later, maybe from fanart.tv.
+  an artist's albums by date and the tracks they appear on elsewhere. An artist's `cover` is their photo (Artist
+  photos, below), else their newest album's cover, and `photo_credit` the line a Wikimedia Commons photo needs.
 - `GET /api/music/genres?lib=` and their albums.
 - `GET /api/music/songs?lib=&sort=&offset=&limit=`: every track, paged.
 - Folders: the folder view as today, with audio files listed and playable.
@@ -613,7 +614,16 @@ Where it differs from the plan above:
 - **ReplayGain:** off, track or album gain by default? And should the server compute it (ffmpeg's
   `ebur128`) for files without it?
 - **Classical music:** composer, work and movement (MusicBrainz has them). Show composers as artists?
-- **Artist photos:** fanart.tv needs a key; TheAudioDB has a free tier. Or none (the albums' covers only).
+- **Artist photos** (settled, 2026-12-11): an `artist.*` picture in the artist's folder (the album's, or its
+  parent named as the artist), else fanart.tv's best-liked artist thumbnail (with the server owner's key,
+  `metadata.fanartKey`, in Settings' Metadata on every client; config.example.yml ships it empty), else the image
+  of the Wikidata entry MusicBrainz links the artist to, from Wikimedia Commons, shown with its credit line
+  ("Photo: author, licence, Wikimedia Commons") on the artist page. The artist's MusicBrainz ID is the one most of
+  their albums give: a matched release's one credited artist, else the tags' album artist (or track artist) ID.
+  The Music matching job looks after matching (`metadata/artistphotos.go`): found photos are kept in
+  `artwork/music/artist/<mbid>.jpg` and fetched again only if the file goes, artists with none are looked at
+  again after 30 days (`music_artist_photos`, media DB). They're served sized as covers are
+  (`/api/music/cover?lib=&artist=&size=`). On the test library fanart.tv had 34 of 40, Commons 2 more.
 - **Which release to prefer** when nothing decides (several with the same tracks): the earliest, the one in
   the user's country, or the release group's first?
 - **Music in other libraries:** a TV or movie library's soundtrack folders: leave as files (current plan).

@@ -57,7 +57,8 @@ type musicArtistJSON struct {
 	ID         string `json:"id"`
 	Name       string `json:"name"`
 	AlbumCount int    `json:"album_count"`
-	Cover      string `json:"cover,omitempty"` // their newest album's
+	Cover      string `json:"cover,omitempty"`        // their photo, else their newest album's cover
+	Credit     string `json:"photo_credit,omitempty"` // the credit line their photo needs (Wikimedia Commons')
 }
 
 type musicGenreJSON struct {
@@ -104,6 +105,14 @@ func (h *MediaHandler) musicLibrary(w http.ResponseWriter, r *http.Request) (*mu
 func (m *musicRequest) reply(w http.ResponseWriter, body map[string]any) {
 	body["library_id"], body["library_name"] = m.lib.ID, m.lib.Name
 	respondJSON(w, http.StatusOK, body)
+}
+
+func (m *musicRequest) artist(ar *media.MusicArtist) musicArtistJSON {
+	j := musicArtistJSON{ID: ar.ID, Name: ar.Name, AlbumCount: len(ar.Albums), Cover: m.coverURL(newestWithCover(ar.Albums))}
+	if ar.Photo != "" {
+		j.Cover, j.Credit = media.MusicArtistPhotoURL(m.lib.ID, ar), ar.PhotoCredit
+	}
+	return j
 }
 
 func (m *musicRequest) coverURL(a *media.MusicAlbum) string {
@@ -247,7 +256,7 @@ func (h *MediaHandler) MusicArtists(w http.ResponseWriter, r *http.Request) {
 	}
 	out := make([]musicArtistJSON, 0, len(m.index.Artists))
 	for _, ar := range m.index.Artists {
-		out = append(out, musicArtistJSON{ID: ar.ID, Name: ar.Name, AlbumCount: len(ar.Albums), Cover: m.coverURL(newestWithCover(ar.Albums))})
+		out = append(out, m.artist(ar))
 	}
 	m.reply(w, map[string]any{"artists": out})
 }
@@ -280,7 +289,7 @@ func (h *MediaHandler) MusicArtist(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	m.reply(w, map[string]any{
-		"artist":     musicArtistJSON{ID: ar.ID, Name: ar.Name, AlbumCount: len(ar.Albums), Cover: m.coverURL(newestWithCover(ar.Albums))},
+		"artist":     m.artist(ar),
 		"albums":     m.albums(ar.Albums),
 		"appears_on": m.tracks(appears),
 	})
@@ -382,19 +391,30 @@ func (h *MediaHandler) MusicShuffle(w http.ResponseWriter, r *http.Request) {
 	m.reply(w, map[string]any{"tracks": m.tracks(pool[:min(count, len(pool))])})
 }
 
-// MusicCover serves an album's cover: GET /api/music/cover?lib=&id=&size=300|600|1200
+// MusicCover serves an album's cover, or an artist's photo: GET /api/music/cover?lib=&id=|artist=&size=300|600|1200
 func (h *MediaHandler) MusicCover(w http.ResponseWriter, r *http.Request) {
 	m, ok := h.musicLibrary(w, r)
 	if !ok {
 		return
 	}
-	a := m.index.Album(r.URL.Query().Get("id"))
-	if a == nil || a.Cover == "" {
-		respondError(w, http.StatusNotFound, "No cover")
-		return
-	}
 	size, _ := strconv.Atoi(r.URL.Query().Get("size"))
-	path, err := media.MusicCover(a, size)
+	var path string
+	var err error
+	if id := r.URL.Query().Get("artist"); id != "" {
+		ar := m.index.Artist(id)
+		if ar == nil || ar.Photo == "" {
+			respondError(w, http.StatusNotFound, "No photo")
+			return
+		}
+		path, err = media.MusicArtistPhoto(ar, size)
+	} else {
+		a := m.index.Album(r.URL.Query().Get("id"))
+		if a == nil || a.Cover == "" {
+			respondError(w, http.StatusNotFound, "No cover")
+			return
+		}
+		path, err = media.MusicCover(a, size)
+	}
 	if err != nil {
 		if errors.Is(err, media.ErrNotAnswering) {
 			respondError(w, http.StatusServiceUnavailable, "The library's share isn't answering")

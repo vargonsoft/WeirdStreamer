@@ -279,6 +279,7 @@ class ServerSettingsModel(val server: ServerRepository, private val scope: Corou
     var openSubtitlesKey by mutableStateOf("")
     var acoustIdKey by mutableStateOf("") // the application key: Weird Streamer's, from config.example.yml
     var acoustIdUserKey by mutableStateOf("") // the server owner's, which AcoustID wants from 2027
+    var fanartKey by mutableStateOf("") // for music artists' photos
     var language by mutableStateOf("")
     var message by mutableStateOf<Notice?>(null)
     var saving by mutableStateOf(false); private set
@@ -317,6 +318,7 @@ class ServerSettingsModel(val server: ServerRepository, private val scope: Corou
             openSubtitlesKey = it.get("openSubtitlesApiKey")?.asString ?: ""
             acoustIdKey = it.get("acoustidKey")?.asString ?: ""
             acoustIdUserKey = it.get("acoustidUserKey")?.asString ?: ""
+            fanartKey = it.get("fanartKey")?.asString ?: ""
             language = it.get("language")?.asString ?: ""
         }
     }
@@ -366,6 +368,7 @@ class ServerSettingsModel(val server: ServerRepository, private val scope: Corou
         metadata.addProperty("openSubtitlesApiKey", openSubtitlesKey.trim())
         metadata.addProperty("acoustidKey", acoustIdKey.trim())
         metadata.addProperty("acoustidUserKey", acoustIdUserKey.trim())
+        metadata.addProperty("fanartKey", fanartKey.trim())
         metadata.addProperty("language", language.trim())
         return c
     }

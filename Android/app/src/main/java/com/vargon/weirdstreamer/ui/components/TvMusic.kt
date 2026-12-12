@@ -409,7 +409,8 @@ private fun TvArtistPage(ctx: TvMusicContext, page: MusicPage.Artist) {
     val appears = data.appearsOn.orEmpty()
     TvMusicGrid(ctx, header = {
         TvMusicHeader(music.coverUrl(data.artist.cover, 600), Icons.Default.Person, data.artist.name,
-            listOf("${albums.size} album${if (albums.size == 1) "" else "s"}"), round = true)
+            listOfNotNull("${albums.size} album${if (albums.size == 1) "" else "s"}", data.artist.photoCredit?.takeIf { it.isNotEmpty() }),
+            round = true)
     }, buttons = {
         TvMusicButton("Shuffle", Icons.Default.Shuffle, ctx.first) { music.shuffleFrom("artist", data.artist.id) }
     }) {

@@ -344,6 +344,10 @@ func applyMatch(a *MusicAlbum, m AlbumMatch) {
 		a.Artist = credit
 		a.Compilation = strings.EqualFold(credit, VariousArtists)
 	}
+	a.ArtistMBID = ""
+	if len(r.ArtistCredit) == 1 && !a.Compilation {
+		a.ArtistMBID = r.ArtistCredit[0].Artist.ID
+	}
 	if y := r.Year(); y > 0 {
 		a.Year = y
 	}

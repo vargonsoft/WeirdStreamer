@@ -528,6 +528,9 @@ private struct MusicArtistPageView: View {
                         VStack(alignment: .leading, spacing: 6) {
                             Text(data.artist.name).font(.title3.weight(.semibold))
                             Text(albumCount(albums.count)).font(.caption).foregroundStyle(Palette.muted)
+                            if let credit = data.artist.photoCredit, !credit.isEmpty {
+                                Text(credit).font(.caption2).foregroundStyle(Palette.muted)
+                            }
                             HStack(spacing: 8) {
                                 Button { music.shuffleFrom("artist", id: data.artist.id) } label: { ShuffleLabel() }.buttonStyle(PhoneButtonStyle())
                                 MusicDownloadButton(music: music, group: music.artistGroup(data.artist)) { music.askDownload(data.artist) }

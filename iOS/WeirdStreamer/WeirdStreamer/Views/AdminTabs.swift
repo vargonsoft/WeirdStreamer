@@ -78,6 +78,7 @@ struct ServerSettingsTab: View {
     @State private var openSubtitlesKey = ""
     @State private var acoustIdKey = ""      // the application key: Weird Streamer's, from config.example.yml
     @State private var acoustIdUserKey = ""  // the server owner's, which AcoustID wants from 2027
+    @State private var fanartKey = ""  // for music artists' photos
     @State private var language = ""
     @State private var newGroup = ""
     @State private var renaming: String?
@@ -158,6 +159,8 @@ struct ServerSettingsTab: View {
                                hint: "For matching music by its sound: Weird Streamer's, or one from acoustid.org/new-application")
                 PhoneTextField(label: "Your AcoustID user key", text: $acoustIdUserKey, secure: true,
                                hint: "From acoustid.org/api-key; needed from 2027. Keep it to yourself.")
+                PhoneTextField(label: "fanart.tv API key", text: $fanartKey, secure: true,
+                               hint: "For music artists' photos: from fanart.tv/get-an-api-key. Keep it to yourself.")
                 PhoneTextField(label: "Language", text: $language, placeholder: "en-US")
 
                 MessageLine(message: message)
@@ -313,6 +316,7 @@ struct ServerSettingsTab: View {
         openSubtitlesKey = metadata?["openSubtitlesApiKey"] as? String ?? ""
         acoustIdKey = metadata?["acoustidKey"] as? String ?? ""
         acoustIdUserKey = metadata?["acoustidUserKey"] as? String ?? ""
+        fanartKey = metadata?["fanartKey"] as? String ?? ""
         language = metadata?["language"] as? String ?? ""
     }
 
@@ -345,6 +349,7 @@ struct ServerSettingsTab: View {
         metadata["openSubtitlesApiKey"] = openSubtitlesKey.trimmingCharacters(in: .whitespaces)
         metadata["acoustidKey"] = acoustIdKey.trimmingCharacters(in: .whitespaces)
         metadata["acoustidUserKey"] = acoustIdUserKey.trimmingCharacters(in: .whitespaces)
+        metadata["fanartKey"] = fanartKey.trimmingCharacters(in: .whitespaces)
         metadata["language"] = language.trimmingCharacters(in: .whitespaces)
         c["metadata"] = metadata
         return c

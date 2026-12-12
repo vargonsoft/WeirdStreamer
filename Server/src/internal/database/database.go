@@ -140,6 +140,9 @@ func (db *DB) initSchema() error {
 	if err := db.initMusicSchema(); err != nil {
 		return err
 	}
+	if err := db.initMusicArtistSchema(); err != nil {
+		return err
+	}
 	if err := db.initMusicMatchSchema(); err != nil {
 		return err
 	}

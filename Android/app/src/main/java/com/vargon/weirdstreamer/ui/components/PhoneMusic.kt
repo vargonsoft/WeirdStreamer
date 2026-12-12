@@ -518,6 +518,9 @@ private fun PhoneArtistPage(music: MusicBrowser, page: MusicPage.Artist, actions
                     Text(data.artist.name, style = MaterialTheme.typography.titleLarge)
                     Text("${albums.size} album${if (albums.size == 1) "" else "s"}", style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    data.artist.photoCredit?.takeIf { it.isNotEmpty() }?.let {
+                        Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                     Spacer(Modifier.height(8.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         PhoneButton(onClick = { music.shuffleFrom("artist", data.artist.id) }) { ShuffleLabel() }

@@ -46,7 +46,8 @@ data class MusicArtist(
     @SerializedName("id") val id: String = "",
     @SerializedName("name") val name: String = "",
     @SerializedName("album_count") val albumCount: Int = 0,
-    @SerializedName("cover") val cover: String? = null
+    @SerializedName("cover") val cover: String? = null, // their photo, else their newest album's cover
+    @SerializedName("photo_credit") val photoCredit: String? = null // the credit line a Wikimedia Commons photo needs
 )
 
 data class MusicGenre(

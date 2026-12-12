@@ -202,6 +202,7 @@ type settingsUpdate struct {
 		OpenSubtitlesAPIKey string `json:"openSubtitlesApiKey"`
 		AcoustIDKey         string `json:"acoustidKey"`
 		AcoustIDUserKey     string `json:"acoustidUserKey"`
+		FanartKey           string `json:"fanartKey"`
 		Language            string `json:"language"`
 	} `json:"metadata"`
 	// The libraries are saved one at a time, from their dialog: /api/admin/libraries.
@@ -226,6 +227,7 @@ func (u settingsUpdate) applyTo(current *config.Config) *config.Config {
 	c.Metadata.OpenSubtitlesAPIKey = u.Metadata.OpenSubtitlesAPIKey
 	c.Metadata.AcoustIDKey = strings.TrimSpace(u.Metadata.AcoustIDKey)
 	c.Metadata.AcoustIDUserKey = strings.TrimSpace(u.Metadata.AcoustIDUserKey)
+	c.Metadata.FanartKey = strings.TrimSpace(u.Metadata.FanartKey)
 	c.Metadata.Language = u.Metadata.Language
 	c.Groups = append([]string(nil), current.Groups...)
 	c.Guide.TypedChannels = append([]config.TypedChannel{}, current.Guide.TypedChannels...)

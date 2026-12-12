@@ -45,7 +45,7 @@ func NewMusicMatcher(db *database.DB, indexes *media.MusicIndexes, streams *medi
 	m := &MusicMatcher{db: db, indexes: indexes, streams: streams, mb: MusicBrainz, acoustID: AcoustID,
 		wake: make(chan struct{}, 1),
 		job: jobs.Register("musicmatch", "Music matching",
-			"Matches music libraries' albums with MusicBrainz releases, by the MusicBrainz IDs in their tags, by searching their album and artist, or by their tracks' fingerprints on AcoustID, and saves their covers from the Cover Art Archive.")}
+			"Matches music libraries' albums with MusicBrainz releases, by the MusicBrainz IDs in their tags, by searching their album and artist, or by their tracks' fingerprints on AcoustID, and saves their covers from the Cover Art Archive and their artists' photos from fanart.tv or Wikimedia Commons.")}
 	m.job.OnRunNow(m.Wake)
 	return m
 }
@@ -128,7 +128,11 @@ func (m *MusicMatcher) runOnce(ctx context.Context) string {
 		droppedNote = fmt.Sprintf("; %d fingerprint matches dropped as too weak", dropped)
 	}
 	if len(work) == 0 {
-		return fmt.Sprintf("%d albums, none due", albums) + droppedNote
+		result := fmt.Sprintf("%d albums, none due", albums) + droppedNote
+		if photos := m.artistPhotos(ctx); photos != "" {
+			result += "; " + photos
+		}
+		return result
 	}
 	m.job.SetTotal(len(work))
 	m.keyRefused = false
@@ -160,6 +164,9 @@ func (m *MusicMatcher) runOnce(ctx context.Context) string {
 		result += fmt.Sprintf(", %d failed (MusicBrainz or AcoustID didn't answer)", failed)
 	}
 	result += droppedNote
+	if photos := m.artistPhotos(ctx); photos != "" {
+		result += "; " + photos
+	}
 	switch {
 	case m.keyRefused:
 		result += "; AcoustID refused its keys (config.yml's metadata.acoustidKey and acoustidUserKey), so none by fingerprint"

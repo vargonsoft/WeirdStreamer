@@ -183,6 +183,7 @@ fun ServerSettingsTab(server: ServerRepository, onPlay: (path: String, name: Str
     var showSubtitlesKey by remember { mutableStateOf(false) }
     var showAcoustIdKey by remember { mutableStateOf(false) }
     var showAcoustIdUserKey by remember { mutableStateOf(false) }
+    var showFanartKey by remember { mutableStateOf(false) }
     var showToken by remember { mutableStateOf(false) }
     val libs = m.libraries
     libs.editing?.let { e -> PhoneLibraryDialog(libs, e, m.groupNames) }
@@ -479,6 +480,19 @@ fun ServerSettingsTab(server: ServerRepository, onPlay: (path: String, name: Str
                         IconButton(onClick = { showAcoustIdUserKey = !showAcoustIdUserKey }) {
                             Icon(if (showAcoustIdUserKey) Icons.Default.VisibilityOff else Icons.Default.Visibility,
                                 contentDescription = if (showAcoustIdUserKey) "Hide key" else "Show key")
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+                )
+                OutlinedTextField(
+                    m.fanartKey, { m.fanartKey = it }, label = { Text("fanart.tv API key") }, singleLine = true,
+                    supportingText = { Text("For music artists' photos: from fanart.tv/get-an-api-key. Keep it to yourself.") },
+                    visualTransformation = if (showFanartKey) VisualTransformation.None else PasswordVisualTransformation(),
+                    keyboardOptions = secretKeyboard(),
+                    trailingIcon = {
+                        IconButton(onClick = { showFanartKey = !showFanartKey }) {
+                            Icon(if (showFanartKey) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                contentDescription = if (showFanartKey) "Hide key" else "Show key")
                         }
                     },
                     modifier = Modifier.fillMaxWidth().padding(top = 8.dp)

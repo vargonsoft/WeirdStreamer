@@ -1,6 +1,8 @@
 package media
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/weirdstreamer/server/internal/database"
@@ -84,7 +86,7 @@ func TestBuildMusicIndex(t *testing.T) {
 		{Path: "/m/Mix/2.mp3", Title: "y", Artist: "B", Album: "Mix"},
 		{Path: "/m/The Beatles/Help/1.mp3", Title: "Help", Artist: "The Beatles", Album: "Help!", OriginalDate: "1965"},
 	}
-	x := BuildMusicIndex(tracks, []database.PathSize{{Path: "/m/AS/GH/folder.jpg", Size: 10}, {Path: "/m/AS/GH/CD1/Cover.JPG", Size: 20}, {Path: "/m/Mix/back.jpg"}}, nil)
+	x := BuildMusicIndex(tracks, []database.PathSize{{Path: "/m/AS/GH/folder.jpg", Size: 10}, {Path: "/m/AS/GH/CD1/Cover.JPG", Size: 20}, {Path: "/m/Mix/back.jpg"}}, nil, nil)
 	if len(x.Albums) != 3 {
 		t.Fatalf("%d albums", len(x.Albums))
 	}
@@ -106,7 +108,7 @@ func TestBuildMusicIndex(t *testing.T) {
 	if len(x.Genres) != 1 || len(x.Genres[0].Albums) != 2 {
 		t.Errorf("genres %+v", x.Genres)
 	}
-	if x.Album(gh.ID) != gh || BuildMusicIndex(tracks, nil, nil).AlbumOf("/m/AS/GH/CD1/01.flac").ID != gh.ID {
+	if x.Album(gh.ID) != gh || BuildMusicIndex(tracks, nil, nil, nil).AlbumOf("/m/AS/GH/CD1/01.flac").ID != gh.ID {
 		t.Error("IDs aren't stable")
 	}
 }
@@ -137,5 +139,36 @@ func TestSortName(t *testing.T) {
 		if got := SortName(name); got != want {
 			t.Errorf("%q: %q, want %q", name, got, want)
 		}
+	}
+}
+
+// An artist's MusicBrainz ID comes from their albums' tags; their photo from an artist.jpg in their folder,
+// else the one found online for that ID.
+func TestArtistPhotos(t *testing.T) {
+	const depeche = "8538e728-ca0b-4321-b7e5-cff6565dd4c0"
+	dir := t.TempDir()
+	found := filepath.Join(dir, depeche+".jpg")
+	os.WriteFile(found, []byte("jpeg"), 0o600)
+	tracks := []models.MusicTrack{
+		{Path: "/m/Depeche Mode/Violator/01.flac", Album: "Violator", AlbumArtist: "Depeche Mode", MBAlbumArtistID: depeche},
+		{Path: "/m/Depeche Mode/101/01.flac", Album: "101", AlbumArtist: "Depeche Mode", MBAlbumArtistID: depeche},
+		{Path: "/m/Erasure/Wild/01.flac", Album: "Wild!", AlbumArtist: "Erasure", MBAlbumArtistID: "x/y"},
+		{Path: "/m/Yazoo/Upstairs/01.flac", Album: "Upstairs", AlbumArtist: "Yazoo"},
+	}
+	images := []database.PathSize{{Path: "/m/Yazoo/artist.jpg", Size: 5}}
+	photos := map[string]database.ArtistPhoto{depeche: {MBID: depeche, Source: "commons", File: found, Credit: "Photo: x"}}
+	x := BuildMusicIndex(tracks, images, nil, photos)
+	byName := map[string]*MusicArtist{}
+	for _, ar := range x.Artists {
+		byName[ar.Name] = ar
+	}
+	if ar := byName["Depeche Mode"]; ar.MBID != depeche || ar.Photo != found || ar.PhotoCredit != "Photo: x" {
+		t.Errorf("Depeche Mode: %+v", ar)
+	}
+	if ar := byName["Erasure"]; ar.MBID != "" || ar.Photo != "" {
+		t.Errorf("Erasure (two IDs in a tag): %+v", ar)
+	}
+	if ar := byName["Yazoo"]; ar.Photo != "/m/Yazoo/artist.jpg" {
+		t.Errorf("Yazoo's folder picture: %+v", ar)
 	}
 }

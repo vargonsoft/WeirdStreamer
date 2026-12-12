@@ -3223,6 +3223,7 @@ async function showSettings(pushHistory = true, tab = 'account') {
             document.getElementById('opensubtitles-key').value = metadata.openSubtitlesApiKey || '';
             document.getElementById('acoustid-key').value = metadata.acoustidKey || '';
             document.getElementById('acoustid-user-key').value = metadata.acoustidUserKey || '';
+            document.getElementById('fanart-key').value = metadata.fanartKey || '';
             document.getElementById('metadata-language').value = metadata.language || '';
 
             // Render the groups and the libraries
@@ -4189,6 +4190,7 @@ async function handleSaveSettings() {
             openSubtitlesApiKey: document.getElementById('opensubtitles-key').value.trim(),
             acoustidKey: document.getElementById('acoustid-key').value.trim(),
             acoustidUserKey: document.getElementById('acoustid-user-key').value.trim(),
+            fanartKey: document.getElementById('fanart-key').value.trim(),
             language: document.getElementById('metadata-language').value.trim(),
         };
         

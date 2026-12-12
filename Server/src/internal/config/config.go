@@ -237,6 +237,9 @@ type MetadataConfig struct {
 	// The server owner's AcoustID user key (acoustid.org/api-key), which lookups need from 2027. Never
 	// shipped: each server's own.
 	AcoustIDUserKey string `json:"acoustidUserKey" yaml:"acoustidUserKey"`
+	// A fanart.tv API key, for music artists' photos (empty: Wikimedia Commons' and folders' only). Never
+	// shipped: each server's own.
+	FanartKey string `json:"fanartKey" yaml:"fanartKey"`
 }
 
 type ServerConfig struct {

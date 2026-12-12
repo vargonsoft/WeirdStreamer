@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"net/url"
+	"os"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -37,6 +38,7 @@ type MusicAlbum struct {
 	Duration     float64
 	MBAlbumID    string
 	MBGroupID    string
+	ArtistMBID   string // its artist's MusicBrainz ID: the release's one credited artist, else the tags'
 	Cover        string // disk path of its picture: a cover image, else a track with one embedded; "" none
 	CoverVersion string // changes when the picture does (for ?v=)
 
@@ -54,6 +56,11 @@ type MusicArtist struct {
 	ID     string
 	Name   string
 	Albums []*MusicAlbum
+	MBID   string // their MusicBrainz ID, the one most of their albums give; "" none
+	// Their photo (ArtistPhotos): an artist.* picture in their folder, else the one found online; "" none
+	Photo        string // disk path
+	PhotoVersion string // changes when the photo does (for ?v=)
+	PhotoCredit  string // the credit line a Wikimedia Commons photo needs
 }
 
 // MusicGenre is a genre and its albums.
@@ -105,6 +112,11 @@ func MusicCoverURL(libraryID string, a *MusicAlbum) string {
 	return "/api/music/cover?lib=" + url.QueryEscape(libraryID) + "&id=" + a.ID + "&v=" + a.CoverVersion
 }
 
+// MusicArtistPhotoURL is the address of an artist's photo, through the cover endpoint (so the apps size it alike).
+func MusicArtistPhotoURL(libraryID string, ar *MusicArtist) string {
+	return "/api/music/cover?lib=" + url.QueryEscape(libraryID) + "&artist=" + ar.ID + "&v=" + ar.PhotoVersion
+}
+
 // VariousArtists is the album artist of an album whose tracks have different artists and no album
 // artist tag.
 const VariousArtists = "Various Artists"
@@ -153,7 +165,11 @@ func (m *MusicIndexes) For(lib config.MediaPath) (*MusicIndex, error) {
 	if err != nil {
 		return nil, err
 	}
-	x := BuildMusicIndex(keep, images, matches)
+	photos, err := m.db.MusicArtistPhotos()
+	if err != nil {
+		return nil, err
+	}
+	x := BuildMusicIndex(keep, images, matches, photos)
 	m.cache[lib.ID] = cachedMusicIndex{version, folders, x}
 	return x, nil
 }
@@ -182,8 +198,9 @@ func (m *MusicIndexes) matchesFor(lib config.MediaPath) (map[[2]string]AlbumMatc
 }
 
 // BuildMusicIndex groups tracks into albums, artists and genres; images are the image files beside
-// them, for covers.
-func BuildMusicIndex(tracks []models.MusicTrack, images []database.PathSize, matches map[[2]string]AlbumMatch) *MusicIndex {
+// them, for covers and artists' pictures, and photos the artists' photos found online.
+func BuildMusicIndex(tracks []models.MusicTrack, images []database.PathSize, matches map[[2]string]AlbumMatch,
+	photos map[string]database.ArtistPhoto) *MusicIndex {
 	x := &MusicIndex{albums: map[string]*MusicAlbum{}, artists: map[string]*MusicArtist{},
 		genres: map[string]*MusicGenre{}, albumOf: map[string]*MusicAlbum{}}
 	for i := range tracks {
@@ -216,7 +233,11 @@ func BuildMusicIndex(tracks []models.MusicTrack, images []database.PathSize, mat
 
 	// Covers: the best-named image in the album's folder (or a disc folder's), else a track's embedded one
 	covers := map[string]database.PathSize{}
+	artistPictures := map[string]database.PathSize{} // artist.jpg and the like, by folder
 	for _, img := range images {
+		if isArtistPicture(img.Path) {
+			artistPictures[filepath.Dir(img.Path)] = img
+		}
 		r := CoverRank(img.Path)
 		if r < 0 {
 			continue
@@ -252,6 +273,14 @@ func BuildMusicIndex(tracks []models.MusicTrack, images []database.PathSize, mat
 			x.Artists = append(x.Artists, ar)
 		}
 		ar.Albums = append(ar.Albums, a)
+		if p, ok := artistPictures[a.Dir]; ok && ar.Photo == "" {
+			ar.Photo, ar.PhotoVersion = p.Path, version(p.Path, p.Size)
+		} else if parent := filepath.Dir(a.Dir); ar.Photo == "" && !config.IsLibraryRoot(parent) &&
+			SortName(filepath.Base(parent)) == SortName(ar.Name) { // Artist/Album folders: the artist's folder
+			if p, ok := artistPictures[parent]; ok {
+				ar.Photo, ar.PhotoVersion = p.Path, version(p.Path, p.Size)
+			}
+		}
 		for _, g := range a.Genres {
 			id := musicID("genre", fold(g))
 			gr := x.genres[id]
@@ -262,6 +291,9 @@ func BuildMusicIndex(tracks []models.MusicTrack, images []database.PathSize, mat
 			}
 			gr.Albums = append(gr.Albums, a)
 		}
+	}
+	for _, ar := range x.Artists {
+		setArtistPhoto(ar, photos)
 	}
 	sort.SliceStable(x.Albums, func(i, j int) bool { return albumLess(x.Albums[i], x.Albums[j]) })
 	sort.SliceStable(x.Artists, func(i, j int) bool { return SortName(x.Artists[i].Name) < SortName(x.Artists[j].Name) })
@@ -347,6 +379,79 @@ func finishAlbum(a *MusicAlbum) {
 		a.Title = filepath.Base(a.Dir)
 	}
 	a.ArtistID = musicID("artist", fold(a.Artist))
+	if !a.Compilation {
+		a.ArtistMBID = tagArtistMBID(a.Tracks)
+	}
+}
+
+// tagArtistMBID is the album artist's MusicBrainz ID the tracks' tags agree on (the album artist's,
+// else the track artist's), "" when they give none, several, or differ.
+func tagArtistMBID(tracks []*models.MusicTrack) string {
+	id := ""
+	for _, t := range tracks {
+		tag := t.MBAlbumArtistID
+		if tag == "" {
+			tag = t.MBArtistID
+		}
+		tag = strings.TrimSpace(tag)
+		switch {
+		case tag == "":
+			continue
+		case !isMBID(tag) || (id != "" && id != tag):
+			return ""
+		}
+		id = tag
+	}
+	return id
+}
+
+// isMBID: a MusicBrainz ID, one UUID (tags of several artists join theirs with "/" or ";").
+func isMBID(s string) bool {
+	if len(s) != 36 {
+		return false
+	}
+	for i, r := range s {
+		if i == 8 || i == 13 || i == 18 || i == 23 {
+			if r != '-' {
+				return false
+			}
+		} else if !strings.ContainsRune("0123456789abcdef", r) {
+			return false
+		}
+	}
+	return true
+}
+
+// isArtistPicture: an image named artist (artist.jpg, Artist.png), as Kodi, Jellyfin and Plex read them.
+func isArtistPicture(path string) bool {
+	return strings.EqualFold(strings.TrimSuffix(filepath.Base(path), filepath.Ext(path)), "artist")
+}
+
+// setArtistPhoto works out an artist's MusicBrainz ID (the one most of their albums give) and, without a
+// picture in their folder, takes the photo found online for it.
+func setArtistPhoto(ar *MusicArtist, photos map[string]database.ArtistPhoto) {
+	if ar.Name == VariousArtists {
+		return
+	}
+	votes := map[string]int{}
+	for _, a := range ar.Albums {
+		if a.ArtistMBID != "" {
+			votes[a.ArtistMBID]++
+		}
+	}
+	for id, n := range votes {
+		if n > votes[ar.MBID] || (n == votes[ar.MBID] && id < ar.MBID) {
+			ar.MBID = id
+		}
+	}
+	if ar.Photo != "" || ar.MBID == "" {
+		return
+	}
+	if p, ok := photos[ar.MBID]; ok && p.File != "" {
+		if info, err := os.Stat(p.File); err == nil {
+			ar.Photo, ar.PhotoVersion, ar.PhotoCredit = p.File, version(p.File, info.Size()), p.Credit
+		}
+	}
 }
 
 func albumLess(a, b *MusicAlbum) bool {

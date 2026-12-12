@@ -85,7 +85,8 @@ struct MusicArtist: Decodable, Hashable, Identifiable {
     let id: String
     let name: String
     let albumCount: Int
-    var cover: String? = nil
+    var cover: String? = nil  // their photo, else their newest album's cover
+    var photoCredit: String? = nil  // the credit line a Wikimedia Commons photo needs
 }
 
 struct MusicGenre: Decodable, Hashable, Identifiable {
