@@ -108,7 +108,7 @@ struct ServerSettingsTab: View {
             VStack(alignment: .leading, spacing: 8) {
                 LibrariesSection(groups: groups)
                 SectionTitle(text: "Groups")
-                Text("Each user is in one group, and each library lists the groups that can see it. New users start in the default group (the star makes another one the default). Changes here apply right away.")
+                Text("Each user belongs to one group. Each library lists the groups that can see it. New users start in the default group. The star sets the default group. Changes apply immediately.")
                     .font(.caption).foregroundStyle(Palette.muted)
                 ForEach(groups, id: \.self) { g in
                     HStack {
@@ -117,7 +117,7 @@ struct ServerSettingsTab: View {
                         Spacer()
                         if g != groups.first {
                             IconButton(system: "star", label: "Make \(g) the default group") {
-                                groupCall("PUT", "/api/groups/\(pathEscape(g))/default", nil, "\(g) is the default group: new users start in it.")
+                                groupCall("PUT", "/api/groups/\(pathEscape(g))/default", nil, "\(g) is the default group for new users.")
                             }
                         }
                         IconButton(system: "pencil", label: "Rename \(g)") { renaming = g; renameTo = g }
@@ -156,11 +156,11 @@ struct ServerSettingsTab: View {
                 PhoneTextField(label: "TMDB API read access token", text: $tmdbToken, secure: true)
                 PhoneTextField(label: "OpenSubtitles API key", text: $openSubtitlesKey, secure: true, hint: "For searching subtitles online")
                 PhoneTextField(label: "AcoustID application key", text: $acoustIdKey, secure: true,
-                               hint: "For matching music by its sound: Weird Streamer's, or one from acoustid.org/new-application")
+                               hint: "For music matching by sound. Use the built-in key or get one at acoustid.org/new-application.")
                 PhoneTextField(label: "Your AcoustID user key", text: $acoustIdUserKey, secure: true,
                                hint: "From acoustid.org/api-key; needed from 2027. Keep it to yourself.")
                 PhoneTextField(label: "fanart.tv API key", text: $fanartKey, secure: true,
-                               hint: "For music artists' photos: from fanart.tv/get-an-api-key. Keep it to yourself.")
+                               hint: "For artist photos. Get one at fanart.tv/get-an-api-key. Keep private.")
                 PhoneTextField(label: "Language", text: $language, placeholder: "en-US")
 
                 MessageLine(message: message)
@@ -219,21 +219,21 @@ struct ServerSettingsTab: View {
                 Text(HardwareSettings.note(report, chosen: chosen)).font(.caption).foregroundStyle(Palette.muted)
             }
         } else {
-            Text("Couldn't read the server's graphics hardware.").font(.caption).foregroundStyle(Palette.muted)
+            Text("Couldn't read server graphics hardware.").font(.caption).foregroundStyle(Palette.muted)
         }
     }
 
     /// Backups: the schedule, Back up now, and the backups made.
     @ViewBuilder private var backupSection: some View {
         SectionTitle(text: "Backups")
-        Text("Both databases (accounts, watch progress, matches, marked intros and credits) and config.yml. Restore one with bin/wscli backup restore, with the server stopped.")
+        Text("Each backup holds both databases and config.yml. The databases hold accounts, watch progress, matches, and marked intros and credits. To restore a backup, stop the server and run bin/wscli backup restore.")
             .font(.caption).foregroundStyle(Palette.muted)
         OptionMenu(label: "Back up", options: BackupSettings.schedules, value: $backupSchedule)
         if backupSchedule == "weekly" {
             OptionMenu(label: "On", options: BackupSettings.days, value: $backupDay)
         }
         if backupSchedule != "off" {
-            PhoneTextField(label: "At (24-hour, the server's time)", text: $backupTime, placeholder: "04:00", keyboard: .numbersAndPunctuation,
+            PhoneTextField(label: "At (24-hour, server time)", text: $backupTime, placeholder: "04:00", keyboard: .numbersAndPunctuation,
                            hint: BackupSettings.validTime(backupTime) ? nil : "A time of day, as 04:00")
         }
         PhoneTextField(label: "Backups kept", text: $backupKeep, keyboard: .numberPad, hint: "The newest; the oldest go")
@@ -638,7 +638,7 @@ struct JobsTab: View {
             if let data {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 12) {
-                        Text("Jobs run at low priority, so playback gets the CPU and disks first. They wait while a disk, network share or mergerfs pool is busy (or, with the setting under Streaming, while anyone is streaming). Pause holds a job until you resume it, or the server restarts.")
+                        Text("Jobs run at low priority, so playback gets the CPU and disks first. Jobs wait while a disk, network share or mergerfs pool is busy. With the Streaming setting on, jobs also wait while anyone is streaming. Pause holds a job until it's resumed or the server restarts.")
                             .font(.caption).foregroundStyle(Palette.muted)
                         if let load = data.load { Text(loadText(load)).font(.caption).foregroundStyle(Palette.muted) }
                         if let error { Text(error).font(.caption).foregroundStyle(Palette.error) }
@@ -839,7 +839,7 @@ private struct WaitLimitsBox: View {
                                text: Binding(get: { values[i] }, set: { values[i] = $0.filter(\.isNumber); edited = true }),
                                placeholder: "Default: \(fields[i].def ?? 0)", keyboard: .numberPad)
             }
-            Text("Jobs wait while the disk or share they read from is busier than these limits. Disks 5 to 99%, shares (network shares and mergerfs pools) 5 to 10000 ms; the limit where no one plays can't be lower. A job that's already reading stops only at a higher level: for a disk, four fifths of the way from the limit to 100%; for a share, twice the limit or 90 ms more. Empty is the default.")
+            Text("Jobs wait while the disk or share they read from is busier than these limits. Disks 5 to 99%, shares (network shares and mergerfs pools) 5 to 10000 ms. The idle limit can't be lower than the playing limit. A job already reading stops only at a higher level. For a disk, four fifths of the way from the limit to 100%. For a share, twice the limit or 90 ms more. Empty is the default.")
                 .font(.caption).foregroundStyle(Palette.muted)
             HStack(spacing: 12) {
                 Button("Save") {
@@ -892,7 +892,7 @@ private struct TrickplayBox: View {
             Text("Trickplay").font(.headline)
             PhoneTextField(label: "Runners", text: Binding(get: { runners }, set: { runners = $0.filter(\.isNumber); edited = true }),
                            placeholder: "Auto: \(settings.effective("", []).0)", keyboard: .numberPad)
-            Text("Frames per runner, by the video's size").font(.subheadline.weight(.semibold))
+            Text("Frames per runner, by video size").font(.subheadline.weight(.semibold))
             ForEach(Array(stride(from: 0, to: tiers.count, by: 2)), id: \.self) { row in
                 HStack(spacing: 8) {
                     ForEach(row..<min(row + 2, tiers.count), id: \.self) { i in
@@ -1022,7 +1022,7 @@ struct FolderPickerSheet: View {
             List {
                 if let l = listing {
                     Section {
-                        Text(l.path.isEmpty ? "This server's drives" : l.path).font(.subheadline.weight(.semibold))
+                        Text(l.path.isEmpty ? "Server drives" : l.path).font(.subheadline.weight(.semibold))
                         if let note { Text(note).font(.caption).foregroundStyle(Palette.muted) }
                         if let error { Text(error).font(.caption).foregroundStyle(Palette.error) }
                     }

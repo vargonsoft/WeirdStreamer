@@ -244,7 +244,7 @@ class MusicBrowser(val repo: ServerRepository, val lib: String, val admin: Boole
         MusicDownloads.lastQuality = quality
         scope.launch {
             val (tracks, e) = ask.tracks()
-            if (tracks == null) { error = e ?: "Couldn't list its songs"; return@launch }
+            if (tracks == null) { error = e ?: "Couldn't list songs"; return@launch }
             MusicDownloads.add(ask.group.copy(quality = quality), tracks) { MusicPlayer.queryFor(it, quality) }
             MusicDownloadWorker.schedule(context)
             notice = "Downloading ${ask.group.name}"

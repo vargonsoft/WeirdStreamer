@@ -111,7 +111,7 @@ func installService(account string) error {
 		s.Close()
 		return fmt.Errorf("the %s service is already installed (wscli service remove first)", serviceName)
 	}
-	fmt.Printf("The service runs the server as %s. Windows needs that account's password to start it.\n", account)
+	fmt.Printf("The service runs the server as %s. Windows needs the account password to start the service.\n", account)
 	fmt.Print("Password: ")
 	var password []byte
 	if term.IsTerminal(int(os.Stdin.Fd())) {

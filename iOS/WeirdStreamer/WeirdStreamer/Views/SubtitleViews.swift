@@ -221,7 +221,7 @@ struct SubtitleStyleDialog: View {
                     }
                     .frame(height: 110)
                     .clipShape(RoundedRectangle(cornerRadius: 8))
-                    Text("Text subtitles only: picture ones (Blu-ray, DVD) keep their own look." +
+                    Text("Applies to text subtitles only. Blu-ray and DVD picture subtitles keep the original look." +
                          (style.system ? " The iPhone's style is set in Settings › Accessibility › Subtitles & Captioning." : ""))
                         .font(.caption).foregroundStyle(Palette.muted)
                         .padding(.vertical, 6)

@@ -110,7 +110,7 @@ fun PhonePersonDialog(viewModel: MediaViewModel, cast: CreditInfo, onDismiss: ()
                                     Text("$label: $text", style = MaterialTheme.typography.bodyMedium)
                                 }
                             }
-                            if (person == null) Text(error?.let { "Couldn't load their details: $it" } ?: "Loading…")
+                            if (person == null) Text(error?.let { "Couldn't load details: $it" } ?: "Loading…")
                         }
                     }
                 }

@@ -78,7 +78,7 @@ fun TvPersonDialog(viewModel: MediaViewModel, cast: CreditInfo, onDismiss: () ->
                             modifier = Modifier.padding(top = 6.dp))
                     }
                 }
-                if (person == null) Text(error?.let { "Couldn't load their details: $it" } ?: "Loading…")
+                if (person == null) Text(error?.let { "Couldn't load details: $it" } ?: "Loading…")
             }
         }
         val p = person ?: return@TvDialogFrame

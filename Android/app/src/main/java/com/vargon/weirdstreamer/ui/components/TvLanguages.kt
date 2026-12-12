@@ -92,7 +92,7 @@ fun TvLanguagesDialog(server: ServerRepository, account: AccountSettings, onChan
             androidx.tv.material3.Text("Languages", style = androidx.tv.material3.MaterialTheme.typography.headlineSmall,
                 color = spec.headingColor.takeOrElse { text })
             androidx.tv.material3.Text(
-                "Videos start with audio in this language when they have it, and with subtitles in this one if subtitles are shown by default. For your account, on every device.",
+                "Videos start with audio in this language when available, and with subtitles in this language when subtitles are on by default. Applies to this account on every device.",
                 style = androidx.tv.material3.MaterialTheme.typography.bodySmall,
                 color = androidx.tv.material3.MaterialTheme.colorScheme.onSurfaceVariant)
             val rows = listOf(

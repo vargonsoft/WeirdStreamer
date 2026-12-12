@@ -95,7 +95,7 @@ fun TvUserCollectionsScreen(viewModel: MediaViewModel, toolbarFocusRequester: Fo
         }
     }
     if (creating) {
-        TvTextEntryDialog("New collection's name", "", note = "Add movies on the collection's page or from any movie's page.",
+        TvTextEntryDialog("New collection name", "", note = "Add movies from the collection page or a movie page.",
             onDismiss = { creating = false }) { name ->
             if (name.isNotBlank()) viewModel.createUserCollection(name.trim(), "", emptyList())
         }
@@ -261,7 +261,7 @@ fun TvAddToCollectionDialog(viewModel: MediaViewModel, title: CollectionTitle, n
         viewModel.collectionError?.let { TvNote(it) }
     }
     if (creating) {
-        TvTextEntryDialog("New collection's name", "", onDismiss = { creating = false }) { n ->
+        TvTextEntryDialog("New collection name", "", onDismiss = { creating = false }) { n ->
             if (n.isNotBlank()) viewModel.createUserCollection(n.trim(), "", listOf(title), open = false)
         }
     }

@@ -138,23 +138,23 @@ func hardwareDetails(r HardwareReport) []string {
 	}
 	for _, e := range r.Encoders {
 		if e.Sessions > 0 {
-			lines = append(lines, fmt.Sprintf("%s on %s works, %d encodes at once (the driver's limit)", e.Name, e.GPU, e.Sessions))
+			lines = append(lines, fmt.Sprintf("%s on %s works, %d encodes at once (driver limit)", e.Name, e.GPU, e.Sessions))
 		} else {
 			lines = append(lines, fmt.Sprintf("%s on %s works", e.Name, e.GPU))
 		}
 		if e.ToneMap != "" {
-			lines = append(lines, fmt.Sprintf("%s's transcodes tone map HDR on %s (libplacebo)", e.Name, e.ToneMap))
+			lines = append(lines, fmt.Sprintf("%s transcodes tone map HDR on %s (libplacebo)", e.Name, e.ToneMap))
 		} else if e.ID == "vaapi" {
-			lines = append(lines, fmt.Sprintf("%s's transcodes tone map HDR on the CPU (Quick Sync's tone map on the GPU, where it works)", e.Name))
+			lines = append(lines, fmt.Sprintf("%s transcodes tone map HDR on the CPU. Use Quick Sync for GPU tone mapping.", e.Name))
 		} else if e.ID != "videotoolbox" {
-			lines = append(lines, fmt.Sprintf("%s's transcodes tone map HDR on the CPU (libplacebo over Vulkan didn't work on a GPU)", e.Name))
+			lines = append(lines, fmt.Sprintf("%s transcodes tone map HDR on the CPU, because libplacebo over Vulkan failed on every GPU", e.Name))
 		}
 	}
 	if r.FFmpeg != "" {
 		if r.CPUToneMap {
 			lines = append(lines, "The CPU tone maps HDR with zscale (zimg)")
 		} else {
-			lines = append(lines, "ffmpeg has no zscale (zimg) or tonemap filter: HDR the CPU transcodes isn't tone mapped (washed out)")
+			lines = append(lines, "ffmpeg has no zscale (zimg) or tonemap filter. HDR in CPU transcodes isn't tone mapped and looks washed out.")
 		}
 	}
 	for _, p := range r.Problems {
@@ -212,12 +212,12 @@ func HardwareSetting() string {
 	if n := hardwareLimit(); n > 0 {
 		limit = fmt.Sprintf("at most %d at once, the rest on the CPU", n)
 		if n != s.HardwareMaxTranscodes {
-			limit += " (the driver's limit)"
+			limit += " (driver limit)"
 		}
 	}
 	trickplay := "; it also decodes trickplay frames"
 	if config.TrickplayCPUOnly() {
-		trickplay = "; trickplay frames are decoded on the CPU (the Jobs page)"
+		trickplay = "; trickplay frames are decoded on the CPU (set on the Jobs page)"
 	}
 	return "Hardware encoding: " + name + " encodes transcodes and downloads, " + limit + where + trickplay
 }
@@ -247,7 +247,7 @@ func detectHardware() HardwareReport {
 		}
 		if !has[codec] {
 			r.Problems = append(r.Problems, HardwareProblem{g.Name, encoderNames[id],
-				"this server's ffmpeg has no " + codec + " encoder"})
+				"the server ffmpeg has no " + codec + " encoder"})
 			return
 		}
 		if err := testEncode(id, g.Device); err != nil {

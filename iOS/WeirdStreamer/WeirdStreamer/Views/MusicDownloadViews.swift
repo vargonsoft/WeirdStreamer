@@ -38,7 +38,7 @@ struct MusicDownloadButton: View {
             Button("Close", role: .cancel) {}
         } message: {
             Text([state.text, quality(state.group?.quality)].joined(separator: "\n")
-                 + "\nRemoving it deletes its songs from this phone, except those another download has.")
+                 + "\nRemoving deletes the songs from this phone, except songs in another download.")
         }
     }
 
@@ -63,7 +63,7 @@ struct MusicDownloadChoice: ViewModifier {
             }
             Button("Cancel", role: .cancel) { music.downloadAsk = nil }
         } message: {
-            Text("Original keeps the files as they are (songs this phone can't play are converted). High is about 2 MB a minute, Low about 1."
+            Text("Original keeps the files unchanged. Songs this phone can't play are converted. High is about 2 MB a minute, Low about 1."
                  + (DownloadManager.shared.wifiOnly ? "\nDownloads use Wi-Fi only. You can change this in Settings › Downloads." : ""))
         }
     }
@@ -131,7 +131,7 @@ struct MusicDownloadsSection: View {
                 Button("Remove download", role: .destructive) { if let g = removing { downloads.remove(g) } }
                 Button("Keep", role: .cancel) {}
             } message: {
-                Text("Its songs are deleted from this phone, except those another download has.")
+                Text("The songs are deleted from this phone, except songs in another download.")
             }
         }
     }

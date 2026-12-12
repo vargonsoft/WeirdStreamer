@@ -393,7 +393,7 @@ async function playlistPage(lib, id) {
             if (result) save({ name: result.name, description: result.description });
         }, true],
         ['delete', 'Delete', async () => {
-            if (!confirm(`Delete the playlist "${p.name}"? Its songs stay in their libraries.`)) return;
+            if (!confirm(`Delete the playlist "${p.name}"? The songs stay in the library.`)) return;
             try {
                 await api.request(`/api/music/playlists?id=${encodeURIComponent(p.id)}`, { method: 'DELETE' });
             } catch (error) {

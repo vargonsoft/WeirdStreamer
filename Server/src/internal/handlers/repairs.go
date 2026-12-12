@@ -208,7 +208,7 @@ func (h *MediaHandler) DamagedVideos(w http.ResponseWriter, r *http.Request) {
 
 // inUseMessage answers a replace or restore that Windows refused because a program has one of the
 // files open: ffmpeg playing or reading it for a job, or a program outside the server.
-const inUseMessage = "The video is open (being played, read by a background job, or open in another program): try again in a few minutes"
+const inUseMessage = "The video is in use by a player, a background job or another program. Try again in a few minutes."
 
 // ReplaceDamaged puts a damaged video's fixed copy in its place, as .mkv, its progress and the rest
 // following it, and moves the original to the trash (POST /api/admin/damaged/replace with
@@ -239,7 +239,7 @@ func (h *MediaHandler) ReplaceDamaged(w http.ResponseWriter, r *http.Request) {
 	newPath, err := media.ReplaceWithFixed(path)
 	switch {
 	case errors.Is(err, media.ErrNotFixed):
-		respondError(w, http.StatusConflict, "It has no fixed copy (yet)")
+		respondError(w, http.StatusConflict, "No fixed copy yet")
 		return
 	case errors.Is(err, media.ErrNameTaken):
 		respondError(w, http.StatusConflict, "A file named "+filepath.Base(newPathFor(path))+" is already in that folder")
@@ -294,7 +294,7 @@ func (h *MediaHandler) FixDamaged(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if h.repairs == nil {
-		respondError(w, http.StatusServiceUnavailable, "Fixing damaged videos is off (no media.repairPath)")
+		respondError(w, http.StatusServiceUnavailable, "Damaged video repair is off. Set media.repairPath to turn it on.")
 		return
 	}
 	if err := h.repairs.Fix(path); err != nil {

@@ -28,7 +28,7 @@ struct PersonSheet: View {
                                     (Text(fact.0 + ": ").bold() + Text(fact.1)).font(.subheadline)
                                 }
                             } else {
-                                Text(error.map { "Couldn't load their details: \($0)" } ?? "Loading…").font(.subheadline)
+                                Text(error.map { "Couldn't load details: \($0)" } ?? "Loading…").font(.subheadline)
                             }
                         }
                     }

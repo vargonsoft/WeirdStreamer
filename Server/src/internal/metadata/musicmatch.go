@@ -46,7 +46,7 @@ func NewMusicMatcher(db *database.DB, indexes *media.MusicIndexes, streams *medi
 	m := &MusicMatcher{db: db, indexes: indexes, streams: streams, mb: MusicBrainz, acoustID: AcoustID,
 		wake: make(chan struct{}, 1), covers: make(chan *models.MBRelease, 64),
 		job: jobs.Register("musicmatch", "Music matching",
-			"Matches music libraries' albums with MusicBrainz releases, by the MusicBrainz IDs in their tags, by searching their album and artist, or by their tracks' fingerprints on AcoustID, and saves their covers from the Cover Art Archive and their artists' photos from fanart.tv or Wikimedia Commons.")}
+			"Matches Music Library albums to MusicBrainz releases using MusicBrainz IDs from tags, album, artist, or AcoustID track fingerprints. Covers are saved from the Cover Art Archive and artist photos from fanart.tv or Wikimedia Commons.")}
 	m.job.OnRunNow(m.Wake)
 	return m
 }
@@ -171,9 +171,9 @@ func (m *MusicMatcher) runOnce(ctx context.Context) string {
 	}
 	switch {
 	case m.keyRefused:
-		result += "; AcoustID refused its keys (config.yml's metadata.acoustidKey and acoustidUserKey), so none by fingerprint"
+		result += "; AcoustID refused the keys (metadata.acoustidKey and acoustidUserKey in config.yml), so none by fingerprint"
 	case AcoustIDKey() == "":
-		result += "; no AcoustID key (config.yml's metadata.acoustidKey), so none by fingerprint"
+		result += "; no AcoustID key (metadata.acoustidKey in config.yml), so none by fingerprint"
 	}
 	return result
 }

@@ -78,7 +78,7 @@ func folderProblem(folder string) string {
 	info, err := os.Stat(folder)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
-		return "It isn't there (a disk or share not mounted?)"
+		return "Folder not found. Is the disk or share mounted?"
 	case errors.Is(err, fs.ErrPermission):
 		return "The server isn't allowed to read it"
 	case err != nil:

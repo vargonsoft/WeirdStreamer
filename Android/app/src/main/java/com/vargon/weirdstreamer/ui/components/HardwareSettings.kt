@@ -37,10 +37,10 @@ object HardwareSettings {
      * a line each (its log's [HARDWARE] lines: drivers, ffmpeg, where HDR is tone mapped, what doesn't work).
      */
     fun status(report: HardwareReport): String {
-        if (report.checking) return "Checking the server's graphics hardware…"
+        if (report.checking) return "Checking server graphics hardware…"
         val gpus = report.gpus.orEmpty().joinToString(", ") { it.name }
         val summary = if (report.encoders.isNullOrEmpty()) {
-            (if (gpus.isNotEmpty()) "Graphics: $gpus. None of it can encode with this server's ffmpeg, so "
+            (if (gpus.isNotEmpty()) "Graphics: $gpus. None of these can encode with the server ffmpeg, so "
                 else "No graphics hardware was found, so ") + "transcodes are encoded by the CPU (x264)."
         } else "Graphics: $gpus."
         return (listOf(summary) + report.details.orEmpty().map { "• $it" }).joinToString("\n")
@@ -54,8 +54,8 @@ object HardwareSettings {
             "A transcode the GPU fails to start is encoded by the CPU, as are those past the limit. " +
             (if (sessions > 0) "The GPU driver allows $sessions encodes at once. The limit can't go higher. " else "") +
             "Downloads are encoded the same way and count toward the limit. " +
-            "The GPU also decodes the videos for trickplay frames (the seek bar's pictures), outside the limit; " +
-            "a video it can't decode is done by the CPU."
+            "The GPU also decodes videos for trickplay frames, outside the limit. " +
+            "Videos the GPU can't decode are done by the CPU."
     }
 
     /** The limit as shown: "No limit" for 0. */

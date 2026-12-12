@@ -376,7 +376,7 @@ func CheckReadable(filePath string) *UnreadableFile {
 		d, _, err := loadCDTrack(filePath)
 		if err != nil {
 			if errors.Is(err, os.ErrNotExist) {
-				return &UnreadableFile{http.StatusNotFound, "The CD image is missing from the server's disk or share", err}
+				return &UnreadableFile{http.StatusNotFound, "The CD image is missing from the server disk or share", err}
 			}
 			return &UnreadableFile{http.StatusServiceUnavailable, "The server can't read the CD image", err}
 		}
@@ -406,9 +406,9 @@ func CheckReadable(filePath string) *UnreadableFile {
 	case err == nil:
 		return nil
 	case errors.Is(err, os.ErrNotExist):
-		return &UnreadableFile{http.StatusNotFound, "The video file is missing from the server's disk or share", err}
+		return &UnreadableFile{http.StatusNotFound, "The video file is missing from the server disk or share", err}
 	case errors.Is(err, os.ErrPermission):
-		return &UnreadableFile{http.StatusServiceUnavailable, "The server isn't allowed to read this file (the disk or share refused it)", err}
+		return &UnreadableFile{http.StatusServiceUnavailable, "The server isn't allowed to read this file. The disk or share refused access.", err}
 	default:
 		return &UnreadableFile{http.StatusServiceUnavailable, "The server can't read this file from the disk or share", err}
 	}

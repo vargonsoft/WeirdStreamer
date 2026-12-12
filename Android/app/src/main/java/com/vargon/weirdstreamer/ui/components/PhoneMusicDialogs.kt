@@ -121,7 +121,7 @@ internal fun matchSummary(fix: MusicFix): String {
     return when (m.state) {
         "matched" -> (m.release?.let { "${it.title} · ${it.artist}" } ?: "Matched") +
             (m.source?.takeIf { it.isNotEmpty() }?.let { " (by $it${if (m.byHand) ", by hand" else ""})" } ?: "")
-        "tags" -> "Its files' tags, by hand"
+        "tags" -> "Use file tags"
         "none" -> "No match" + if (m.byHand) ", by hand" else ""
         else -> m.state
     }

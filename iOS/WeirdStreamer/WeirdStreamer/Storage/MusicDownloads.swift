@@ -80,7 +80,7 @@ final class MusicDownloads: NSObject {
 
     /// Stream qualities to download in: "original", or an AAC bitrate.
     static let qualities: [(String, String, String)] = [
-        ("original", "Original", "The files as they are (songs this phone can't play are converted)"),
+        ("original", "Original", "Original files. Songs this phone can't play are converted."),
         ("256k", "High (AAC 256 kb/s)", "About 2 MB a minute"),
         ("128k", "Low (AAC 128 kb/s)", "About 1 MB a minute"),
     ]

@@ -1296,7 +1296,7 @@ async function loadVoiceTester() {
     if (!data.enabled) {
         box.appendChild(el('p', 'hardware-status', 'Voice-overs need Piper: set guide.piperCommand (and guide.piperVoices) in config.yml.'));
     }
-    box.appendChild(el('p', 'hardware-status', `Announcers, their fixes and lines are in ${data.file}; edits there apply without a restart.`));
+    box.appendChild(el('p', 'hardware-status', `Announcers, pronunciation fixes and lines are in ${data.file}. Edits apply without a restart.`));
     const sample = (data.later_lines[0] || data.lines[0] || '').replace('{next}', 'Spartacus').replace('{channel}', '15')
         .replace('{later_time}', '9').replace('{later}', 'Annie');
     const voice = el('select', 'settings-input');
@@ -1529,7 +1529,7 @@ document.getElementById('guide-save')?.addEventListener('click', saveGuideSettin
 // Plan again from now: every channel from its next program, the next 6 hours too (asked first).
 async function replanGuide() {
     const message = document.getElementById('guide-replan-message');
-    if (!confirm('Replan every channel from the next program on?\n\nWhat each channel airs now stays. Everything after it, the next 6 hours too, is planned anew, so the Guide everyone sees changes.')) return;
+    if (!confirm('Replan every channel from the next program?\n\nPrograms on now stay. Everything after, including the next 6 hours, is planned again. The Guide changes for everyone.')) return;
     message.textContent = 'Planning…';
     try {
         const r = await api.replanGuide();

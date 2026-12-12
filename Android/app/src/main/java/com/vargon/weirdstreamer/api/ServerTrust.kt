@@ -24,8 +24,8 @@ import javax.net.ssl.X509TrustManager
  * new one isn't a valid renewal (issued by a trusted authority for its name).
  */
 class CertificateChangedException(host: String) : CertificateException(
-    "$host's certificate has changed since it was added, so the app won't connect: someone may be " +
-        "posing as the server. If the server's certificate was replaced, remove the server and add it again."
+    "The certificate of $host has changed since the server was added. The app won't connect, because someone may be " +
+        "posing as the server. If the server certificate was replaced, remove the server and add it again."
 )
 
 /**

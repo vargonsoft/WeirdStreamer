@@ -51,7 +51,7 @@ type SegmentAnalyzer struct {
 
 func NewSegmentAnalyzer(db *database.DB, streams *StreamTracker, kind func(string) (string, bool)) *SegmentAnalyzer {
 	a := &SegmentAnalyzer{db: db, streams: streams, LibraryKind: kind, wake: make(chan struct{}, 1),
-		job: jobs.Register("segments", "Intros and credits", "Finds videos' intros and credits for the Skip buttons, a folder at a time.")}
+		job: jobs.Register("segments", "Intros and credits", "Detects video intros and credits for the Skip Intro and Skip Credits buttons. Works one folder at a time.")}
 	a.job.OnRunNow(a.Wake)
 	return a
 }
@@ -221,13 +221,13 @@ func streaming(streams *StreamTracker) bool {
 // low priority instead (backgroundCommand), so playback gets it first.
 func busyFor(path string, streams *StreamTracker) (bool, string) {
 	if tool := ffmpegMissing(); tool != "" {
-		return true, tool + " isn't installed (or not on the server's PATH)"
+		return true, tool + " isn't installed or isn't on the server PATH"
 	}
 	if !Answers(path) {
 		return true, "The disk or share isn't answering"
 	}
 	if pauseWhileStreaming() && streaming(streams) {
-		return true, "Someone is streaming (paused while streaming)"
+		return true, "Paused while someone is streaming"
 	}
 	if _, _, ok := load.Readings(); ok {
 		return loadFor(path, streams).waitReason()
@@ -523,7 +523,7 @@ type TrickplayJob struct {
 
 func NewTrickplayJob(db *database.DB, streams *StreamTracker, inLibrary func(string) bool) *TrickplayJob {
 	j := &TrickplayJob{gen: NewTrickplayGenerator(db), db: db, streams: streams, InLibrary: inLibrary, wake: make(chan struct{}, 1),
-		job: jobs.Register("trickplay", "Trickplay frames", "Makes the pictures over the seek bars for videos (and discs) without them, and fills in lengths the library is missing.")}
+		job: jobs.Register("trickplay", "Trickplay frames", "Generates seek bar preview frames for videos and discs. Also fills in missing video lengths.")}
 	j.job.OnRunNow(j.Wake)
 	return j
 }

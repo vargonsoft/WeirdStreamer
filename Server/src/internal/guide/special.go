@@ -28,7 +28,7 @@ type SpecialChannel struct {
 // SpecialChannels are the channels of their own, in the order they're made.
 var SpecialChannels = []SpecialChannel{
 	{Key: GuideChannelKey, Kind: KindGuideChannel, Name: "Guide", Title: "Program Guide",
-		Overview: "What's on every channel, around the clock, with previews of what's coming up."},
+		Overview: "Listings for every channel, around the clock, with previews of upcoming programs."},
 	{Key: WeatherChannelKey, Kind: KindWeather, Name: "Weather", Title: "Local Forecast",
 		Overview: "Current conditions, the forecast and the radar, with smooth jazz."},
 }

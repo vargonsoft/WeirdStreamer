@@ -305,7 +305,7 @@ type RepairJob struct {
 func NewRepairJob(db *database.DB, streams *StreamTracker, inLibrary func(string) bool) *RepairJob {
 	j := &RepairJob{db: db, streams: streams, InLibrary: inLibrary, wake: make(chan struct{}, 1),
 		job: jobs.Register("repairs", "Damaged videos",
-			"Finds videos players can't jump in (a broken seek index) and makes fixed copies to play in their place, listed in Settings › Server. Empties the trash of replaced originals after 30 days.")}
+			"Finds videos with a broken seek index and makes fixed copies, listed in Settings › Server. Replaced originals in the trash are deleted after 30 days.")}
 	j.job.OnRunNow(j.Wake)
 	return j
 }
@@ -321,7 +321,7 @@ func (j *RepairJob) Wake() {
 // Run keeps the fixed copies until ctx ends.
 func (j *RepairJob) Run(ctx context.Context) {
 	if repairDir() == "" {
-		j.job.Schedule("Off: no folder for fixed copies (media.repairPath)")
+		j.job.Schedule("Off: no folder for fixed copies. Set media.repairPath.")
 		return
 	}
 	j.job.NextIn(4 * time.Minute)
@@ -449,7 +449,7 @@ func (j *RepairJob) runOnce(ctx context.Context) string {
 	if damaged == 0 {
 		return fmt.Sprintf("%s checked, none damaged", plural(len(work), "video"))
 	}
-	return fmt.Sprintf("%s checked: %d damaged (listed in Settings › Server, to fix)", plural(len(work), "video"), damaged)
+	return fmt.Sprintf("%s checked: %d damaged. Fix them in Settings › Server.", plural(len(work), "video"), damaged)
 }
 
 // fixing holds the videos whose fixed copies are being made (by key), one at a time.

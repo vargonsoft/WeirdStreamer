@@ -122,7 +122,7 @@ internal fun PhoneRemoveMusicDownload(g: MusicDownloadGroup, state: MusicDownloa
                 Text(musicDownloadText(state))
                 Text("Quality: " + (MusicDownloads.QUALITIES.firstOrNull { it.first == g.quality }?.second ?: g.quality),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text("Removing it deletes its songs from this phone, except those another download has.",
+                Text("Removing deletes the songs from this phone, except songs in another download.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         },
@@ -156,7 +156,7 @@ internal fun PhoneMusicDownloadDialog(music: MusicBrowser) {
                         Column {
                             Text(label)
                             Text(when (value) {
-                                "original" -> "The files as they are (songs this phone can't play are converted)"
+                                "original" -> "Original files. Songs this phone can't play are converted."
                                 "256k" -> "About 2 MB a minute"
                                 else -> "About 1 MB a minute"
                             }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

@@ -48,7 +48,7 @@ struct GuideSettingsTab: View {
             Button("Plan again", role: .destructive) { Task { await replan() } }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("What each channel airs now stays. Everything after it, the next 6 hours too, is planned anew, so the Guide everyone sees changes.")
+            Text("Programs on now stay. Everything after, including the next 6 hours, is planned again. The Guide changes for everyone.")
         }
     }
 
@@ -71,7 +71,7 @@ struct GuideSettingsTab: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 8) {
                 SectionTitle(text: "Typed channels")
-                Text("Channels made only from the libraries you pick, of one type, numbered from 100. Only the groups that can open every one of their libraries see them, and those libraries are in no other channel. Late Night airs everything in the chosen libraries, all day; the other types take their TMDB titles of that genre.")
+                Text("Channels of one type built from selected libraries, numbered from 100. Only groups that can open all of the selected libraries see these channels. The selected libraries are left out of other channels. Late Night airs all content from the selected libraries all day. Other types air TMDB titles of the matching genre.")
                     .font(.caption).foregroundStyle(Palette.muted)
                 ForEach($typed) { $t in typedCard($t, data) }
                 Button { addTyped(data) } label: { Label("Add typed channels", systemImage: "plus") }
@@ -84,7 +84,7 @@ struct GuideSettingsTab: View {
                 SectionTitle(text: "Schedule")
                 OptionMenu(label: "Prime time (then the news hour)", options: primeTimes, value: $primeTime)
                 PhoneTextField(label: "Weather ZIP code", text: $weatherZip, placeholder: "10001", keyboard: .numberPad,
-                               hint: "The Weather channel's forecast is the National Weather Service's for it (US only)")
+                               hint: "Weather channel forecasts come from the US National Weather Service for this ZIP code")
                 Text(Self.extras(tracks: data.musicTracks, voiceOvers: data.voiceOvers)).font(.caption).foregroundStyle(Palette.muted)
 
                 MessageLine(message: message)
@@ -96,7 +96,7 @@ struct GuideSettingsTab: View {
                 .padding(.top, 8)
 
                 SectionTitle(text: "Plan again")
-                Text("The Guide plans by itself every hour and never changes the next 6 hours. This replans every channel from the next program on, including the next 6 hours. What's on now stays. Only when you press it.")
+                Text("The Guide plans automatically every hour and never changes the next 6 hours. This button replans every channel from the next program, including the next 6 hours. Programs on now stay.")
                     .font(.caption).foregroundStyle(Palette.muted)
                 Button { replanAsk = true } label: { Text(replanning ? "Planning…" : "Plan again from now") }
                     .buttonStyle(PhoneSecondaryButtonStyle())
@@ -156,7 +156,7 @@ struct GuideSettingsTab: View {
     }
 
     static func extras(tracks: Int, voiceOvers: Bool) -> String {
-        let music = tracks > 0 ? "Music: \(tracks) track\(tracks == 1 ? "" : "s")." : "Music: none (the setup's Guide step adds it)."
+        let music = tracks > 0 ? "Music: \(tracks) track\(tracks == 1 ? "" : "s")." : "Music: none. The setup Guide step adds music."
         let voices = voiceOvers ? "Voice-overs: on." : "Voice-overs: off (Piper isn't set up; the setup's Guide step adds it)."
         return "\(music) \(voices)"
     }

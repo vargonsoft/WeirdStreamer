@@ -101,7 +101,7 @@ func NewService(db *database.DB, notify func(path string)) *Service {
 		staleIndex:      map[string]bool{},
 		jobs:            make(chan job, 16384),
 		syncJob: bgjobs.Register("metadata", "TMDB lookups",
-			"Matches new titles in Movies and TV libraries with TMDB, and removes artwork nothing uses."),
+			"Matches new Movies and TV library titles to TMDB. Removes unused artwork."),
 
 		newClient: NewClient,
 	}
@@ -110,7 +110,7 @@ func NewService(db *database.DB, notify func(path string)) *Service {
 // Start runs the lookup workers until ctx is done.
 func (s *Service) Start(ctx context.Context) {
 	// Opening a folder also looks up its new titles, one by one (not counted as a run here).
-	s.syncJob.Schedule("At server start, on Scan Media and when settings change; a folder's new titles are also looked up when it's opened")
+	s.syncJob.Schedule("At server start, on Scan Media and when settings change. New titles in a folder are also looked up when the folder opens.")
 	s.syncJob.OnRunNow(func() { go s.SyncAll(ctx) })
 	for i := 0; i < workerCount; i++ {
 		go func() {

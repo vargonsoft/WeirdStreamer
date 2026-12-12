@@ -116,8 +116,8 @@ internal fun libraryProblems(lib: AdminLibrary): List<String> = buildList {
 
 /** The Guide note under a library's Show in Guide, or null when it has the choice. */
 internal fun libraryGuideNote(e: LibraryEdit): String? = when {
-    e.source?.typed == true -> "A typed channel uses this library, so it’s in no other channel (the Guide tab)."
-    e.type != "movie" && e.type != "tv" -> "Only movie and TV libraries have channels of their own; typed channels can take any library (the Guide tab)."
+    e.source?.typed == true -> "A typed channel uses this library, so the library is in no other channel. See the Guide tab."
+    e.type != "movie" && e.type != "tv" -> "Only Movies and TV libraries get their own channels. Typed channels can use any library. See the Guide tab."
     else -> null
 }
 
@@ -569,8 +569,8 @@ class GuideSettingsModel(val server: ServerRepository, private val scope: Corout
 }
 
 /** What Plan again from now asks before it runs. */
-internal const val REPLAN_QUESTION = "What each channel airs now stays. Everything after it, the next 6 hours too, is planned " +
-    "anew, so the Guide everyone sees changes."
+internal const val REPLAN_QUESTION = "Programs on now stay. Everything after, including the next 6 hours, is planned again. " +
+    "The Guide changes for everyone."
 
 @Composable
 fun rememberGuideSettings(server: ServerRepository): GuideSettingsModel {
@@ -813,8 +813,8 @@ fun rememberJobs(server: ServerRepository): JobsModel {
     return model
 }
 
-internal const val JOBS_ABOUT = "Jobs run at low priority, so playback gets the CPU and disks first. They wait while a disk, network share or mergerfs pool " +
-    "is busy (or, with the setting under Streaming, while anyone is streaming). Pause holds a job until you resume it, " +
+internal const val JOBS_ABOUT = "Jobs run at low priority, so playback gets the CPU and disks first. Jobs wait while a disk, network share or mergerfs pool " +
+    "is busy. With the Streaming setting on, jobs also wait while anyone is streaming. Pause holds a job until it's resumed " +
     "or the server restarts."
 
 /** What a trickplay field shows: its number, or nothing when it's automatic. */
@@ -857,7 +857,7 @@ internal fun trickplayTable(runners: String, frames: List<String>, tp: com.vargo
 internal fun trickplayLimits(tp: com.vargon.weirdstreamer.api.models.TrickplaySettings) =
     "Runners 1 to ${tp.maxRunners}. Frames per runner: " +
         tp.tiers.orEmpty().joinToString(", ") { "${it.name} 1 to ${it.maxFrames} (at most ${it.maxProduct} at once)" } + ". " +
-        "Empty is automatic: a runner per disk the libraries are on, and frames filling half the server's memory with videos of that size."
+        "Empty means automatic: one runner per library disk, and enough frames to fill half of server memory with videos of that size."
 
 /** A row of the trickplay memory table: the size it's about, its runners × frames, what that needs, what the server
  *  (or card) has, and whether that fits ([warn] when it doesn't). */
@@ -879,7 +879,7 @@ internal fun trickplayMemoryTable(r: Int, frames: List<Int>, tiers: List<com.var
         "cuda" -> ", decoded on the graphics card"
         else -> ", decoded on the CPU"
     }
-    val summary = "$r runner${if (r == 1) "" else "s"}$on; frames per runner depend on the video's size."
+    val summary = "$r runner${if (r == 1) "" else "s"}$on; frames per runner depend on video size."
     if (m == null || m.frameBytes4k <= 0) return TrickplayTable(summary, emptyList())
     val rows = mutableListOf<TrickplayRow>()
     val swap = m.swapBytes
@@ -935,8 +935,8 @@ internal fun waitLimitsFrom(values: List<String>): com.vargon.weirdstreamer.api.
 }
 
 internal const val WAIT_LIMITS_ABOUT = "Jobs wait while the disk or share they read from is busier than these limits. Disks 5 to 99%, " +
-    "shares (network shares and mergerfs pools) 5 to 10000 ms; the limit where no one plays can't be lower. A job that's " +
-    "already reading stops only at a higher level: for a disk, four fifths of the way from the limit to 100%; for a share, " +
+    "shares (network shares and mergerfs pools) 5 to 10000 ms. The idle limit can't be lower than the playing limit. A job " +
+    "already reading stops only at a higher level. For a disk, four fifths of the way from the limit to 100%. For a share, " +
     "twice the limit or 90 ms more. " +
     "Empty is the default."
 
@@ -1069,7 +1069,7 @@ class DamagedVideosModel(val server: ServerRepository, private val scope: Corout
     fun restore(item: com.vargon.weirdstreamer.api.models.TrashItem) {
         scope.launch {
             val (_, err) = attempt { server.api.restoreTrash(JsonObject().apply { addProperty("id", item.id) }) }
-            message = (err ?: "Restored: ${item.name} is back in its folder.") to (err != null)
+            message = (err ?: "Restored: ${item.name} is back in the original folder.") to (err != null)
             load()
         }
     }
@@ -1094,10 +1094,10 @@ fun rememberDamagedVideos(server: ServerRepository): DamagedVideosModel {
 /** The name a damaged video gets when its fixed copy replaces it: its own, as .mkv. */
 internal fun replacedName(name: String) = name.substringBeforeLast('.', name) + ".mkv"
 
-internal const val DAMAGED_ABOUT = "Videos players can't jump in (a broken seek index), found by scans. Fix makes a fixed copy (the " +
-    "same video and audio, copied untouched into an indexed file, about as big as the video), which the server then plays " +
-    "instead. Play each to compare, then replace the original with the fixed copy. The copy is saved as .mkv and keeps the " +
-    "watch progress. The original goes to the trash, where Restore puts it back."
+internal const val DAMAGED_ABOUT = "Videos with a broken seek index, found by scans. Fix makes an indexed copy with the same video and audio, about the " +
+    "size of the original. The server then plays the copy instead. Play both to compare, then replace the original with " +
+    "the fixed copy. The copy is saved as .mkv and keeps watch progress. The original goes to the trash, and Restore " +
+    "puts it back."
 
 /** "Original: 316 MB, says 2:07:52 long · Fixed copy: 298 MB, 1:14:32", or why it couldn't be fixed. */
 internal fun damagedSizes(v: com.vargon.weirdstreamer.api.models.DamagedVideo) = when (v.state) {
@@ -1111,7 +1111,7 @@ internal fun damagedWhere(v: com.vargon.weirdstreamer.api.models.DamagedVideo) =
     listOf(v.library, v.folder).filter { it.isNotEmpty() }.joinToString(" › ") + " · " + v.reason
 
 internal fun trashText(t: com.vargon.weirdstreamer.api.models.TrashReport) =
-    if (t.files > 0) "The trash holds ${t.files} replaced original${if (t.files == 1) "" else "s"} (${formatBytes(t.bytes)}), each deleted ${t.days} days after it went in."
+    if (t.files > 0) "The trash holds ${t.files} replaced original${if (t.files == 1) "" else "s"} (${formatBytes(t.bytes)}). Files are deleted ${t.days} days after moving to the trash."
     else "The trash is empty. Replaced originals are kept there ${t.days} days."
 
 /** "Movies › Old" (where it was in its library). */
@@ -1129,7 +1129,7 @@ internal fun trashDates(t: com.vargon.weirdstreamer.api.models.TrashItem): Strin
 
 /** What Restore does, for its confirmation. */
 internal fun restoreText(t: com.vargon.weirdstreamer.api.models.TrashItem) =
-    "The video goes back to its folder and gets its watch progress back. " +
+    "The video returns to the original folder with watch progress restored. " +
         (if (t.replacement.isNotEmpty()) "${t.replacement} goes back to the fixed copies. " else "") +
         "It's listed with the damaged videos again."
 

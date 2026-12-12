@@ -20,7 +20,7 @@
                     <button type="submit">Login</button>
                     <div id="login-error" class="error"></div>
                 </form>
-                <a class="app-download-github" href="https://github.com/vargonsoft/WeirdStreamer/releases/latest" target="_blank" rel="noopener noreferrer">Get the Android app (on GitHub)</a>
+                <a class="app-download-github" href="https://github.com/vargonsoft/WeirdStreamer/releases/latest" target="_blank" rel="noopener noreferrer">Get the Android app from GitHub</a>
             </div>
         </div>
 
@@ -118,14 +118,14 @@
                     <div class="settings-group">
                         <h3>Libraries</h3>
                         <p id="no-libraries-hint" class="settings-hint" hidden>No libraries yet. Add one, then choose the folders it shows and the groups that can see it.</p>
-                        <p class="settings-hint">The home screen shows the libraries in this order, TV Shows and Movies first; the arrows move one. A library can have several folders. Each one shows as a separate folder or merges with the others, such as a show split across two disks. A subfolder found in more than one merged folder shows once.</p>
+                        <p class="settings-hint">Libraries appear on the home screen in this order, with TV Shows and Movies first. The arrows change the order. A library can have several folders. Each folder shows separately or merges with the others, for example a show split across two disks. A subfolder in more than one merged folder shows once.</p>
                         <div id="libraries-list"></div>
                         <button type="button" id="add-library-btn" class="btn" data-icon="add"><span class="btn-label">Add library</span></button>
                     </div>
 
                     <div class="settings-group">
                         <h3>Groups</h3>
-                        <p class="settings-hint">Each user is in one group, and each library lists the groups that can see it. New users start in the default group, the first in config.yml's groups (Make default moves one there). Changes here apply right away.</p>
+                        <p class="settings-hint">Each user belongs to one group. Each library lists the groups that can see it. New users start in the default group, the first group in config.yml. Make default moves a group to the top. Changes apply immediately.</p>
                         <div id="groups-list" class="groups-list"></div>
                         <div class="groups-add">
                             <input type="text" id="new-group-input" placeholder="New group name" class="settings-input">
@@ -136,7 +136,7 @@
 
                     <div class="settings-group">
                         <h3>Server Settings</h3>
-                        <label>Name: <input type="text" id="server-name" class="settings-input" style="width: 250px;" placeholder="Shown in the apps' server lists"></label><br><br>
+                        <label>Name: <input type="text" id="server-name" class="settings-input" style="width: 250px;" placeholder="Shown in app server lists"></label><br><br>
                         <label>Port: <input type="number" id="server-port" class="settings-input" style="width: 100px;"></label><br><br>
                         <label>Host: <input type="text" id="server-host" class="settings-input" style="width: 250px;"></label>
                     </div>
@@ -144,9 +144,9 @@
                     <div class="settings-group">
                         <h3>Streaming Settings</h3>
                         <label><input type="checkbox" id="enable-http2"> Enable HTTP/2</label><br><br>
-                        <label title="Finding intros and credits, making trickplay frames and cleaning up run while the server has room to spare; this also has them wait whenever anyone is streaming."><input type="checkbox" id="pause-jobs-streaming"> Pause background jobs while anyone is streaming</label>
+                        <label title="Intro and credit detection, trickplay frames and cleanup run when the server has spare capacity. With this setting, these jobs also wait while anyone is streaming."><input type="checkbox" id="pause-jobs-streaming"> Pause background jobs while anyone is streaming</label>
                         <h4 class="hardware-heading">Hardware encoding</h4>
-                        <p id="hardware-status" class="hardware-status">Checking the server's graphics hardware…</p>
+                        <p id="hardware-status" class="hardware-status">Checking server graphics hardware…</p>
                         <ul id="hardware-details" class="hardware-details" hidden></ul>
                         <div id="hardware-options" hidden>
                             <label>Encode transcodes on: <select id="hardware-encoder" class="settings-input"></select></label><br><br>
@@ -157,7 +157,7 @@
 
                     <div class="settings-group">
                         <h3>Backups</h3>
-                        <p class="settings-hint">Both databases (accounts, watch progress, matches, marked intros and credits) and config.yml, one file each, readable by the server's account only. Restore one with <code>bin/wscli backup restore</code>, with the server stopped.</p>
+                        <p class="settings-hint">Each backup is one file with both databases and config.yml. The databases hold accounts, watch progress, matches, and marked intros and credits. Only the server account can read backup files. To restore a backup, stop the server and run <code>bin/wscli backup restore</code>.</p>
                         <label>Back up <select id="backup-schedule" class="settings-input">
                             <option value="daily">every day</option>
                             <option value="weekly">every week</option>
@@ -177,7 +177,7 @@
 
                     <div class="settings-group">
                         <h3>Damaged videos</h3>
-                        <p class="settings-hint">Videos players can't jump in (a broken seek index), found by scans. Fix makes a fixed copy (the same video and audio, copied untouched into an indexed file, about as big as the video), which the server then plays instead. Play each to compare, then replace the original with the fixed copy. The copy is saved as .mkv and keeps the watch progress. The original goes to the trash, where Restore puts it back.</p>
+                        <p class="settings-hint">Videos with a broken seek index, found by scans. Fix makes an indexed copy with the same video and audio, about the size of the original. The server then plays the copy instead. Play both to compare, then replace the original with the fixed copy. The copy is saved as .mkv and keeps watch progress. The original goes to the trash, and Restore puts it back.</p>
                         <ul id="damaged-list" class="damaged-list"></ul>
                         <p id="damaged-message" class="backup-message"></p>
                         <h4>Trash</h4>
@@ -195,25 +195,25 @@
                                 <button type="button" class="secret-toggle" data-for="tmdb-token" title="Show token" aria-label="Show token" aria-pressed="false"></button>
                             </span>
                         </label><br><br>
-                        <label>OpenSubtitles API Key (for searching subtitles online):<br>
+                        <label>OpenSubtitles API key (online subtitle search):<br>
                             <span class="secret-field" style="width: calc(100% - 20px);">
                                 <input type="password" id="opensubtitles-key" class="settings-input" autocomplete="off" placeholder="From opensubtitles.com → API consumers">
                                 <button type="button" class="secret-toggle" data-for="opensubtitles-key" title="Show key" aria-label="Show key" aria-pressed="false"></button>
                             </span>
                         </label><br><br>
-                        <label>AcoustID application key (for matching music by its sound):<br>
+                        <label>AcoustID application key (music matching by sound):<br>
                             <span class="secret-field" style="width: calc(100% - 20px);">
                                 <input type="password" id="acoustid-key" class="settings-input" autocomplete="off" placeholder="Weird Streamer's, or one from acoustid.org/new-application">
                                 <button type="button" class="secret-toggle" data-for="acoustid-key" title="Show key" aria-label="Show key" aria-pressed="false"></button>
                             </span>
                         </label><br><br>
-                        <label>Your AcoustID user key (needed from 2027; keep it to yourself):<br>
+                        <label>AcoustID user key (required from 2027; keep private):<br>
                             <span class="secret-field" style="width: calc(100% - 20px);">
                                 <input type="password" id="acoustid-user-key" class="settings-input" autocomplete="off" placeholder="From acoustid.org/api-key, once signed in">
                                 <button type="button" class="secret-toggle" data-for="acoustid-user-key" title="Show key" aria-label="Show key" aria-pressed="false"></button>
                             </span>
                         </label><br><br>
-                        <label>fanart.tv API key, for music artists' photos (keep it to yourself):<br>
+                        <label>fanart.tv API key (artist photos; keep private):<br>
                             <span class="secret-field" style="width: calc(100% - 20px);">
                                 <input type="password" id="fanart-key" class="settings-input" autocomplete="off" placeholder="From fanart.tv/get-an-api-key, once signed in">
                                 <button type="button" class="secret-toggle" data-for="fanart-key" title="Show key" aria-label="Show key" aria-pressed="false"></button>
@@ -261,18 +261,18 @@
                 <div id="guide-tab" class="settings-tab-content">
                     <div class="settings-group">
                         <h3>Typed Channels</h3>
-                        <p class="settings-hint">Channels made only from the libraries you pick, of one type, numbered from 100. Only the groups that can open every one of their libraries see them, and those libraries are in no other channel. Late Night airs everything in the chosen libraries, all day (folder libraries too, read from their files); the other types take their libraries' TMDB titles of that genre.</p>
+                        <p class="settings-hint">Channels of one type built from selected libraries, numbered from 100. Only groups that can open all of the selected libraries see these channels. The selected libraries are left out of other channels. Late Night airs all content from the selected libraries all day, including folder libraries. Other types air TMDB titles of the matching genre.</p>
                         <div id="typed-channels" class="typed-channels"></div>
                         <button type="button" id="typed-add" class="btn btn-small">Add typed channels</button>
                     </div>
                     <div class="settings-group">
                         <h3>Schedule</h3>
-                        <label title="The news hour follows prime time; until there's news it's late-night programming.">Prime time:
+                        <label title="The news hour follows prime time. Until news is available, late-night programming airs instead.">Prime time:
                             <select id="guide-prime-time" class="settings-input">
                                 <option value="20">8 to 11 pm, then the news hour</option>
                                 <option value="19">7 to 10 pm, then the news hour</option>
                             </select></label><br><br>
-                        <label title="The Weather channel's forecast is the US National Weather Service's for this ZIP code.">Weather ZIP code:
+                        <label title="Weather channel forecasts come from the US National Weather Service for this ZIP code.">Weather ZIP code:
                             <input type="text" id="guide-weather-zip" class="settings-input" style="width: 100px;" inputmode="numeric" maxlength="5" placeholder="10001"></label>
                         <p id="guide-extras" class="hardware-status"></p>
                     </div>
@@ -282,7 +282,7 @@
                     </div>
                     <div class="settings-group">
                         <h3>Plan Again</h3>
-                        <p class="settings-hint">The Guide plans by itself every hour, and never changes the next 6 hours, so a schedule doesn't shift under anyone watching. This replans every channel from the next program on, including the next 6 hours. What's on now stays, and everything after it is new. Only when you press it.</p>
+                        <p class="settings-hint">The Guide plans automatically every hour and never changes the next 6 hours, so schedules don't shift during viewing. This button replans every channel from the next program, including the next 6 hours. Programs on now stay. Replanning happens only when pressed.</p>
                         <button type="button" id="guide-replan" class="btn btn-secondary">Plan again from now</button>
                         <span id="guide-replan-message" class="groups-message"></span>
                     </div>
@@ -295,14 +295,14 @@
                 <div id="jobs-tab" class="settings-tab-content">
                     <div class="settings-group">
                         <h3>Background Jobs</h3>
-                        <p class="settings-hint">Jobs run at low priority, so playback gets the CPU and disks first. They wait while a disk, network share or mergerfs pool is busy (or, with the setting under Streaming, while anyone is streaming). Pause holds a job until you resume it, or the server restarts.</p>
+                        <p class="settings-hint">Jobs run at low priority, so playback gets the CPU and disks first. Jobs wait while a disk, network share or mergerfs pool is busy. With the Streaming setting on, jobs also wait while anyone is streaming. Pause holds a job until it's resumed or the server restarts.</p>
                         <p id="jobs-load" class="jobs-load"></p>
                         <!-- When jobs wait for a disk or share, kept in config.yml (jobs.wait…); empty is the default -->
                         <div id="wait-limits" class="trickplay-settings wait-limits" hidden>
                             <span class="wait-limits-title">Jobs wait when</span>
                             <label>a disk someone plays from is busier than <input type="number" id="wl-disk" class="settings-input"> %</label>
                             <label>one no one plays from <input type="number" id="wl-disk-idle" class="settings-input"> %</label>
-                            <label>a share's reads someone plays from take over <input type="number" id="wl-share" class="settings-input"> ms</label>
+                            <label>reads from a share in use take longer than <input type="number" id="wl-share" class="settings-input"> ms</label>
                             <label>one no one plays from <input type="number" id="wl-share-idle" class="settings-input"> ms</label>
                             <button type="button" id="wl-save" class="btn">Save</button>
                             <span id="wl-message" class="groups-message"></span>
@@ -324,7 +324,7 @@
                     </div>
                     <div class="settings-group">
                         <h3>Storage</h3>
-                        <p class="settings-hint">What the server's data folders hold, kept current as things are added and removed.</p>
+                        <p class="settings-hint">Server data folder sizes, updated as files are added and removed.</p>
                         <div id="storage-list" class="job-card storage-list"></div>
                     </div>
                 </div>
@@ -332,7 +332,7 @@
                 <div id="subtitles-tab" class="settings-tab-content">
                     <div class="settings-group subtitle-style">
                         <h3 class="icon-heading" data-icon="subtitles">Subtitle style</h3>
-                        <p class="subtitle-style-note">For this browser. Text subtitles only: picture ones (Blu-ray, DVD) keep their own look.</p>
+                        <p class="subtitle-style-note">Applies to this browser and to text subtitles only. Blu-ray and DVD picture subtitles keep the original look.</p>
                         <div id="subtitle-preview" class="subtitle-preview" aria-label="Preview">
                             <span id="subtitle-preview-text">The quick brown fox<br>jumps over the lazy dog.</span>
                             <span id="subtitle-preview-cutout" hidden></span>
@@ -362,7 +362,7 @@
                             <label>Text opacity <select id="subtitle-text-opacity">
                                 <option value="0.25">25%</option><option value="0.5">50%</option>
                                 <option value="0.75">75%</option><option value="1">Solid</option></select></label>
-                            <label class="subtitle-outline-label"><input type="checkbox" id="subtitle-outline"> Outline (the background colour outlines the text instead of a box behind it)</label>
+                            <label class="subtitle-outline-label"><input type="checkbox" id="subtitle-outline"> Outline: the background colour outlines the text instead of filling a box</label>
                             <label>Font <select id="subtitle-font">
                                 <option value="default">Default</option><option value="serif">Serif</option>
                                 <option value="monospace">Monospace</option><option value="casual">Casual</option>
@@ -388,7 +388,7 @@
                     <p id="account-signed-in" class="account-signed-in"></p>
                     <div class="settings-group">
                         <h3>Sign in on a TV</h3>
-                        <p class="settings-hint">Enter the code a TV shows on its sign-in screen, and the TV signs in as you.</p>
+                        <p class="settings-hint">Enter the code from the TV sign-in screen to sign the TV in to this account.</p>
                         <input type="text" id="tv-pairing-code" placeholder="Code on the TV" class="settings-input" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="12" style="margin-bottom: 10px;"><br>
                         <button id="tv-pairing-btn" class="btn" data-icon="tv"><span class="btn-label">Sign in on the TV</span></button>
                         <p id="tv-pairing-message" style="margin-top: 10px; font-weight: bold;"></p>
@@ -396,7 +396,7 @@
 
                     <div class="settings-group">
                         <h3>Languages</h3>
-                        <p class="settings-hint">Videos start with audio in this language when they have it, and with subtitles in this one if subtitles are shown by default. For your account, on every device.</p>
+                        <p class="settings-hint">Videos start with audio in this language when available, and with subtitles in this language when subtitles are on by default. Applies to this account on every device.</p>
                         <label class="account-language">Audio <select id="account-audio-language"><option value="">File default</option></select></label>
                         <label class="account-language">Subtitles <select id="account-subtitle-language"><option value="">File default</option></select></label>
                         <label class="settings-check"><input type="checkbox" id="account-subtitles-on"> Show subtitles by default</label>
@@ -412,7 +412,7 @@
                     </div>
                     <div class="settings-group app-download-group" hidden>
                         <h3>Android App</h3>
-                        <p class="app-download-text">For Android phones and TVs. Download it on the device, then open it to install (allow installs from your browser if asked).</p>
+                        <p class="app-download-text">For Android phones and TVs. Download on the device, then open the file to install. Allow installs from the browser if asked.</p>
                         <a class="btn app-download" href="downloads/WeirdStreamer.apk" download hidden><span>Download the Android app</span><span class="app-download-info"></span></a>
                     </div>
 
@@ -470,7 +470,7 @@
                         <button type="button" id="player-zoom" class="btn btn-small player-icon-btn" title="Zoom (Z): the mouse wheel zooms, dragging moves the picture" aria-label="Zoom" aria-pressed="false"></button>
                         <button type="button" id="player-fullscreen" class="btn btn-small player-icon-btn" title="Fullscreen (F)" aria-label="Fullscreen"></button>
                     </div>
-                    <label id="player-stream-label" title="Original: the video as it is. Compatibility (Auto): converts only what this browser can't play. The others: H.264 at a lower quality or size. The audio is converted whenever this browser can't play it.">Transcode <select id="player-stream"></select></label>
+                    <label id="player-stream-label" title="Original: the unchanged video. Compatibility (Auto): converts only what this browser can't play. Others: H.264 at a lower quality or size. Audio is converted whenever this browser can't play it.">Transcode <select id="player-stream"></select></label>
                     <!-- DVD disc images: what to play from the disc -->
                     <label class="disc-only">Title <select id="disc-title"></select></label>
                     <label class="disc-only">Chapter <select id="disc-chapter"></select></label>
@@ -583,7 +583,7 @@
                         <button type="button" id="library-browse" class="btn" data-icon="folder"><span class="btn-label">Browse…</span></button>
                         <button type="button" id="library-add-folder" class="btn">Add folder</button>
                     </div>
-                    <p class="settings-hint">Each folder either shows as a folder at the library's top level or merges its contents into the top level with the other merged folders. When two merged folders have a file at the same place, the first folder's is shown. A folder shown at the top level keeps its name from disk unless you rename it. The arrows set the order.</p>
+                    <p class="settings-hint">Each folder either shows as a folder at the library top level or merges into the top level with the other merged folders. When two merged folders have a file at the same path, the file from the first folder is shown. A folder shown at the top level uses the folder name on disk unless renamed. The arrows set the order.</p>
                 </div>
                 <span class="library-label">Groups</span>
                 <div id="library-groups" class="path-groups"></div>
@@ -597,7 +597,7 @@
                     <p id="library-guide-note" class="settings-hint"></p>
                 </div>
                 <span class="library-label">Guide filler</span>
-                <label class="library-check"><input type="checkbox" id="library-filler"> Use this library's videos of 15 minutes or less as filler between the Guide's programs</label>
+                <label class="library-check"><input type="checkbox" id="library-filler"> Use videos of 15 minutes or less from this library as filler between Guide programs</label>
             </div>
             <div id="library-problems" class="library-problems"></div>
             <div class="match-actions">

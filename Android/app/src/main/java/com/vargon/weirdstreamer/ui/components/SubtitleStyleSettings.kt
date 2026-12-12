@@ -100,7 +100,7 @@ fun TvSubtitleStyleDialog(onDismiss: () -> Unit) {
                     SubtitleStylePreview(setting, fontSize = 20.sp)
                     Spacer(Modifier.padding(top = 8.dp))
                     androidx.tv.material3.Text(
-                        "Text subtitles only: picture ones (Blu-ray, DVD) keep their own look." +
+                        "Applies to text subtitles only. Blu-ray and DVD picture subtitles keep the original look." +
                             if (setting.system) " Android's style is set in Settings → Accessibility → Captions." else "",
                         style = androidx.tv.material3.MaterialTheme.typography.bodySmall,
                         color = androidx.tv.material3.MaterialTheme.colorScheme.onSurfaceVariant)
@@ -153,7 +153,7 @@ fun PhoneSubtitleStyleDialog(onDismiss: () -> Unit) {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 SubtitleStylePreview(setting, fontSize = 16.sp)
                 androidx.compose.material3.Text(
-                    "Text subtitles only: picture ones (Blu-ray, DVD) keep their own look." +
+                    "Applies to text subtitles only. Blu-ray and DVD picture subtitles keep the original look." +
                         if (setting.system) " Android's style is set in Settings → Accessibility → Caption preferences." else "",
                     style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
                     color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,

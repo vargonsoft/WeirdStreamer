@@ -382,7 +382,7 @@ private fun TvAlbumPage(ctx: TvMusicContext, page: MusicPage.Album) {
             a.artist,
             listOfNotNull(a.year.takeIf { it > 0 }?.toString(), a.genres?.firstOrNull()).joinToString(" · "),
             musicLength(tracks.size, a.duration) + (tracks.firstOrNull()?.format?.takeIf { it.isNotEmpty() }?.let { " · $it" } ?: ""),
-            "Hold OK on a song for its menu"
+            "Hold OK on a song for more options"
         ))
     }, buttons = {
         TvMusicButton("Play", Icons.Default.PlayArrow, ctx.first) { music.play(tracks) }
@@ -450,7 +450,7 @@ private fun TvPlaylistPage(ctx: TvMusicContext, page: MusicPage.Playlist) {
     if (renaming) TvTextEntryDialog("Playlist's name", data.playlist.name, onDismiss = { renaming = false }) { name ->
         if (name.isNotBlank()) music.renamePlaylist(page, name)
     }
-    if (deleting) TvConfirmDialog("Delete ${data.playlist.name}?", "The playlist goes; its songs stay in their libraries.", "Delete",
+    if (deleting) TvConfirmDialog("Delete ${data.playlist.name}?", "The playlist is deleted. The songs stay in the library.", "Delete",
         onDismiss = { deleting = false }) { music.deletePlaylist(page) }
 }
 

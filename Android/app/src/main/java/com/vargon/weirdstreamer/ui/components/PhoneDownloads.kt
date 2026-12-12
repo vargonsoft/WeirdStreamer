@@ -278,8 +278,8 @@ fun DownloadQualityDialog(viewModel: MediaViewModel, requests: List<DownloadRequ
                     selected = mode == DownloadMode.ORIGINAL,
                     label = if (allDiscs) "Full quality MP4" else "Original",
                     detail = when {
-                        allDiscs -> "The disc's main title, converted on the server"
-                        anyDiscs -> "Discs download as their main title in MP4"
+                        allDiscs -> "Disc main title, converted on the server"
+                        anyDiscs -> "Discs download as the main title in MP4"
                         else -> "The file as it is"
                     }
                 ) { picked = DownloadMode.ORIGINAL }
@@ -483,8 +483,8 @@ fun DownloadsTab(viewModel: MediaViewModel) {
                 Column(Modifier.weight(1f)) {
                     Text("Download ahead", style = MaterialTheme.typography.bodyLarge)
                     Text(if (ahead) "Watching an episode downloads the next ${DownloadAhead.MIN_EPISODES} to ${DownloadAhead.MAX_EPISODES} " +
-                            "(more on a faster connection), removed once you've watched past them"
-                        else "Off: only what you download yourself",
+                            "(more on a faster connection). Watched episodes are removed."
+                        else "Off: only manual downloads",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Switch(checked = ahead, onCheckedChange = {

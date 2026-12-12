@@ -28,7 +28,7 @@ type Pruner struct {
 
 func NewPruner(db *database.DB) *Pruner {
 	p := &Pruner{db: db, wake: make(chan struct{}, 1),
-		job: jobs.Register("cleanup", "Cleanup", "Forgets files that are gone, with their thumbnails, frames, intros and credits.")}
+		job: jobs.Register("cleanup", "Cleanup", "Removes records, thumbnails, trickplay frames, intros and credits of deleted files.")}
 	p.job.OnRunNow(p.Wake)
 	return p
 }

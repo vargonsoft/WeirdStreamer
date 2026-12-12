@@ -85,7 +85,7 @@ func (s *Service) FillerClips(may func(libraryID string) bool) []Clip {
 func NewService(db *database.DB, meta *metadata.Service) *Service {
 	return &Service{db: db, meta: meta, kick: make(chan struct{}, 1), voices: NewVoices(), voiceJob: newVoiceJob(),
 		job: bgjobs.Register("guide", "Guide",
-			"Plans the Guide's channels three days ahead from the libraries with Show in Guide on.")}
+			"Schedules Guide channels three days ahead from libraries with Show in Guide on.")}
 }
 
 // SetMusic gives the service the music libraries' indexes, which the music channels are planned from.

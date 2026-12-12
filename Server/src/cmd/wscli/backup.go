@@ -71,7 +71,7 @@ func handleBackupCommand(args []string) {
 		if withConfig {
 			what += " and config.yml"
 		}
-		fmt.Printf("%s are back as they were at %s (made by %s). The files they replaced are in %s.\n",
+		fmt.Printf("Restored %s from %s (made by %s). The replaced files are in %s.\n",
 			what, m.Created.Format("2006-01-02 15:04"), m.Version, aside)
 		fmt.Println("Start the server again.")
 	default:

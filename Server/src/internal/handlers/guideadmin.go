@@ -161,5 +161,5 @@ func (h *GuideHandler) ReplanGuide(w http.ResponseWriter, r *http.Request) {
 		respondError(w, http.StatusInternalServerError, "Planning failed: "+err.Error())
 		return
 	}
-	respondJSON(w, http.StatusOK, map[string]string{"message": "Planned again from each channel's next program."})
+	respondJSON(w, http.StatusOK, map[string]string{"message": "Every channel was planned again from the next program."})
 }

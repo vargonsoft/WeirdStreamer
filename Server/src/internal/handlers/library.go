@@ -93,7 +93,7 @@ func (h *MediaHandler) GetLibraryPerson(w http.ResponseWriter, r *http.Request) 
 		respondError(w, http.StatusServiceUnavailable, err.Error())
 	case err != nil:
 		log.Printf("[LIBRARY] person %d: %v", id, err)
-		respondError(w, http.StatusBadGateway, "Couldn't get their details from TMDB")
+		respondError(w, http.StatusBadGateway, "Couldn't get details from TMDB")
 	default:
 		respondJSON(w, http.StatusOK, person)
 	}

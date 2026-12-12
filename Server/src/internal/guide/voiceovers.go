@@ -151,5 +151,5 @@ func (s *Service) makeVoiceOvers(ctx context.Context) {
 
 func newVoiceJob() *bgjobs.Job {
 	return bgjobs.Register("voiceovers", "Guide voice-overs",
-		"Makes the announcer's \"Stay tuned\" voice-overs for the Guide's programs in the next 4 hours (Piper).")
+		"Generates announcer \"Stay tuned\" voice-overs with Piper for Guide programs in the next 4 hours.")
 }

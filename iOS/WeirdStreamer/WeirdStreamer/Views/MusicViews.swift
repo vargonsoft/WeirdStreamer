@@ -405,7 +405,7 @@ private struct MusicPlaylistsView: View {
                 VStack(alignment: .leading, spacing: 12) {
                     Button { name = ""; creating = true } label: { Label("New playlist", systemImage: "plus") }
                         .buttonStyle(PhoneButtonStyle())
-                    if playlists.isEmpty { PhoneMessage(text: "No playlists yet. Make one here, or from any song's or album's menu.") }
+                    if playlists.isEmpty { PhoneMessage(text: "No playlists yet. Create one here, or use Add to playlist in a song or album menu.") }
                     LazyVGrid(columns: albumColumns, spacing: 14) {
                         ForEach(playlists) { p in
                             Button { music.openPlaylist(p.id) } label: {
@@ -598,7 +598,7 @@ private struct MusicPlaylistPageView: View {
                         .padding(.top, 8)
                     }
                     .padding(12)
-                    if tracks.isEmpty { PhoneMessage(text: "No songs yet. Add them from any song's or album's menu.") }
+                    if tracks.isEmpty { PhoneMessage(text: "No songs yet. Use Add to playlist in a song or album menu.") }
                     ForEach(Array(tracks.enumerated()), id: \.offset) { i, t in
                         MusicTrackRow(music: music, track: t, cover: true) {
                             if i > 0 {
@@ -624,7 +624,7 @@ private struct MusicPlaylistPageView: View {
                 Button("Cancel", role: .cancel) {}
                 Button("Delete", role: .destructive) { music.deletePlaylist(page, id) }
             } message: {
-                Text("The playlist goes; its songs stay in their libraries.")
+                Text("The playlist is deleted. The songs stay in the library.")
             }
         } else {
             Loading()

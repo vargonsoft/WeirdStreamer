@@ -258,7 +258,7 @@ fun ServerSettingsTab(server: ServerRepository, onPlay: (path: String, name: Str
             item { SectionTitle("Groups") }
             item {
                 Text("Each user is in one group, and each library lists the groups that can see it. " +
-                    "New users start in the default group (the star makes another one the default). Changes here apply right away.", style = MaterialTheme.typography.bodySmall,
+                    "New users start in the default group. The star sets the default group. Changes apply immediately.", style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             items(groupNames.toList(), key = { "group:$it" }) { g ->
@@ -287,7 +287,7 @@ fun ServerSettingsTab(server: ServerRepository, onPlay: (path: String, name: Str
             item { SectionTitle("Server") }
             item {
                 OutlinedTextField(m.serverName, { m.serverName = it }, label = { Text("Name") }, singleLine = true,
-                    supportingText = { Text("Shown in the apps' server lists") }, modifier = Modifier.fillMaxWidth())
+                    supportingText = { Text("Shown in app server lists") }, modifier = Modifier.fillMaxWidth())
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     OutlinedTextField(m.port, { m.port = it.filter(Char::isDigit) }, label = { Text("Port") }, singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
@@ -312,7 +312,7 @@ fun ServerSettingsTab(server: ServerRepository, onPlay: (path: String, name: Str
                 Text("Hardware encoding", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 16.dp, bottom = 4.dp))
                 val report = m.hardware
                 if (report == null) {
-                    Text("Couldn't read the server's graphics m.hardware.", style = MaterialTheme.typography.bodySmall,
+                    Text("Couldn't read server graphics hardware.", style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 } else {
                     Text(HardwareSettings.status(report), style = MaterialTheme.typography.bodySmall,
@@ -336,8 +336,8 @@ fun ServerSettingsTab(server: ServerRepository, onPlay: (path: String, name: Str
             }
             item { SectionTitle("Backups") }
             item {
-                Text("Both databases (accounts, watch progress, matches, marked intros and credits) and config.yml. " +
-                    "Restore one with bin/wscli backup restore, with the server stopped.",
+                Text("Each backup holds both databases and config.yml. The databases hold accounts, watch progress, matches, " +
+                    "and marked intros and credits. To restore a backup, stop the server and run bin/wscli backup restore.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     LibraryOptionMenu("Back up", BackupSettings.schedules, m.backupSchedule) { m.backupSchedule = it }
@@ -346,7 +346,7 @@ fun ServerSettingsTab(server: ServerRepository, onPlay: (path: String, name: Str
                     }
                     if (m.backupSchedule != "off") {
                         OutlinedTextField(m.backupTime, { m.backupTime = it.filter { ch -> ch.isDigit() || ch == ':' }.take(5) },
-                            label = { Text("At (24-hour, the server's time)") }, placeholder = { Text("04:00") }, singleLine = true,
+                            label = { Text("At (24-hour, server time)") }, placeholder = { Text("04:00") }, singleLine = true,
                             isError = !BackupSettings.validTime(m.backupTime),
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
                     }
@@ -460,7 +460,7 @@ fun ServerSettingsTab(server: ServerRepository, onPlay: (path: String, name: Str
                 )
                 OutlinedTextField(
                     m.acoustIdKey, { m.acoustIdKey = it }, label = { Text("AcoustID application key") }, singleLine = true,
-                    supportingText = { Text("For matching music by its sound: Weird Streamer's, or one from acoustid.org/new-application") },
+                    supportingText = { Text("For music matching by sound. Use the built-in key or get one at acoustid.org/new-application.") },
                     visualTransformation = if (showAcoustIdKey) VisualTransformation.None else PasswordVisualTransformation(),
                     keyboardOptions = secretKeyboard(),
                     trailingIcon = {
@@ -486,7 +486,7 @@ fun ServerSettingsTab(server: ServerRepository, onPlay: (path: String, name: Str
                 )
                 OutlinedTextField(
                     m.fanartKey, { m.fanartKey = it }, label = { Text("fanart.tv API key") }, singleLine = true,
-                    supportingText = { Text("For music artists' photos: from fanart.tv/get-an-api-key. Keep it to yourself.") },
+                    supportingText = { Text("For artist photos. Get one at fanart.tv/get-an-api-key. Keep private.") },
                     visualTransformation = if (showFanartKey) VisualTransformation.None else PasswordVisualTransformation(),
                     keyboardOptions = secretKeyboard(),
                     trailingIcon = {
@@ -540,7 +540,7 @@ fun ServerSettingsTab(server: ServerRepository, onPlay: (path: String, name: Str
         AlertDialog(
             onDismissRequest = { replacing = null },
             title = { Text("Replace ${v.name}?") },
-            text = { Text("The fixed copy is saved beside it as ${replacedName(v.name)} and keeps the watch progress. The original goes to the trash, which is emptied after ${damaged.trash.days} days.") },
+            text = { Text("The fixed copy is saved in the same folder as ${replacedName(v.name)} and keeps watch progress. The original goes to the trash, which is emptied after ${damaged.trash.days} days.") },
             confirmButton = { PhoneButton(onClick = { damaged.replace(v); replacing = null }) { Text("Replace") } },
             dismissButton = { PhoneSecondaryButton(onClick = { replacing = null }) { Text("Cancel") } }
         )
@@ -745,7 +745,7 @@ private fun AccountLanguages(server: ServerRepository) {
     }
     fun nameOf(code: String) = if (code.isEmpty()) "File default" else languageName(code) ?: code
     Column {
-        Text("Videos start with audio in this language when they have it, and with subtitles in this one if subtitles are shown by default. On every device.",
+        Text("Videos start with audio in this language when available, and with subtitles in this language when subtitles are on by default. Applies on every device.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         val a = account
         listOf(true to "Audio", false to "Subtitles").forEach { (audio, label) ->
@@ -822,7 +822,7 @@ private fun SignInOnTv(server: ServerRepository) {
         }
     }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Enter the code the TV shows on its sign-in screen.", style = MaterialTheme.typography.bodyMedium)
+        Text("Enter the code from the TV sign-in screen.", style = MaterialTheme.typography.bodyMedium)
         OutlinedTextField(code, { code = it.uppercase().take(8) }, label = { Text("Code") }, singleLine = true,
             keyboardOptions = pairingCodeKeyboard(),
             keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { claim() }),
@@ -975,7 +975,7 @@ private fun TrickplaySettingsBox(tp: TrickplaySettings, save: suspend (Int, Map<
             OutlinedTextField(runners, { runners = it.filter(Char::isDigit); edited = true }, label = { Text("Runners") },
                 placeholder = { Text(trickplayAutoRunners(tp)) }, singleLine = true, keyboardOptions = number,
                 modifier = Modifier.fillMaxWidth())
-            Text("Frames per runner, by the video's size", style = MaterialTheme.typography.labelLarge)
+            Text("Frames per runner, by video size", style = MaterialTheme.typography.labelLarge)
             tiers.indices.chunked(2).forEach { pair ->
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     pair.forEach { i ->
@@ -1111,7 +1111,7 @@ private fun PhoneLibraryDialog(libs: LibrariesModel, e: LibraryEdit, groupNames:
                 OutlinedTextField(e.name, { e.name = it }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 LibraryOptionMenu("Library type", libraryTypes, e.type) { e.type = it }
                 Text("Folders", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 4.dp))
-                if (e.folders.size > 1) Text("Each folder either shows as a folder at the library\u2019s top level or merges its contents into the top level with the other merged folders. When two merged folders have a file at the same place, the first folder\u2019s is shown.",
+                if (e.folders.size > 1) Text("Each folder either shows as a folder at the library top level or merges into the top level with the other merged folders. When two merged folders have a file at the same path, the file from the first folder is shown.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (e.folders.isEmpty()) Text("No folders yet: add one below.", style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -1170,7 +1170,7 @@ private fun PhoneLibraryDialog(libs: LibrariesModel, e: LibraryEdit, groupNames:
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("Use for Guide Filler")
-                        Text("Uses this library's videos of 15 minutes or less as filler between the Guide's programs",
+                        Text("Uses videos of 15 minutes or less from this library as filler between Guide programs",
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Switch(checked = e.guideFiller, onCheckedChange = { e.guideFiller = it })
@@ -1191,7 +1191,7 @@ private fun PhoneLibraryDialog(libs: LibrariesModel, e: LibraryEdit, groupNames:
         AlertDialog(
             onDismissRequest = { removing = false },
             title = { Text("Remove ${now.name.ifEmpty { "this library" }}?") },
-            text = { Text("It's removed from the server's libraries now. The files aren't touched.") },
+            text = { Text("The library is removed from the server. Files on disk aren't changed.") },
             confirmButton = { PhoneButton(destructive = true, onClick = { removing = false; libs.delete(now) { libs.close() } }) { Text("Remove") } },
             dismissButton = { PhoneSecondaryButton(onClick = { removing = false }) { Text("Cancel") } }
         )
@@ -1205,7 +1205,7 @@ private fun PhoneFolderPicker(picker: FolderPickerModel, onDismiss: () -> Unit, 
     androidx.compose.material3.AlertDialog(onDismissRequest = onDismiss, title = { Text("Choose a folder") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(l?.path?.ifEmpty { "This server's drives" } ?: "", style = MaterialTheme.typography.bodyMedium,
+                Text(l?.path?.ifEmpty { "Server drives" } ?: "", style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.SemiBold)
                 picker.note()?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 picker.error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }

@@ -14,11 +14,11 @@ enum ServerError: LocalizedError {
         case .badAddress: return "That server address isn't valid."
         case .http(_, let message): return message ?? "The server returned an error."
         case .unauthorized: return "Your sign-in has ended. Sign in again."
-        case .decoding(let detail): return "Couldn't read the server's reply (\(detail))."
+        case .decoding(let detail): return "Couldn't read the server reply (\(detail))."
         case .transport(let detail): return "Couldn't reach the server (\(detail))."
         case .certificateChanged(let host):
-            return "\(host)'s certificate has changed since it was added, so the app won't connect: someone may be "
-                + "posing as the server. If the server's certificate was replaced, remove the server and add it again."
+            return "The certificate of \(host) has changed since the server was added. The app won't connect, because someone may be "
+                + "posing as the server. If the server certificate was replaced, remove the server and add it again."
         }
     }
 }

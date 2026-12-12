@@ -125,7 +125,7 @@ fun PhonePinSettings(address: String, username: String) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         androidx.compose.material3.Text(
             if (has) "Opening ${accountLabel(username)} on this phone asks for the PIN."
-            else "Anyone using this phone can open ${accountLabel(username)}. A PIN of ${AccountPins.MIN_LENGTH} or more digits keeps it to you.",
+            else "Anyone using this phone can open ${accountLabel(username)}. A PIN of ${AccountPins.MIN_LENGTH} or more digits keeps the account private.",
             style = androidx.compose.material3.MaterialTheme.typography.bodyMedium)
         done?.let { androidx.compose.material3.Text(it, color = androidx.compose.material3.MaterialTheme.colorScheme.primary) }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -336,9 +336,9 @@ private fun TvPinEditFlow(pins: AccountPins, address: String, username: String, 
     val locked = if (step == 0) lockMessage(lockedUntil) else null
     val name = accountLabel(username)
     val (title, guide) = when (step) {
-        0 -> "$name's current code" to "Press the arrows of the current code, then OK."
+        0 -> "Current code for $name" to "Press the arrows of the current code, then OK."
         1 -> "A new code for $name" to "Press ${AccountPins.MIN_LENGTH} or more arrows (up, down, left and right, in any order), then OK. " +
-            "The screen shows only that one was pressed."
+            "The screen shows a dot for each press, not the arrow."
         else -> "The new code again" to "Press the same arrows again, then OK."
     }
     androidx.compose.runtime.key(step) {

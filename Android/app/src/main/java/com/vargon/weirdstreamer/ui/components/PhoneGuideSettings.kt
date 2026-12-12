@@ -76,9 +76,9 @@ fun GuideSettingsTab(server: ServerRepository) {
         else -> LazyColumn(contentPadding = PaddingValues(16.dp)) {
             item {
                 SectionTitle("Typed channels")
-                Text("Channels made only from the libraries you pick, of one type, numbered from 100. Only the groups that can open " +
-                    "every one of their libraries see them, and those libraries are in no other channel. Late Night airs everything " +
-                    "in the chosen libraries, all day; the other types take their TMDB titles of that genre.",
+                Text("Channels of one type built from selected libraries, numbered from 100. Only groups that can open all of the " +
+                    "selected libraries see these channels. The selected libraries are left out of other channels. Late Night airs " +
+                    "all content from the selected libraries all day. Other types air TMDB titles of the matching genre.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             items(m.typed, key = { System.identityHashCode(it) }) { t ->
@@ -128,7 +128,7 @@ fun GuideSettingsTab(server: ServerRepository) {
                 LibraryOptionMenu("Prime time (then the news hour)", primeTimes, m.primeTime) { m.primeTime = it }
                 OutlinedTextField(m.weatherZip, { v -> m.weatherZip = v.filter { it.isDigit() }.take(5) },
                     label = { Text("Weather ZIP code") }, placeholder = { Text("10001") }, singleLine = true,
-                    supportingText = { Text("The Weather channel's forecast is the National Weather Service's for it (US only)") },
+                    supportingText = { Text("Weather channel forecasts come from the US National Weather Service for this ZIP code") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
                 Text(guideExtras(data.musicTracks, data.voiceOvers), style = MaterialTheme.typography.bodySmall,
@@ -144,8 +144,8 @@ fun GuideSettingsTab(server: ServerRepository) {
             }
             item {
                 SectionTitle("Plan again")
-                Text("The Guide plans by itself every hour and never changes the next 6 hours. This replans every channel " +
-                    "from the next program on, including the next 6 hours. What's on now stays. Only when you press it.",
+                Text("The Guide plans automatically every hour and never changes the next 6 hours. This button replans every " +
+                    "channel from the next program, including the next 6 hours. Programs on now stay.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 OutlinedButton(onClick = { replanAsk = true }, enabled = !m.replanning, shape = AppButtonShape,
                     modifier = Modifier.padding(top = 8.dp)) {
@@ -158,7 +158,7 @@ fun GuideSettingsTab(server: ServerRepository) {
 
 /** The music and voice-overs the server has, for the Schedule section. */
 internal fun guideExtras(tracks: Int, voiceOvers: Boolean): String {
-    val music = if (tracks > 0) "Music: $tracks track${if (tracks == 1) "" else "s"}." else "Music: none (the setup's Guide step adds it)."
+    val music = if (tracks > 0) "Music: $tracks track${if (tracks == 1) "" else "s"}." else "Music: none. The setup Guide step adds music."
     val voices = if (voiceOvers) "Voice-overs: on." else "Voice-overs: off (Piper isn't set up; the setup's Guide step adds it)."
     return "$music $voices"
 }

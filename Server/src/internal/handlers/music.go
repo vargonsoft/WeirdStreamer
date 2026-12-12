@@ -417,7 +417,7 @@ func (h *MediaHandler) MusicCover(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		if errors.Is(err, media.ErrNotAnswering) {
-			respondError(w, http.StatusServiceUnavailable, "The library's share isn't answering")
+			respondError(w, http.StatusServiceUnavailable, "The library share isn't responding")
 			return
 		}
 		respondError(w, http.StatusNotFound, "No cover")

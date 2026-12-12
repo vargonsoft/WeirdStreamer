@@ -325,7 +325,7 @@ private fun PhonePlaylists(music: MusicBrowser) {
     ) {
         item(span = { GridItemSpan(maxLineSpan) }) { Row { PhoneButton(onClick = { creating = true }) { Text("New playlist") } } }
         if (playlists.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
-            PhoneMessage("No playlists yet. Make one here, or add songs to one from any song's menu.")
+            PhoneMessage("No playlists yet. Create one here, or use Add to playlist in a song menu.")
         }
         items(playlists, key = { it.id }) { p ->
             Column(Modifier.fillMaxWidth().clickable { music.openPlaylist(p.id) }) {
@@ -577,7 +577,7 @@ private fun PhonePlaylistPage(music: MusicBrowser, page: MusicPage.Playlist, act
                 }
             }
         }
-        if (tracks.isEmpty()) item { PhoneMessage("No songs yet. Add them from any song's or album's menu.") }
+        if (tracks.isEmpty()) item { PhoneMessage("No songs yet. Use Add to playlist in a song or album menu.") }
         itemsIndexed(tracks, key = { i, t -> "$i:${t.path}" }) { i, t ->
             PhoneTrackRow(music, t, actions, cover = true, extra = { close ->
                 if (i > 0) DropdownMenuItem(text = { Text("Move up") }, onClick = { close(); music.movePlaylistTrack(page, i, i - 1) })
@@ -592,7 +592,7 @@ private fun PhonePlaylistPage(music: MusicBrowser, page: MusicPage.Playlist, act
     if (deleting) AlertDialog(
         onDismissRequest = { deleting = false },
         title = { Text("Delete ${data.playlist.name}?") },
-        text = { Text("The playlist goes; its songs stay in their libraries.") },
+        text = { Text("The playlist is deleted. The songs stay in the library.") },
         confirmButton = { PhoneButton(onClick = { deleting = false; music.deletePlaylist(page) }, destructive = true) { Text("Delete") } },
         dismissButton = { PhoneSecondaryButton(onClick = { deleting = false }) { Text("Cancel") } }
     )

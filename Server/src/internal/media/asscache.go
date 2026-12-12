@@ -269,7 +269,7 @@ type AssJob struct {
 
 func NewAssJob(db *database.DB, streams *StreamTracker, inLibrary func(string) bool) *AssJob {
 	j := &AssJob{db: db, streams: streams, InLibrary: inLibrary, wake: make(chan struct{}, 1),
-		job: jobs.Register("ass", "Styled subtitles", "Copies the styled (ASS/SSA) subtitle tracks out of videos, so players show every line on screen when they start or jump, and downloads keep them styled.")}
+		job: jobs.Register("ass", "Styled subtitles", "Copies ASS/SSA subtitle tracks out of videos. Players then show every line when starting or seeking, and downloads keep the styling.")}
 	j.job.OnRunNow(j.Wake)
 	return j
 }
@@ -285,7 +285,7 @@ func (j *AssJob) Wake() {
 // Run keeps the cache until ctx ends.
 func (j *AssJob) Run(ctx context.Context) {
 	if assDir() == "" {
-		j.job.Schedule("Off: no subtitle folder (media.subtitlePath)")
+		j.job.Schedule("Off: no subtitle folder. Set media.subtitlePath.")
 		return
 	}
 	j.job.NextIn(3 * time.Minute)

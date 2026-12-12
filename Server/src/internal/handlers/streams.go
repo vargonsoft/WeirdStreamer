@@ -525,7 +525,7 @@ func (h *MediaHandler) GetCodecs(w http.ResponseWriter, r *http.Request) {
 	}
 	codecs, err := media.ProbeCodecs(h.playable(r, path))
 	if err != nil {
-		respondError(w, http.StatusUnprocessableEntity, "Could not read the file's codecs")
+		respondError(w, http.StatusUnprocessableEntity, "Could not read the file codecs")
 		return
 	}
 	addExternalSubtitles(codecs, externalSubtitles(path))

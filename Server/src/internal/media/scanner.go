@@ -39,7 +39,7 @@ func NewScanner(db *database.DB) *Scanner {
 	return &Scanner{
 		db:                 db,
 		thumbnailGenerator: NewThumbnailGenerator(),
-		job:                jobs.Register("scan", "Media scan", "Adds new and changed files in every library, with their length, size and thumbnail."),
+		job:                jobs.Register("scan", "Media scan", "Adds new and changed files in every library. Reads file length and size and makes thumbnails."),
 	}
 }
 

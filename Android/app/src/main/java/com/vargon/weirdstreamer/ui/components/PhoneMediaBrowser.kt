@@ -282,7 +282,7 @@ fun PhoneMediaBrowser(viewModel: MediaViewModel, onOpenSettings: () -> Unit) {
             onDismissRequest = { showRegenerateDialog = false },
             title = { Text("Regenerate thumbnails?") },
             text = {
-                Text(if (viewModel.isServerRoot) "Each library's own picture is made again on the server."
+                Text(if (viewModel.isServerRoot) "The server regenerates each library picture."
                 else "Thumbnails for this folder are made again on the server.")
             },
             confirmButton = {

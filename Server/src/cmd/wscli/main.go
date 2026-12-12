@@ -117,9 +117,9 @@ func main() {
 }
 
 func printUsage() {
-	fmt.Println("wscli: Weird Streamer's admin commands")
+	fmt.Println("wscli: Weird Streamer admin commands")
 	fmt.Println("\nUsage:")
-	fmt.Println("  wscli user create <username> [--group <group>] [--admin] - Create a new user (default: the first group)")
+	fmt.Println("  wscli user create <username> [--group <group>] [--admin] - Create a new user (default group: the first)")
 	fmt.Println("  wscli user list                                          - List all users")
 	fmt.Println("  wscli user delete <username>                             - Delete a user")
 	fmt.Println("  wscli user change-password <username>                    - Change user password")
@@ -131,35 +131,34 @@ func printUsage() {
 	fmt.Println("      --library <name>                                     - Generate for a specific media library")
 	fmt.Println("      (no options)                                         - Generate for all videos in database")
 	fmt.Println("  wscli trickplay clean                                    - Remove trickplay images for non-existent paths")
-	fmt.Println("  wscli cleanup [--force]                                  - Forget files that are gone (thumbnails, frames too)")
-	fmt.Println("      --force                                              - Even from a library losing more than half its files")
+	fmt.Println("  wscli cleanup [--force]                                  - Remove records, thumbnails and frames of deleted files")
+	fmt.Println("      --force                                              - Also when over half of a library's files are gone")
 	fmt.Println("  wscli config init <template> [options]                   - Write a new config (CONFIG_PATH, else")
 	fmt.Println("                                                             config.yml) from the template")
 	fmt.Println("                                                             (config.example.yml); -h for the options")
 	fmt.Println("  wscli config self-signed <dir> [host]                    - Write a self-signed cert.pem and key.pem")
 	fmt.Println("                                                             there (HTTPS; for host, localhost, 127.0.0.1)")
-	fmt.Println("  wscli config tidy [--check]                              - Rewrite config.yml one setting a line (settings")
-	fmt.Println("                                                             written on one line, {…} and […], as blocks),")
-	fmt.Println("                                                             comments kept; the original is kept as")
-	fmt.Println("                                                             config.yml.before-tidy; --check only says whether")
-	fmt.Println("                                                             it would change")
+	fmt.Println("  wscli config tidy [--check]                              - Rewrite one-line {…} and […] settings in")
+	fmt.Println("                                                             config.yml as blocks. Comments are kept. The")
+	fmt.Println("                                                             original is saved as config.yml.before-tidy.")
+	fmt.Println("                                                             --check only reports whether it would change.")
 	fmt.Println("  wscli config add-path <path>                             - Add media directory")
 	fmt.Println("  wscli config list-paths                                  - List media directories")
 	fmt.Println("  wscli config set-cjk-font <path>                         - Set media.cjkFontPath (\"\" for the default)")
 	fmt.Println("  wscli config set-subset-command <command>                - Set media.subsetCommand (\"\" for the default)")
-	fmt.Println("  wscli config set-piper <command> <voices folder>         - Set guide.piperCommand and piperVoices, for the")
-	fmt.Println("                                                             Guide's voice-overs (\"\" \"\" for none)")
+	fmt.Println("  wscli config set-piper <command> <voices folder>         - Set guide.piperCommand and piperVoices for")
+	fmt.Println("                                                             Guide voice-overs (\"\" \"\" for none)")
 	fmt.Println("  wscli config set-guide-music <folder>                    - Set guide.musicPath (\"\" for the default)")
 	fmt.Println("  wscli server restart [--force]                           - Restart the server running here (no root needed;")
 	fmt.Println("                                                             --force even while someone is watching)")
-	fmt.Println("  wscli server stop [--force]                              - Stop it (a service starts it again only when told)")
-	fmt.Println("  wscli service install [--user <DOMAIN\\name>]             - Windows: run the server as a service, as this")
-	fmt.Println("                                                             user (asks for the account's password), at boot")
+	fmt.Println("  wscli server stop [--force]                              - Stop the server (a service stays stopped)")
+	fmt.Println("  wscli service install [--user <DOMAIN\\name>]             - Windows: run the server as a service at boot,")
+	fmt.Println("                                                             as this user (asks for the account password)")
 	fmt.Println("  wscli service remove | start | stop | status             - Windows: remove, start, stop or show it")
 	fmt.Println("  wscli backup now                                         - Back up the databases and config.yml now")
 	fmt.Println("  wscli backup list                                        - List the backups (database.backupPath)")
-	fmt.Println("  wscli backup restore <file> [--with-config]              - Put a backup's databases back (the server")
-	fmt.Println("                                                             stopped); --with-config its config.yml too")
+	fmt.Println("  wscli backup restore <file> [--with-config]              - Restore backup databases (server stopped).")
+	fmt.Println("                                                             --with-config also restores config.yml")
 }
 
 func handleUserCommand(db *database.DB, args []string) {
@@ -392,7 +391,7 @@ func handleCleanupCommand(db *database.DB, args []string) {
 	if err != nil {
 		log.Fatalf("Cleanup failed: %v", err)
 	}
-	fmt.Printf("Forgot %d file(s) that are gone.\n", n)
+	fmt.Printf("Removed %d deleted file(s).\n", n)
 }
 
 func handleConfigCommand(args []string) {
@@ -506,8 +505,8 @@ func initConfig(args []string, path string) {
 		fmt.Fprintln(os.Stderr, "Usage: wscli config init <template> [options]")
 		fs.PrintDefaults()
 	}
-	name := fs.String("name", "", "the server's name, which the apps show (default: the template's)")
-	port := fs.Int("port", 0, "the port to listen on (default: the template's)")
+	name := fs.String("name", "", "server name shown in the apps (default: from the template)")
+	port := fs.Int("port", 0, "port to listen on (default: from the template)")
 	host := fs.String("host", "0.0.0.0", "the address to listen on")
 	cert := fs.String("cert", "", "HTTPS certificate file (with -key); without them, plain HTTP")
 	key := fs.String("key", "", "HTTPS private key file")
@@ -649,6 +648,6 @@ func tidyConfig(args []string, configPath string) {
 		fmt.Printf("%s has settings written on one line; wscli config tidy rewrites them.\n", configPath)
 		os.Exit(1)
 	default:
-		fmt.Printf("Tidied %s (the original is %s.before-tidy). A running server reads it when it next starts.\n", configPath, configPath)
+		fmt.Printf("Tidied %s. The original is saved as %s.before-tidy. A running server reads the change at the next start.\n", configPath, configPath)
 	}
 }

@@ -141,7 +141,7 @@ fun PhoneSettingsScreen(viewModel: MediaViewModel, onBack: () -> Unit, onThemeCh
             item {
                 ListItem(
                     headlineContent = { Text("Play theme music on title pages") },
-                    supportingContent = { Text("Shows and movies play their theme quietly on their title pages") },
+                    supportingContent = { Text("Title pages play show and movie themes quietly") },
                     trailingContent = {
                         Switch(checked = viewModel.themeMusic, onCheckedChange = { viewModel.updateThemeMusic(it) })
                     },

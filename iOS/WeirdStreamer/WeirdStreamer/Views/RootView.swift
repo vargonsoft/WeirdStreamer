@@ -37,7 +37,7 @@ struct RootView: View {
                 SourceDialog()
             } else if model.confirmRegenerate {
                 PhoneDialog(title: "Regenerate thumbnails?", onDismiss: { model.confirmRegenerate = false }) {
-                    Text(model.isServerRoot ? "Each library's own picture is made again on the server."
+                    Text(model.isServerRoot ? "The server regenerates each library picture."
                          : "Thumbnails for this folder are made again on the server.")
                 } buttons: {
                     Button("Cancel") { model.confirmRegenerate = false }.buttonStyle(PhoneSecondaryButtonStyle())

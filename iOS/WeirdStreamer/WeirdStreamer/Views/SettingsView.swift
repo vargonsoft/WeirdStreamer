@@ -161,7 +161,7 @@ struct AppTab: View {
                         .labelsHidden()
                 }
                 SettingsRow(title: "Play theme music on title pages",
-                            detail: "Shows and movies play their theme quietly on their title pages") {
+                            detail: "Title pages play show and movie themes quietly") {
                     Toggle("", isOn: Binding(get: { model.themeMusic },
                                              set: { model.setSetting("theme_music", $0 ? "true" : "false") }))
                         .labelsHidden()
@@ -360,7 +360,7 @@ struct AccountTab: View {
                     .disabled(pairing || tvCode.trimmingCharacters(in: .whitespaces).isEmpty)
                 Divider().overlay(Palette.raised).padding(.vertical, 8)
                 Text("Languages").font(.subheadline.weight(.medium)).foregroundStyle(Palette.accent)
-                Text("Videos start with audio in this language when they have it, and with subtitles in this one if subtitles are shown by default. On every device.")
+                Text("Videos start with audio in this language when available, and with subtitles in this language when subtitles are on by default. Applies on every device.")
                     .font(.footnote).foregroundStyle(Palette.muted)
                 if let account {
                     languageMenu("Audio", account.audioLanguage) { code in
@@ -580,7 +580,7 @@ struct PinSettings: View {
         VStack(alignment: .leading, spacing: 8) {
             Text("PIN on this phone").font(.subheadline.weight(.medium)).foregroundStyle(Palette.accent)
             Text(has ? "Opening \(username) on this phone asks for the PIN."
-                 : "Anyone using this phone can open \(username). A PIN of \(PinStore.minLength) or more digits keeps it to you.")
+                 : "Anyone using this phone can open \(username). A PIN of \(PinStore.minLength) or more digits keeps the account private.")
                 .font(.footnote).foregroundStyle(Palette.muted)
             if let editing {
                 if has { PhoneTextField(label: "Current PIN", text: digits($current), secure: true, keyboard: .numberPad) }

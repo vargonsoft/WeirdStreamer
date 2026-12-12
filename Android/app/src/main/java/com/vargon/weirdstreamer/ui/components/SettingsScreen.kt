@@ -192,7 +192,7 @@ fun SettingsScreen(viewModel: MediaViewModel, onBack: () -> Unit, onThemeChanged
                         Switch(checked = viewModel.rewindOnResume, onCheckedChange = null, colors = tvSwitchColors())
                     }
                     TvSettingsRow("Match the display to the video",
-                        "Switches to the video's frame rate and resets the display after HDR. The device's Match content frame rate setting still decides.",
+                        "Switches to the video frame rate and resets the display after HDR. The device Match content frame rate setting still applies.",
                         focus = matchDisplayFocus, up = rewindFocus, down = switchDelayFocus,
                         onClick = { viewModel.updateMatchDisplay(!viewModel.matchDisplay) }) {
                         Switch(checked = viewModel.matchDisplay, onCheckedChange = null, colors = tvSwitchColors())

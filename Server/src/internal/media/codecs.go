@@ -434,7 +434,7 @@ func (s *Streamer) transcodeAudioAndServe(w http.ResponseWriter, r *http.Request
 	codecs, err := ProbeCodecs(filePath)
 	if err != nil || !codecs.BrowserVideo() {
 		return s.transcodeAndServe(w, r, filePath, startTime, "", "",
-			"The player can't play the audio (and the video can't be copied as it is)", tracks, sess)
+			"The player can't play the audio, and the video can't be copied unchanged", tracks, sess)
 	}
 	args := []string{}
 	if startTime != "" {

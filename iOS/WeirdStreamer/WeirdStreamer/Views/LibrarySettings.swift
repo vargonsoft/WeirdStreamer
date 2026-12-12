@@ -44,9 +44,9 @@ struct LibraryDraft: Identifiable {
 
     /// The Guide note in place of Show in Guide, or nil when the library has the choice.
     var guideNote: String? {
-        if source?.typed == true { return "A typed channel uses this library, so it\u{2019}s in no other channel (the Guide tab)." }
+        if source?.typed == true { return "A typed channel uses this library, so the library is in no other channel. See the Guide tab." }
         if type != "movie" && type != "tv" {
-            return "Only movie and TV libraries have channels of their own; typed channels can take any library (the Guide tab)."
+            return "Only Movies and TV libraries get their own channels. Typed channels can use any library. See the Guide tab."
         }
         return nil
     }
@@ -77,7 +77,7 @@ struct LibrariesSection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             SectionTitle(text: "Libraries")
-            Text("The home screen shows the libraries in this order, TV Shows and Movies first; the arrows move one. A library can have several folders. Each one shows as a separate folder or merges with the others.")
+            Text("Libraries appear on the home screen in this order, with TV Shows and Movies first. The arrows change the order. A library can have several folders. Each folder shows separately or merges with the others.")
                 .font(.caption).foregroundStyle(Palette.muted)
             MessageLine(message: message)
             ForEach(Array(list.enumerated()), id: \.element.id) { i, l in card(l, index: i) }
@@ -207,7 +207,7 @@ private struct LibraryEditorSheet: View {
                     Toggle(isOn: $draft.guideFiller) {
                         VStack(alignment: .leading) {
                             Text("Use for Guide Filler")
-                            Text("Uses this library's videos of 15 minutes or less as filler between the Guide's programs")
+                            Text("Uses videos of 15 minutes or less from this library as filler between Guide programs")
                                 .font(.caption).foregroundStyle(Palette.muted)
                         }
                     }
@@ -238,7 +238,7 @@ private struct LibraryEditorSheet: View {
                 Button("Remove", role: .destructive) { Task { await remove() } }
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text("It's removed from the server's libraries now. The files aren't touched.")
+                Text("The library is removed from the server. Files on disk aren't changed.")
             }
         }
         .presentationBackground(Palette.panel)
@@ -249,7 +249,7 @@ private struct LibraryEditorSheet: View {
     @ViewBuilder private var folders: some View {
         Text("Folders").font(.subheadline.weight(.semibold)).padding(.top, 6)
         if draft.folders.count > 1 {
-            Text("Each folder either shows as a folder at the library\u{2019}s top level or merges its contents into the top level with the other merged folders. When two merged folders have a file at the same place, the first folder\u{2019}s is shown.")
+            Text("Each folder either shows as a folder at the library top level or merges into the top level with the other merged folders. When two merged folders have a file at the same path, the file from the first folder is shown.")
                 .font(.caption).foregroundStyle(Palette.muted)
         }
         if draft.folders.isEmpty { Text("No folders yet: add one below.").font(.caption).foregroundStyle(Palette.muted) }

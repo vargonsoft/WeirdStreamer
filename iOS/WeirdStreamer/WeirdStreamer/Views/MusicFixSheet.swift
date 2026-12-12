@@ -15,7 +15,7 @@ func matchSummary(_ match: MusicMatchState?) -> String {
     case "matched":
         return (m.release.map { "\($0.title) · \($0.artist)" } ?? "Matched")
             + ((m.source ?? "").isEmpty ? "" : " (by \(m.source!)\(byHand ? ", by hand" : ""))")
-    case "tags": return "Its files' tags, by hand"
+    case "tags": return "Use file tags"
     case "none": return "No match" + (byHand ? ", by hand" : "")
     default: return m.state
     }

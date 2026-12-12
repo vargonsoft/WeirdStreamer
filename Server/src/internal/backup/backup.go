@@ -248,7 +248,7 @@ var current *scheduler
 // Start registers the Backups job (the Jobs page) and runs the schedule until ctx ends.
 func Start(ctx context.Context, db *database.DB, version string) {
 	s := &scheduler{started: time.Now(), db: db, version: version, wake: make(chan struct{}, 1),
-		job: jobs.Register("backup", "Backups", "Copies both databases and config.yml into the backup folder, on the schedule Settings sets (Server › Backups), keeping the newest.")}
+		job: jobs.Register("backup", "Backups", "Backs up both databases and config.yml to the backup folder on the schedule in Settings › Server › Backups. Older backups are removed.")}
 	s.job.OnRunNow(func() { s.poke(true) })
 	current = s
 	go s.run(ctx)

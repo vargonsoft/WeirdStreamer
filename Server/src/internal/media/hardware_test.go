@@ -167,10 +167,10 @@ func TestHardwareDetailsSayWhereHDRIsToneMapped(t *testing.T) {
 		"GPU: Intel Graphics (Meteor Lake-P); driver i915, /dev/dri/renderD128",
 		"ffmpeg 7.1",
 		"Quick Sync on Intel Graphics (Meteor Lake-P) works",
-		"Quick Sync's transcodes tone map HDR on Intel(R) Graphics (MTL) (libplacebo)",
+		"Quick Sync transcodes tone map HDR on Intel(R) Graphics (MTL) (libplacebo)",
 		"VA-API on Intel Graphics (Meteor Lake-P) works",
-		"VA-API's transcodes tone map HDR on the CPU (Quick Sync's tone map on the GPU, where it works)",
-		"ffmpeg has no zscale (zimg) or tonemap filter: HDR the CPU transcodes isn't tone mapped (washed out)",
+		"VA-API transcodes tone map HDR on the CPU. Use Quick Sync for GPU tone mapping.",
+		"ffmpeg has no zscale (zimg) or tonemap filter. HDR in CPU transcodes isn't tone mapped and looks washed out.",
 		"NVENC on Other doesn't work: no driver",
 	}
 	got := hardwareDetails(r)

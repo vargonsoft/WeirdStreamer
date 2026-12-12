@@ -350,7 +350,7 @@ fun TvServerTab(server: ServerRepository, first: FocusRequester, up: FocusReques
             entry = TextEntry("Add a library", "", TvEntryKind.Address, "The folder's path on the server, such as /srv/media/Movies.") { addLibrary(it) }
         }) { Icon(Icons.Default.Add, contentDescription = null) }
     // the server's folders, to pick a library's from (as the web's Browse…): chosen, it's added as typing it is
-    TvSettingsRow("Browse for a library's folder", "Walk the server's folders and pick one", onClick = {
+    TvSettingsRow("Browse for a library folder", "Browse server folders and pick one", onClick = {
         picker.open("", libs.list.lastOrNull()?.paths?.lastOrNull()?.path)
         browsing = true
     }) { Icon(Icons.Default.Folder, contentDescription = null) }
@@ -369,7 +369,7 @@ fun TvServerTab(server: ServerRepository, first: FocusRequester, up: FocusReques
     }) { Icon(Icons.Default.Add, contentDescription = null) }
 
     TvSectionTitle("Server")
-    TvSettingsRow("Name", m.serverName.ifBlank { "Not set" } + " · shown in the apps' server lists", onClick = {
+    TvSettingsRow("Name", m.serverName.ifBlank { "Not set" } + " · shown in app server lists", onClick = {
         entry = TextEntry("Server name", m.serverName, TvEntryKind.Plain) { m.serverName = it; m.save() }
     }) { TvChevron() }
     TvSettingsRow("Port", m.port, onClick = {
@@ -387,8 +387,8 @@ fun TvServerTab(server: ServerRepository, first: FocusRequester, up: FocusReques
         onClick = { if (m.hardware != null) showHardware = true }) { Icon(Icons.Default.Memory, contentDescription = null) }
 
     TvSectionTitle("Backups")
-    TvNote("Both databases (accounts, watch progress, matches, marked intros and credits) and config.yml. " +
-        "Restore one with bin/wscli backup restore, with the server stopped.")
+    TvNote("Each backup holds both databases and config.yml. The databases hold accounts, watch progress, matches, " +
+        "and marked intros and credits. To restore a backup, stop the server and run bin/wscli backup restore.")
     TvSettingsRow("Back up", optionLabel(BackupSettings.schedules, m.backupSchedule), onClick = {
         choice = ChoiceEntry("Back up", BackupSettings.schedules, m.backupSchedule) { m.backupSchedule = it; m.save() }
     }) { TvChevron() }
@@ -398,7 +398,7 @@ fun TvServerTab(server: ServerRepository, first: FocusRequester, up: FocusReques
         }) { TvChevron() }
     }
     if (m.backupSchedule != "off") {
-        TvSettingsRow("At", "${m.backupTime} (24-hour, the server's time)", onClick = {
+        TvSettingsRow("At", "${m.backupTime} (24-hour, server time)", onClick = {
             entry = TextEntry("Back up at", m.backupTime, TvEntryKind.Plain, "24-hour, the server's time, such as 04:00.") {
                 if (BackupSettings.validTime(it.trim())) { m.backupTime = it.trim(); m.save() }
                 else m.backupMessage = "That isn't a time: use 24-hour, such as 04:00" to true
@@ -457,7 +457,7 @@ fun TvServerTab(server: ServerRepository, first: FocusRequester, up: FocusReques
     TvSettingsRow("OpenSubtitles API key", (if (m.openSubtitlesKey.isBlank()) "Not set" else "Set") + " · for searching subtitles online", onClick = {
         entry = TextEntry("OpenSubtitles API key", m.openSubtitlesKey, TvEntryKind.Secret) { m.openSubtitlesKey = it; m.save() }
     }) { Icon(Icons.Default.Key, contentDescription = null) }
-    TvSettingsRow("AcoustID application key", (if (m.acoustIdKey.isBlank()) "Not set" else "Set") + " · for matching music by its sound", onClick = {
+    TvSettingsRow("AcoustID application key", (if (m.acoustIdKey.isBlank()) "Not set" else "Set") + " · music matching by sound", onClick = {
         entry = TextEntry("AcoustID application key", m.acoustIdKey, TvEntryKind.Secret,
             "Weird Streamer's, or one from acoustid.org/new-application.") { m.acoustIdKey = it; m.save() }
     }) { Icon(Icons.Default.Key, contentDescription = null) }
@@ -465,7 +465,7 @@ fun TvServerTab(server: ServerRepository, first: FocusRequester, up: FocusReques
         entry = TextEntry("Your AcoustID user key", m.acoustIdUserKey, TvEntryKind.Secret,
             "From acoustid.org/api-key, once signed in. Keep it to yourself.") { m.acoustIdUserKey = it; m.save() }
     }) { Icon(Icons.Default.Key, contentDescription = null) }
-    TvSettingsRow("fanart.tv API key", (if (m.fanartKey.isBlank()) "Not set" else "Set") + " · music artists' photos", onClick = {
+    TvSettingsRow("fanart.tv API key", (if (m.fanartKey.isBlank()) "Not set" else "Set") + " · artist photos", onClick = {
         entry = TextEntry("fanart.tv API key", m.fanartKey, TvEntryKind.Secret,
             "From fanart.tv/get-an-api-key, once signed in. Keep it to yourself.") { m.fanartKey = it; m.save() }
     }) { Icon(Icons.Default.Key, contentDescription = null) }
@@ -530,7 +530,7 @@ private fun TvDamagedDialog(v: com.vargon.weirdstreamer.api.models.DamagedVideo,
     }
     if (confirming) {
         TvConfirmDialog("Replace ${v.name}?",
-            "The fixed copy is saved beside it as ${replacedName(v.name)} and keeps the watch progress. The original goes to the trash, which is emptied after 30 days.",
+            "The fixed copy is saved in the same folder as ${replacedName(v.name)} and keeps watch progress. The original goes to the trash, which is emptied after 30 days.",
             "Replace", onDismiss = { confirming = false }) { onReplace() }
     }
 }
@@ -575,7 +575,7 @@ private fun TvLibraryDialog(libs: LibrariesModel, e: LibraryEdit, groupNames: Li
                     when (key) {
                         "folder", "merge" -> { e.setAsFolder(i, key == "folder"); libs.save(e) }
                         "name" -> onEdit(TextEntry("Folder name in the library", f.name, TvEntryKind.Plain,
-                            "Leave empty to use the folder's name, ${f.baseName}.") { e.setFolderName(i, it); e.setAsFolder(i, true); libs.save(e) })
+                            "Leave empty to use the folder name, ${f.baseName}.") { e.setFolderName(i, it); e.setAsFolder(i, true); libs.save(e) })
                         "remove" -> removingFolder = f
                     }
                 })
@@ -609,7 +609,7 @@ private fun TvLibraryDialog(libs: LibrariesModel, e: LibraryEdit, groupNames: Li
         TvValueRow("Use for Guide Filler", if (e.guideFiller) "On" else "Off", onStep = { e.guideFiller = !e.guideFiller; libs.saveSoon(e) }) {
             e.guideFiller = !e.guideFiller; libs.saveSoon(e)
         }
-        TvNote("Use for Guide Filler: this library's videos of 15 minutes or less fill the gaps between the Guide's programs.")
+        TvNote("Use for Guide Filler: videos of 15 minutes or less from this library fill gaps between Guide programs.")
         Text("Groups that can see it", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 8.dp))
         if (groupNames.isEmpty()) TvNote("None defined: add one under Groups.")
@@ -636,7 +636,7 @@ private fun TvLibraryDialog(libs: LibrariesModel, e: LibraryEdit, groupNames: Li
     }
     if (removing) {
         TvConfirmDialog("Remove ${e.name.ifEmpty { "this library" }}?",
-            "It's removed from the server's libraries. The files aren't touched.", "Remove",
+            "The library is removed from the server. Files on disk aren't changed.", "Remove",
             onDismiss = { removing = false }) { libs.current(e)?.let { libs.delete(it) { onDismiss() } } ?: onDismiss() }
     }
 }
@@ -661,9 +661,9 @@ fun TvGuideTab(server: ServerRepository, first: FocusRequester, up: FocusRequest
     }
 
     TvSectionTitle("Typed channels")
-    TvNote("Channels made only from the libraries you pick, of one type, numbered from 100. Only the groups that can open every " +
-        "one of their libraries see them, and those libraries are in no other channel. Late Night airs everything in the chosen " +
-        "libraries, all day; the other types take their TMDB titles of that genre.")
+    TvNote("Channels of one type built from selected libraries, numbered from 100. Only groups that can open all of the " +
+        "selected libraries see these channels. The selected libraries are left out of other channels. Late Night airs all " +
+        "content from the selected libraries all day. Other types air TMDB titles of the matching genre.")
     m.typed.forEachIndexed { i, t ->
         val (seen, numbers) = typedSummary(m, t)
         val libs = t.libraries.mapNotNull { m.library(it)?.name }.joinToString(", ").ifEmpty { "No libraries" }
@@ -680,14 +680,14 @@ fun TvGuideTab(server: ServerRepository, first: FocusRequester, up: FocusRequest
     TvSettingsRow("Prime time", "Then the news hour", stepValue = optionLabel(primeTimes, m.primeTime),
         onStep = { m.primeTime = stepOption(primeTimes, m.primeTime, it); m.saveSoon() },
         onClick = { m.primeTime = stepOption(primeTimes, m.primeTime, 1); m.saveSoon() }) { }
-    TvSettingsRow("Weather ZIP code", (m.weatherZip.ifBlank { "10001" }) + " · the Weather channel's forecast (US)", onClick = {
+    TvSettingsRow("Weather ZIP code", (m.weatherZip.ifBlank { "10001" }) + " · Weather channel forecast (US)", onClick = {
         entry = TextEntry("Weather ZIP code", m.weatherZip, TvEntryKind.Number) { v -> m.weatherZip = v.filter { it.isDigit() }.take(5); m.save() }
     }) { TvChevron() }
     TvNote(guideExtras(data.musicTracks, data.voiceOvers))
 
     TvSectionTitle("Plan again")
-    TvNote("The Guide plans by itself every hour and never changes the next 6 hours. This replans every channel from " +
-        "the next program on, including the next 6 hours. What's on now stays. Only when you press it.")
+    TvNote("The Guide plans automatically every hour and never changes the next 6 hours. This replans every channel from " +
+        "the next program, including the next 6 hours. Programs on now stay.")
     TvSettingsRow("Plan again from now", if (m.replanning) "Planning…" else null, onClick = { if (!m.replanning) replanAsk = true }) {
         Icon(Icons.Default.Refresh, contentDescription = null)
     }
@@ -738,7 +738,7 @@ private fun TvTypedDialog(m: GuideSettingsModel, t: TypedEdit, onDismiss: () -> 
         TvValueRow("Remove these typed channels", destructive = true) { removing = true }
     }
     if (removing) {
-        TvConfirmDialog("Remove the ${m.typeName(t.type)} channels?", "Their channels leave the Guide, and their libraries go back to the regular channels' settings.",
+        TvConfirmDialog("Remove the ${m.typeName(t.type)} channels?", "The channels leave the Guide. The libraries return to regular Guide channels.",
             "Remove", onDismiss = { removing = false }) { m.removeTyped(t); m.save(); onDismiss() }
     }
 }
@@ -1098,7 +1098,7 @@ private fun TvFolderPicker(picker: FolderPickerModel, onDismiss: () -> Unit, onC
     // the first row again once each folder is shown
     LaunchedEffect(l?.path) { runCatching { first.requestFocus() } }
     TvDialogFrame("Choose a folder", onDismiss, width = 820) {
-        TvNote(l?.path?.ifEmpty { "This server's drives" } ?: "Loading…", Modifier)
+        TvNote(l?.path?.ifEmpty { "Server drives" } ?: "Loading…", Modifier)
         picker.note()?.let { TvNote(it) }
         picker.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
         // a long list scrolls within the dialog, so its buttons stay on screen

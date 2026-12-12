@@ -115,7 +115,7 @@ internal fun updateLabels(state: UpdateState): Pair<String, String> {
         is UpdateState.Available -> "Update to ${state.release.version}" to
             "$installed. ${formatBytes(state.release.size)} from ${state.release.from}"
         is UpdateState.Downloading -> "Downloading ${state.release.version}… ${(state.fraction * 100).toInt()}%" to installed
-        UpdateState.Installing -> "Installing…" to "Confirm in the installer. The app closes when it's done: open it again."
+        UpdateState.Installing -> "Installing…" to "Confirm in the installer. The app closes when the install finishes. Open it again."
         is UpdateState.Failed -> "Update failed" to "${state.message}. Select to try again."
     }
 }

@@ -198,7 +198,7 @@ fun TvSignInTvSection(server: ServerRepository, fieldModifier: Modifier = Modifi
 
     Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
         Text("Sign in on a TV", style = MaterialTheme.typography.titleMedium)
-        Text("Enter the code another TV shows on its sign-in screen to sign it in as ${server.signedInAs().first ?: "this account"}.",
+        Text("Enter the code from another TV sign-in screen to sign that TV in as ${server.signedInAs().first ?: "this account"}.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(modifier = Modifier.height(12.dp))
         // The button below the field: Right in a field moves its cursor, Down leaves it.

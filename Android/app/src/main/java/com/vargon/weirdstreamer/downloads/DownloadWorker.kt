@@ -307,7 +307,7 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
     private suspend fun saveSubtitles(item: DownloadItem, known: CodecsInfo?) = withContext(Dispatchers.IO) {
         val encodedPath = Base64.encodeToString(item.sourcePath.toByteArray(), Base64.NO_WRAP)
         val info = known ?: ApiClient.create(item.serverAddress, credentials, item.account).getCodecs(encodedPath).body()
-            ?: throw IllegalStateException("The server couldn't read the file's subtitles")
+            ?: throw IllegalStateException("The server couldn't read the file subtitles")
         val languages = deviceSubtitleLanguages().mapNotNull { runCatching { Locale(it).isO3Language }.getOrNull() }.toSet()
         val wanted = info.subtitles.orEmpty().filter { t ->
             (t.text || com.vargon.weirdstreamer.ui.components.drawnAsPgs(t)) &&

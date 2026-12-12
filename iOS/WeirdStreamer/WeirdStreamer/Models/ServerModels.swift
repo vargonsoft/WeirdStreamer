@@ -716,7 +716,7 @@ func trickplayMemoryTable(_ r: Int, _ frames: [Int], _ tiers: [TrickplayTier], _
     default: ", decoded on the CPU"
     }
     let on = m == nil ? "" : decodedOn
-    let summary = "\(r) runner\(r == 1 ? "" : "s")\(on); frames per runner depend on the video's size."
+    let summary = "\(r) runner\(r == 1 ? "" : "s")\(on); frames per runner depend on video size."
     guard let m, let process = m.processBytes4K, let frame = m.frameBytes4K, frame > 0 else { return TrickplayTable(summary: summary, rows: []) }
     var rows: [TrickplayRow] = []
     let swap = Double(m.swapBytes ?? 0)

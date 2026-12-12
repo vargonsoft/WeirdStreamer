@@ -1050,7 +1050,7 @@ function pictureControls({ stage, picture, zoomButton, rotateLeft, rotateRight, 
         stage.classList.toggle('zooming', state.zoomOn);
         zoomButton.setAttribute('aria-pressed', String(state.zoomOn));
         zoomButton.title = state.zoomOn
-            ? `Zoom ${Math.round(state.zoom * 100)}% (Z): the mouse wheel zooms, dragging moves the picture; press again for the normal size`
+            ? `Zoom ${Math.round(state.zoom * 100)}% (Z). Scroll to zoom, drag to move. Press again to reset.`
             : 'Zoom (Z): the mouse wheel zooms, dragging moves the picture';
     };
     const controls = {
@@ -3990,7 +3990,7 @@ async function loadTrash(t) {
         }
     }
     trashStatus.textContent = t.files
-        ? `The trash holds ${t.files} replaced original${t.files === 1 ? '' : 's'} (${formatSize(t.bytes)}), each deleted ${t.days} days after it went in.`
+        ? `The trash holds ${t.files} replaced original${t.files === 1 ? '' : 's'} (${formatSize(t.bytes)}). Files are deleted ${t.days} days after moving to the trash.`
         : `The trash is empty. Replaced originals are kept there ${t.days} days.`;
     emptyBtn.hidden = !t.files;
     emptyBtn.onclick = emptyTrash;
@@ -4038,7 +4038,7 @@ async function loadTrash(t) {
 
 async function restoreTrash(item) {
     const replaced = item.replacement ? `"${item.replacement}" goes back to the fixed copies. ` : '';
-    if (!confirm(`Restore "${item.name}"?\n\nThe video goes back to its folder and gets its watch progress back. ${replaced}It's listed with the damaged videos again.`)) return;
+    if (!confirm(`Restore "${item.name}"?\n\nThe video returns to the original folder with watch progress restored. ${replaced}It's listed with the damaged videos again.`)) return;
     const message = document.getElementById('damaged-message');
     try {
         await api.request('/api/admin/trash/restore', { method: 'POST', body: JSON.stringify({ id: item.id }) });
@@ -4110,12 +4110,12 @@ async function showHardwareSettings(streaming) {
     try {
         report = await api.request('/api/admin/hardware');
     } catch (e) {
-        status.textContent = "Couldn't read the server's graphics hardware.";
+        status.textContent = "Couldn't read server graphics hardware.";
         options.hidden = true;
         return;
     }
     if (report.checking) {
-        status.textContent = "Checking the server's graphics hardware…";
+        status.textContent = "Checking server graphics hardware…";
         options.hidden = true;
         setTimeout(() => {
             if (document.getElementById('settings-screen').classList.contains('active')) showHardwareSettings(streaming);
@@ -4128,7 +4128,7 @@ async function showHardwareSettings(streaming) {
     details.replaceChildren(...(report.details || []).map(line => el('li', null, line)));
     details.hidden = !(report.details || []).length;
     if (!report.encoders.length) {
-        status.textContent = (gpus ? `Graphics: ${gpus}. None of it can encode with this server's ffmpeg, so ` :
+        status.textContent = (gpus ? `Graphics: ${gpus}. None of these can encode with the server ffmpeg, so ` :
             'No graphics hardware was found, so ') + 'transcodes are encoded by the CPU (x264).';
         options.hidden = true;
         return;
@@ -6318,7 +6318,7 @@ function upNext(seasons) {
 // Auto Skip: the players skip this show's intros and credits by themselves (for this user).
 function autoSkipToggle(t) {
     const label = el('label', 'auto-skip');
-    label.title = "Skip this show's intros and credits without asking";
+    label.title = "Always skip intros and credits for this show";
     const box = document.createElement('input');
     box.type = 'checkbox';
     box.checked = !!t.auto_skip;
@@ -6997,7 +6997,7 @@ function trickplayHint() {
 function trickplayMemoryTable(r, frames, tiers, m) {
     const gb = bytes => `${(bytes / 2 ** 30).toFixed(1)} GB`;
     const on = !m ? '' : { vaapi: ', decoded on the GPU', cuda: ', decoded on the graphics card' }[m.decoder] || ', decoded on the CPU';
-    const summary = `${r} runner${r === 1 ? '' : 's'}${on}; frames per runner depend on the video's size.`;
+    const summary = `${r} runner${r === 1 ? '' : 's'}${on}; frames per runner depend on video size.`;
     if (!m || !m.frame_bytes_4k) return { summary, rows: [] };
     const rows = [];
     const swap = m.swap_bytes || 0;
