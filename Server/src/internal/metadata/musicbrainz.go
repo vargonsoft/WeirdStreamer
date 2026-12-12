@@ -36,6 +36,7 @@ type MBClient struct {
 	caa   string
 	mu    sync.Mutex
 	next  time.Time
+	slow  time.Time // until then, requests are 2 s apart: MusicBrainz refused one
 	stats RequestStats
 }
 
@@ -97,7 +98,11 @@ func (c *MBClient) wait(ctx context.Context) error {
 	if c.next.After(at) {
 		at = c.next
 	}
-	c.next = at.Add(1100 * time.Millisecond) // a little under its limit
+	gap := 1100 * time.Millisecond // a little under its limit
+	if at.Before(c.slow) {
+		gap = mbSlowGap
+	}
+	c.next = at.Add(gap)
 	c.mu.Unlock()
 	select {
 	case <-time.After(time.Until(at)):
@@ -141,8 +146,10 @@ func (c *MBClient) get(ctx context.Context, path string, q url.Values, out any) 
 		case refused && try < len(mbRetryDelays):
 			// Over the rate, or MusicBrainz is busy (it turns some requests away whenever it's loaded): a few
 			// seconds' wait is enough. Doubling to 32 s made each refusal cost a minute, and albums took one each.
+			// After a refusal, requests go slower for a minute: a third were refused at one every 1.1 s.
 			c.mu.Lock()
 			c.next = time.Now().Add(max(mbRetryDelays[try], retryAfter(resp.Header.Get("Retry-After"))))
+			c.slow = time.Now().Add(mbSlowFor)
 			c.mu.Unlock()
 			continue
 		default:
@@ -150,6 +157,12 @@ func (c *MBClient) get(ctx context.Context, path string, q url.Values, out any) 
 		}
 	}
 }
+
+// mbSlowGap and mbSlowFor: the gap between requests after a refusal, and for how long.
+const (
+	mbSlowGap = 2 * time.Second
+	mbSlowFor = time.Minute
+)
 
 // mbRetryDelays: the waits before trying a refused request again (36 s in all).
 var mbRetryDelays = []time.Duration{2 * time.Second, 3 * time.Second, 4 * time.Second, 5 * time.Second,

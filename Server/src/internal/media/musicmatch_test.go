@@ -131,3 +131,25 @@ func TestFingerprintScoreSmallFolder(t *testing.T) {
 		t.Errorf("17 of 20: %.2f", s)
 	}
 }
+
+// ScoreBound is never under ScoreRelease (no release that could match is skipped), and rules out a release
+// whose title, artist and track count are all wrong.
+func TestScoreBound(t *testing.T) {
+	tracks := []*models.MusicTrack{
+		{Title: "One", Track: 1, Duration: 200},
+		{Title: "Two", Track: 2, Duration: 180},
+		{Title: "Three", Track: 3, Duration: 240},
+	}
+	a := &MusicAlbum{TagTitle: "Album", Artist: "Band", Tracks: tracks}
+	same := release([]string{"One", "Two", "Three"}, []int{201, 179, 240})
+	other := release([]string{"Uno", "Dos", "Tres", "Cuatro", "Cinco", "Seis", "Siete", "Ocho"}, make([]int, 8))
+	other.Title, other.ArtistCredit = "Otro", []models.MBCredit{{Name: "Grupo"}}
+	for _, r := range []*models.MBRelease{same, other} {
+		if b, s := ScoreBound(a, r), ScoreRelease(a, r); b < s {
+			t.Errorf("%s: bound %.2f under score %.2f", r.Title, b, s)
+		}
+	}
+	if b := ScoreBound(a, other); b >= MatchScore {
+		t.Errorf("another album's bound %.2f reaches %.2f", b, MatchScore)
+	}
+}

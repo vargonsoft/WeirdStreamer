@@ -310,8 +310,9 @@ func (m *MusicMatcher) Candidates(ctx context.Context, a *media.MusicAlbum, albu
 	return m.candidates(ctx, a, album, artist, full, false)
 }
 
-// candidates is Candidates; with stopAtMatch it reads no more once one scores media.MatchScore (the job's
-// way: most matches are the likeliest result, and each read is a second of MusicBrainz's rate).
+// candidates is Candidates; with stopAtMatch it reads no more once one scores media.MatchScore, and none
+// whose search result can't reach it (media.ScoreBound). That's the job's way: most matches are the likeliest
+// result, and each read is a second of MusicBrainz's rate.
 func (m *MusicMatcher) candidates(ctx context.Context, a *media.MusicAlbum, album, artist string, full int,
 	stopAtMatch bool) ([]Candidate, error) {
 	found, err := m.mb.SearchReleases(ctx, album, artist, 15)
@@ -334,7 +335,7 @@ func (m *MusicMatcher) candidates(ctx context.Context, a *media.MusicAlbum, albu
 	matched := false
 	for i := range found {
 		r := &found[i]
-		if i < full && r.Score >= 50 && !matched {
+		if i < full && r.Score >= 50 && !matched && (!stopAtMatch || media.ScoreBound(a, r) >= media.MatchScore) {
 			fullRelease, err := m.release(ctx, r.ID)
 			if err != nil {
 				return nil, err

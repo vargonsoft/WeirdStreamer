@@ -209,6 +209,26 @@ func ScoreRelease(a *MusicAlbum, r *models.MBRelease) float64 {
 	return 0.3*titles/n + 0.25*lengths/n + 0.2*count + 0.15*album + 0.1*artist
 }
 
+// ScoreBound is the most ScoreRelease could give a release known only from a search result (its title,
+// artist and track count): the track titles and lengths taken as matching. A release whose bound is under
+// MatchScore can't match, so the matching job doesn't read it in full.
+func ScoreBound(a *MusicAlbum, r *models.MBRelease) float64 {
+	n := float64(len(a.Tracks))
+	if n == 0 {
+		return 0
+	}
+	count := 1.0 // unknown track count: no limit
+	if total := float64(r.TrackTotal()); total > 0 {
+		count = math.Max(0, 1-math.Abs(total-n)/n)
+	}
+	album := Similarity(a.TagTitle, r.Title)
+	artist := Similarity(a.Artist, models.Credit(r.ArtistCredit))
+	if a.Compilation && strings.EqualFold(models.Credit(r.ArtistCredit), VariousArtists) {
+		artist = 1
+	}
+	return 0.55 + 0.2*count + 0.15*album + 0.1*artist
+}
+
 // FingerprintScore scores a release found by fingerprints, 0 to 1: the share of the album's tracks
 // whose recordings (AcoustID's, Track.Recordings) are on it, and the share of its tracks that are the
 // album's. The second keeps a folder of one or two songs off the compilations they're on ("Eddie Murphy"

@@ -332,7 +332,11 @@ Where it differs from the plan above:
   and no more once one matches; fingerprint candidates are scored from AcoustID's reply first (its releases'
   track counts and titles, `media.FingerprintShare`), and only those that can match are read (`fingerprintMatch`:
   none for most albums fingerprints don't match); a release stored in the last week is used as it is
-  (`release`); covers download in the background (`saveCovers`). About 14 s an album before, mostly requests. Fingerprints and the
+  (`release`); covers download in the background (`saveCovers`). About 14 s an album before, mostly requests.
+  A search result whose title, artist and track count can't reach the match score is not read (`media.ScoreBound`).
+  MusicBrainz refused about a third of the requests at one every 1.1 s, each refusal costing a 2 to 8 s wait, with
+  nothing else on the network asking it: after a refusal requests are 2 s apart for a minute (`mbSlowGap`). The job
+  logs its MusicBrainz and AcoustID requests, refusals and answer times every 25 albums (`RequestStats`). Fingerprints and the
   recordings found are kept in `music_tracks` (`fingerprint`, `recordings`, `fingerprint_at`; a changed file's
   save clears them), and `PairTracks` pairs by recording first (the tags' MusicBrainz track ID or AcoustID's)
   when that pairs half the tracks or more. The Fix dialog's Match by fingerprint
