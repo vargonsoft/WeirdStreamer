@@ -180,7 +180,7 @@ fun MediaBrowser(viewModel: MediaViewModel, onOpenSettings: () -> Unit) {
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.onPreviewKeyEvent { event ->
                     if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionDown) {
-                        if (miniPlayerShown && runCatching { miniPlayerFocus.requestFocus() }.isSuccess) true
+                        if (miniPlayerShown && miniPlayerFocus.tryFocus()) true
                         else contentEntry.focusTop?.invoke() ?: false
                     } else false
                 }
@@ -294,7 +294,7 @@ fun MediaBrowser(viewModel: MediaViewModel, onOpenSettings: () -> Unit) {
                     if (event.type != KeyEventType.KeyDown) false
                     else when (event.key) {
                         Key.DirectionDown -> contentEntry.focusTop?.invoke() ?: false
-                        Key.DirectionUp -> runCatching { upFocusRequester.requestFocus() }.isSuccess
+                        Key.DirectionUp -> upFocusRequester.tryFocus() || toolbarFocusRequester.tryFocus() // the server list has no Up
                         else -> false
                     }
                 })
@@ -565,7 +565,7 @@ private fun MainAddSourceDialog(
                         modifier = Modifier.fillMaxWidth().focusRequester(focusRequester)
                             .onPreviewKeyEvent {
                                 if (it.key == Key.DirectionDown && it.type == KeyEventType.KeyDown) {
-                                    runCatching { addRequester.requestFocus() }.isSuccess
+                                    addRequester.tryFocus()
                                 } else false
                             },
                         keyboardOptions = addressKeyboard(ImeAction.Done),

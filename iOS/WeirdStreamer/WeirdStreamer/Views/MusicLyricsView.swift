@@ -69,7 +69,7 @@ struct MusicLyricsView: View {
                         Text(line.text.isEmpty ? "♪" : line.text)
                             .font(.title3.weight(i == current ? .bold : .regular))
                             .foregroundStyle(i == current ? Palette.accent : Palette.text)
-                            .opacity(i < current ? 0.5 : i == current ? 1 : 0.8)
+                            .opacity(i < current ? 0.7 : i == current ? 1 : 0.9)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.vertical, 8)
                             .contentShape(Rectangle())

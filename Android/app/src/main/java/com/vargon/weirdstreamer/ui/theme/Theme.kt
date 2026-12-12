@@ -213,11 +213,22 @@ fun WeirdStreamerTheme(
         )
     }
 
+    // Some TV screens draw with androidx.compose.material3 (text fields, switches, the player's dialogs, lyrics):
+    // they get the phone's color scheme from the same palette, not Material's light defaults. Its ripple
+    // isn't wanted on the TV, so the indication stays as it was.
+    val indication = androidx.compose.foundation.LocalIndication.current
     CompositionLocalProvider(LocalThemeSpec provides appTheme.spec()) {
-        MaterialTheme(
-            colorScheme = colorScheme,
-            typography = if (p.monospace) MonospaceTypography else Typography,
-            content = content
-        )
+        androidx.compose.material3.MaterialTheme(
+            colorScheme = phoneColorScheme(p),
+            typography = if (p.monospace) PhoneMonospaceTypography else androidx.compose.material3.Typography(),
+        ) {
+            CompositionLocalProvider(androidx.compose.foundation.LocalIndication provides indication) {
+                MaterialTheme(
+                    colorScheme = colorScheme,
+                    typography = if (p.monospace) MonospaceTypography else Typography,
+                    content = content
+                )
+            }
+        }
     }
 }

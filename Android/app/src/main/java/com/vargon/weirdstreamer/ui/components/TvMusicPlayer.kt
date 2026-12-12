@@ -148,7 +148,7 @@ fun TvNowPlaying(viewModel: MediaViewModel) {
     var adding by remember { mutableStateOf<List<MusicTrack>?>(null) }
     var savingQueue by remember { mutableStateOf(false) }
     val playFocus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { repeat(10) { awaitFrame(); if (runCatching { playFocus.requestFocus() }.isSuccess) return@LaunchedEffect } }
+    LaunchedEffect(Unit) { repeat(10) { awaitFrame(); if (playFocus.tryFocus()) return@LaunchedEffect } }
     val spec = WeirdStreamerTheme.spec
     val accent = spec.headingColor.takeOrElse { MaterialTheme.colorScheme.primary }
     Dialog(onDismissRequest = { MusicPlayer.nowPlayingOpen = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
@@ -291,7 +291,7 @@ private fun TvQueue(onSave: () -> Unit) {
     }
     menu?.let { i ->
         val first = remember { FocusRequester() }
-        LaunchedEffect(Unit) { repeat(10) { awaitFrame(); if (runCatching { first.requestFocus() }.isSuccess) return@LaunchedEffect } }
+        LaunchedEffect(Unit) { repeat(10) { awaitFrame(); if (first.tryFocus()) return@LaunchedEffect } }
         val items = buildList<Pair<String, () -> Unit>> {
             if (i > 0) add("Move up" to { MusicPlayer.move(i, i - 1) })
             if (i < queue.size - 1) add("Move down" to { MusicPlayer.move(i, i + 1) })

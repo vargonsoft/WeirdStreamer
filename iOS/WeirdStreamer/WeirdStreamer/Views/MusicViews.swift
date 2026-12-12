@@ -38,15 +38,10 @@ struct MusicScreen: View {
     let music: MusicBrowser
 
     var body: some View {
-        VStack(spacing: 0) {
-            if let page = music.page {
-                switch page.kind {
-                case .album: MusicAlbumPageView(music: music, page: page)
-                case .artist: MusicArtistPageView(music: music, page: page)
-                case .genre: MusicAlbumGrid(music: music, albums: page.genreAlbums)
-                case .playlist: MusicPlaylistPageView(music: music, page: page)
-                }
-            } else {
+        // The view and every open page stay drawn, all but the top one hidden, so each keeps its scroll and
+        // Back returns to where it was (Android's SaveableStateProvider and the TV's TvMusicMemory)
+        ZStack {
+            VStack(spacing: 0) {
                 MusicTabs(music: music)
                 switch music.tab {
                 case .albums: MusicAlbumsView(music: music)
@@ -55,6 +50,18 @@ struct MusicScreen: View {
                 case .songs: MusicSongsView(music: music)
                 case .playlists: MusicPlaylistsView(music: music)
                 }
+            }
+            .shown(music.page == nil)
+            ForEach(music.pages) { page in
+                Group {
+                    switch page.kind {
+                    case .album: MusicAlbumPageView(music: music, page: page)
+                    case .artist: MusicArtistPageView(music: music, page: page)
+                    case .genre: MusicAlbumGrid(music: music, albums: page.genreAlbums)
+                    case .playlist: MusicPlaylistPageView(music: music, page: page)
+                    }
+                }
+                .shown(page === music.page)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -69,6 +76,13 @@ struct MusicScreen: View {
                 music.load(.playlists)
             }
         }
+    }
+}
+
+private extension View {
+    /// Drawn and usable, or kept (with its scroll) but hidden and out of reach of taps and VoiceOver.
+    func shown(_ on: Bool) -> some View {
+        opacity(on ? 1 : 0).allowsHitTesting(on).accessibilityHidden(!on)
     }
 }
 

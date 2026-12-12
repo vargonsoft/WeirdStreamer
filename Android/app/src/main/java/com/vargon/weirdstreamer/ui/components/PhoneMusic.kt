@@ -108,6 +108,9 @@ fun PhoneMusicScreen(viewModel: MediaViewModel, music: MusicBrowser) {
     MusicToasts(music)
     var adding by remember { mutableStateOf<List<MusicTrack>?>(null) }
     val actions = PhoneMusicActions(music, onAddToPlaylist = { adding = it })
+    // Each view and open page keeps its scroll while another is shown, so Back returns to where it was
+    val saved = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
+    val here = music.page?.let { "page:${music.pages.size}:${System.identityHashCode(it)}" } ?: "view:${music.tab}"
     Column(Modifier.fillMaxSize()) {
         if (music.page == null) {
             ScrollableTabRow(selectedTabIndex = music.tab.ordinal, edgePadding = 8.dp, containerColor = androidx.compose.ui.graphics.Color.Transparent) {
@@ -116,7 +119,7 @@ fun PhoneMusicScreen(viewModel: MediaViewModel, music: MusicBrowser) {
                 }
             }
         }
-        Box(Modifier.weight(1f)) {
+        Box(Modifier.weight(1f)) { saved.SaveableStateProvider(here) {
             when (val p = music.page) {
                 is MusicPage.Album -> PhoneAlbumPage(music, p, actions)
                 is MusicPage.Artist -> PhoneArtistPage(music, p, actions)
@@ -136,7 +139,7 @@ fun PhoneMusicScreen(viewModel: MediaViewModel, music: MusicBrowser) {
                     MusicTab.PLAYLISTS -> PhonePlaylists(music)
                 }
             }
-        }
+        } }
     }
     adding?.let { tracks ->
         PhoneAddToPlaylistDialog(music.repo, tracks, onDismiss = { adding = null }) { message ->

@@ -148,7 +148,7 @@ fun LibraryScreen(viewModel: MediaViewModel, toolbarFocusRequester: FocusRequest
             LaunchedEffect(listing.libraryId) {
                 if (viewModel.toolbarKeepsFocus) return@LaunchedEffect
                 awaitFrame()
-                val restored = returnTo != null && runCatching { lastRequester.requestFocus() }.isSuccess
+                val restored = returnTo != null && lastRequester.tryFocus()
                 // Start on Continue Watching when there is one: it's the top row.
                 if (!restored) runCatching { (requesters[CONTINUE_ROW] ?: firstRequester).requestFocus() }
             }
@@ -1017,7 +1017,7 @@ fun TvCollectionsScreen(viewModel: MediaViewModel, toolbarFocusRequester: FocusR
             val gridState = rememberLazyGridState(start)
             val first = remember { FocusRequester() }
             DisposableEffect(contentEntry) {
-                val focusTop = { runCatching { first.requestFocus() }.isSuccess }
+                val focusTop = { first.tryFocus() }
                 contentEntry.focusTop = focusTop
                 onDispose { if (contentEntry.focusTop === focusTop) contentEntry.focusTop = null }
             }
@@ -1069,7 +1069,7 @@ fun TvCollectionScreen(viewModel: MediaViewModel, collection: com.vargon.weirdst
     val first = remember { FocusRequester() }
     val gridState = rememberLazyGridState(if (start >= POSTER_COLUMNS) start + 1 else 0)
     DisposableEffect(contentEntry) {
-        val focusTop = { runCatching { first.requestFocus() }.isSuccess }
+        val focusTop = { first.tryFocus() }
         contentEntry.focusTop = focusTop
         onDispose { if (contentEntry.focusTop === focusTop) contentEntry.focusTop = null }
     }

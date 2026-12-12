@@ -58,7 +58,7 @@ fun TvUserCollectionsScreen(viewModel: MediaViewModel, toolbarFocusRequester: Fo
     val gridState = rememberLazyGridState(start)
     val first = remember { FocusRequester() }
     DisposableEffect(contentEntry) {
-        val focusTop = { runCatching { first.requestFocus() }.isSuccess }
+        val focusTop = { first.tryFocus() }
         contentEntry.focusTop = focusTop
         onDispose { if (contentEntry.focusTop === focusTop) contentEntry.focusTop = null }
     }
@@ -119,7 +119,7 @@ fun TvUserCollectionScreen(viewModel: MediaViewModel, collection: UserCollection
     val first = remember { FocusRequester() }
     val gridState = rememberLazyGridState(if (start >= POSTER_COLUMNS) start + 1 else 0)
     DisposableEffect(contentEntry) {
-        val focusTop = { runCatching { first.requestFocus() }.isSuccess }
+        val focusTop = { first.tryFocus() }
         contentEntry.focusTop = focusTop
         onDispose { if (contentEntry.focusTop === focusTop) contentEntry.focusTop = null }
     }

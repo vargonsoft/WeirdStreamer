@@ -40,7 +40,7 @@ fun TvMusicFixDialog(music: MusicBrowser, album: MusicAlbum) {
     var entry by remember { mutableStateOf<String?>(null) } // "album" or "artist"
     var confirming by remember { mutableStateOf<MusicRelease?>(null) }
     val first = remember { FocusRequester() }
-    LaunchedEffect(Unit) { repeat(10) { awaitFrame(); if (runCatching { first.requestFocus() }.isSuccess) return@LaunchedEffect } }
+    LaunchedEffect(Unit) { repeat(10) { awaitFrame(); if (first.tryFocus()) return@LaunchedEffect } }
     TvDialogFrame("Fix ${album.title}", close, width = 880) {
         TvNote("Now: " + matchSummary(fix))
         LazyColumn(Modifier.heightIn(max = 520.dp).okAfterFreshPress()) {

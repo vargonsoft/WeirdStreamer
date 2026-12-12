@@ -1,7 +1,11 @@
 package com.vargon.weirdstreamer.ui.components
 
 import android.util.Base64
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.ScrollableState
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -21,11 +25,21 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -39,6 +53,7 @@ import com.vargon.weirdstreamer.downloads.DownloadStore
 import com.vargon.weirdstreamer.music.MusicDownloads
 import com.vargon.weirdstreamer.music.MusicPlayer
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 // Lyrics in now playing (docs/MUSIC.md, Lyrics), the phone's and the TV's: a downloaded track's saved ones, else the
@@ -88,6 +103,7 @@ internal fun lyricLineAt(lines: List<com.vargon.weirdstreamer.api.models.LyricLi
 @Composable
 fun MusicLyricsView(entry: MusicPlayer.Entry, modifier: Modifier = Modifier, tv: Boolean = false) {
     val state by produceState<LyricsState>(LyricsState.Loading, entry.key, entry.track.path) { value = loadLyrics(entry) }
+    val text = MaterialTheme.colorScheme.onSurface
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val bodyStyle = if (tv) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleMedium
     Box(modifier, contentAlignment = Alignment.Center) {
@@ -98,10 +114,14 @@ fun MusicLyricsView(entry: MusicPlayer.Entry, modifier: Modifier = Modifier, tv:
                 val l = s.lyrics
                 val lines = l.lines.orEmpty()
                 when {
-                    lines.isNotEmpty() -> TimedLyrics(lines, l.source, tv)
-                    !l.plain.isNullOrBlank() -> Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-                        Text(l.plain + if (l.source == "lrclib") "\n\nLyrics from LRCLIB" else "", style = bodyStyle,
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp))
+                    lines.isNotEmpty() -> TimedLyrics(lines, l.source, tv, text, muted)
+                    !l.plain.isNullOrBlank() -> {
+                        val scroll = rememberScrollState()
+                        Box(Modifier.fillMaxSize().tvScrollKeys(tv, scroll).verticalScroll(scroll)) {
+                            Text(l.plain + if (l.source == "lrclib") "\n\nLyrics from LRCLIB" else "", style = bodyStyle,
+                                color = text,
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp, horizontal = if (tv) 16.dp else 0.dp))
+                        }
                     }
                     else -> Text(if (l.instrumental) "Instrumental" else "No lyrics for this song", color = muted, style = bodyStyle)
                 }
@@ -111,7 +131,7 @@ fun MusicLyricsView(entry: MusicPlayer.Entry, modifier: Modifier = Modifier, tv:
 }
 
 @Composable
-private fun TimedLyrics(lines: List<com.vargon.weirdstreamer.api.models.LyricLine>, source: String?, tv: Boolean) {
+private fun TimedLyrics(lines: List<com.vargon.weirdstreamer.api.models.LyricLine>, source: String?, tv: Boolean, text: Color, muted: Color) {
     val listState = rememberLazyListState()
     val current = lyricLineAt(lines, MusicPlayer.position)
     var touchedAt by remember { mutableLongStateOf(0L) }
@@ -134,21 +154,47 @@ private fun TimedLyrics(lines: List<com.vargon.weirdstreamer.api.models.LyricLin
         if (first) listState.scrollToItem(current, offset) else listState.animateScrollToItem(current, offset)
         first = false
     }
-    LazyColumn(Modifier.fillMaxSize().nestedScroll(holding), state = listState, contentPadding = PaddingValues(vertical = 24.dp)) {
+    LazyColumn(Modifier.fillMaxSize().tvScrollKeys(tv, listState) { touchedAt = System.currentTimeMillis() }.nestedScroll(holding),
+        state = listState, contentPadding = PaddingValues(vertical = 24.dp, horizontal = if (tv) 16.dp else 0.dp)) {
         itemsIndexed(lines) { i, line ->
             Text(line.text.ifEmpty { "♪" }, style = style,
                 fontWeight = if (i == current) FontWeight.Bold else FontWeight.Normal,
-                color = if (i == current) accent else MaterialTheme.colorScheme.onSurface,
+                color = if (i == current) accent else text,
                 modifier = Modifier.fillMaxWidth()
-                    .alpha(if (i < current) 0.5f else if (i == current) 1f else 0.8f)
+                    .alpha(if (i < current) 0.7f else if (i == current) 1f else 0.9f)
                     .let { if (tv) it else it.clickable { MusicPlayer.seekTo(line.at) } }
                     .padding(vertical = if (tv) 6.dp else 8.dp))
         }
         if (source == "lrclib") item {
-            Text("Lyrics from LRCLIB", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            Text("Lyrics from LRCLIB", style = MaterialTheme.typography.labelSmall, color = muted,
                 modifier = Modifier.padding(top = 16.dp))
         }
     }
+}
+
+/**
+ * On the TV: the lyrics take focus (outlined in the accent while they have it), and Up and Down scroll them.
+ * At the top or bottom the key moves focus on as usual.
+ */
+@Composable
+private fun Modifier.tvScrollKeys(tv: Boolean, state: ScrollableState, onScroll: () -> Unit = {}): Modifier {
+    if (!tv) return this
+    val scope = rememberCoroutineScope()
+    var focused by remember { mutableStateOf(false) }
+    val accent = WeirdStreamerThemeAccent()
+    val step = with(LocalDensity.current) { 180.dp.toPx() }
+    return this
+        .border(3.dp, if (focused) accent else Color.Transparent, MaterialTheme.shapes.medium)
+        .clip(MaterialTheme.shapes.medium)
+        .onFocusChanged { focused = it.isFocused }
+        .onPreviewKeyEvent { e ->
+            val down = when (e.key) { Key.DirectionDown -> true; Key.DirectionUp -> false; else -> return@onPreviewKeyEvent false }
+            if (e.type != KeyEventType.KeyDown || !(if (down) state.canScrollForward else state.canScrollBackward)) return@onPreviewKeyEvent false
+            onScroll()
+            scope.launch { state.animateScrollBy(if (down) step else -step) }
+            true
+        }
+        .focusable()
 }
 
 /** The theme's heading color (gold in Ember), as the players mark what's playing. */

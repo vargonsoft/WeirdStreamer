@@ -22,7 +22,7 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -39,6 +39,7 @@ import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -98,18 +99,30 @@ fun TvMusicScreen(viewModel: MediaViewModel, music: MusicBrowser, toolbarFocusRe
     var menu by remember { mutableStateOf<TvMusicMenu?>(null) }
     var adding by remember { mutableStateOf<List<MusicTrack>?>(null) }
     val first = remember { FocusRequester() }
+    val memory = remember { TvMusicMemory() }
+    val page = music.page
+    val here: Any = page ?: music.tab
+    // Only the pages still open, and the view under them, keep their place
+    SideEffect { memory.forgetAllBut { it == music.tab || it in music.pages } }
     DisposableEffect(contentEntry) {
-        val focusTop = { runCatching { first.requestFocus() }.isSuccess }
+        val focusTop = { first.tryFocus() }
         contentEntry.focusTop = focusTop
         onDispose { if (contentEntry.focusTop === focusTop) contentEntry.focusTop = null }
     }
-    val page = music.page
-    // Focus comes into the grid as a view or page opens, unless the toolbar keeps it (the view button)
+    // Focus comes into the grid as a view or page opens, unless the toolbar keeps it (the view button). Back to
+    // a page or view focuses the tile that was opened from it, where it was.
     LaunchedEffect(page, music.tab) {
+        if (memory.opened.containsKey(here)) {
+            repeat(20) {
+                awaitFrame()
+                if (memory.back.tryFocus()) { memory.opened.remove(here); return@LaunchedEffect }
+            }
+            memory.opened.remove(here)
+        }
         if (viewModel.toolbarKeepsFocus && page == null) return@LaunchedEffect
-        repeat(20) { awaitFrame(); if (runCatching { first.requestFocus() }.isSuccess) return@LaunchedEffect }
+        repeat(20) { awaitFrame(); if (first.tryFocus()) return@LaunchedEffect }
     }
-    val ctx = TvMusicContext(music, first, toolbarFocusRequester, onMenu = { menu = it })
+    val ctx = TvMusicContext(music, first, toolbarFocusRequester, memory, here, onMenu = { menu = it })
     when (page) {
         is MusicPage.Album -> TvAlbumPage(ctx, page)
         is MusicPage.Artist -> TvArtistPage(ctx, page)
@@ -134,7 +147,31 @@ fun TvMusicScreen(viewModel: MediaViewModel, music: MusicBrowser, toolbarFocusRe
     music.fixing?.let { TvMusicFixDialog(music, it) }
 }
 
-private class TvMusicContext(val music: MusicBrowser, val first: FocusRequester, val toolbar: FocusRequester, val onMenu: (TvMusicMenu) -> Unit)
+private class TvMusicContext(val music: MusicBrowser, val first: FocusRequester, val toolbar: FocusRequester,
+                             val memory: TvMusicMemory, val here: Any, val onMenu: (TvMusicMenu) -> Unit) {
+    /** Opens a tile's page, remembering the tile ([key]) to focus on coming back. */
+    fun open(key: String, action: () -> Unit) { memory.opened[here] = key; action() }
+
+    /** The tile [key]'s focus, when it's the one to focus on coming back. */
+    fun returnFocus(key: String): Modifier = if (memory.opened[here] == key) Modifier.focusRequester(memory.back) else Modifier
+}
+
+/**
+ * Where each open page and the view under them were: their grids' scroll, and the tile opened from each (by the
+ * page, or the view's tab), so Back returns to it rather than to the top.
+ */
+private class TvMusicMemory {
+    val states = mutableMapOf<Any, LazyGridState>()
+    val opened = mutableMapOf<Any, String>()
+    val back = FocusRequester()
+
+    fun state(here: Any): LazyGridState = states.getOrPut(here) { LazyGridState() }
+
+    fun forgetAllBut(keep: (Any) -> Boolean) {
+        states.keys.retainAll(keep)
+        opened.keys.retainAll(keep)
+    }
+}
 
 /** A button of a page's or view's row. */
 @Composable
@@ -157,7 +194,7 @@ private fun TvMusicGrid(ctx: TvMusicContext, buttons: @Composable () -> Unit, he
     // Scroll only as far as a focused item needs: the TV's default keeps it at a pivot, hiding a page's header
     androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides MinimalBringIntoView) {
     LazyVerticalGrid(
-        columns = GridCells.Fixed(MUSIC_COLUMNS), state = rememberLazyGridState(), modifier = Modifier.fillMaxSize(),
+        columns = GridCells.Fixed(MUSIC_COLUMNS), state = ctx.memory.state(ctx.here), modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(8.dp), horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
@@ -199,8 +236,8 @@ private fun LazyGridScope.albums(ctx: TvMusicContext, list: List<MusicAlbum>?, f
     if (list.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) { TvNote("No albums.") }
     itemsIndexed(list, key = { _, a -> "album:" + a.id }) { i, a ->
         TvMusicTile(a.title, subtitle(a), ctx.music.coverUrl(a.cover), Icons.Default.Album,
-            modifier = if (i == 0 && focusFirst) Modifier.focusRequester(ctx.first) else Modifier,
-            onHold = { ctx.onMenu(TvMusicMenu.Album(a)) }) { ctx.music.openAlbum(a.id) }
+            modifier = (if (i == 0 && focusFirst) Modifier.focusRequester(ctx.first) else Modifier).then(ctx.returnFocus("album:" + a.id)),
+            onHold = { ctx.onMenu(TvMusicMenu.Album(a)) }) { ctx.open("album:" + a.id) { ctx.music.openAlbum(a.id) } }
     }
 }
 
@@ -236,7 +273,9 @@ private fun TvMusicViews(ctx: TvMusicContext) {
                 if (list == null) item(span = { GridItemSpan(maxLineSpan) }) { TvNote("Loading…") }
                 itemsIndexed(list.orEmpty(), key = { _, a -> "artist:" + a.id }) { _, a ->
                     TvMusicTile(a.name, "${a.albumCount} album${if (a.albumCount == 1) "" else "s"}", music.coverUrl(a.cover),
-                        Icons.Default.Person, round = true) { music.openArtist(a.id) }
+                        Icons.Default.Person, round = true, modifier = ctx.returnFocus("artist:" + a.id)) {
+                        ctx.open("artist:" + a.id) { music.openArtist(a.id) }
+                    }
                 }
             }
             MusicTab.GENRES -> {
@@ -244,7 +283,9 @@ private fun TvMusicViews(ctx: TvMusicContext) {
                 if (list == null) item(span = { GridItemSpan(maxLineSpan) }) { TvNote("Loading…") }
                 itemsIndexed(list.orEmpty(), key = { _, g -> "genre:" + g.id }) { _, g ->
                     TvMusicTile(g.name, "${g.albumCount} album${if (g.albumCount == 1) "" else "s"}", music.coverUrl(g.cover),
-                        Icons.Default.MusicNote) { music.openGenre(g) }
+                        Icons.Default.MusicNote, modifier = ctx.returnFocus("genre:" + g.id)) {
+                        ctx.open("genre:" + g.id) { music.openGenre(g) }
+                    }
                 }
             }
             MusicTab.SONGS -> {
@@ -257,7 +298,7 @@ private fun TvMusicViews(ctx: TvMusicContext) {
                 if (list == null) item(span = { GridItemSpan(maxLineSpan) }) { TvNote("Loading…") }
                 else if (list.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) { TvNote("No playlists yet. Make one here, or hold OK on any song or album.") }
                 itemsIndexed(list.orEmpty(), key = { _, p -> "playlist:" + p.id }) { _, p ->
-                    TvPlaylistTile(music, p)
+                    TvPlaylistTile(ctx, p)
                 }
             }
         }
@@ -273,11 +314,14 @@ private fun TvMusicViews(ctx: TvMusicContext) {
 }
 
 @Composable
-private fun TvPlaylistTile(music: MusicBrowser, p: MusicPlaylist) {
+private fun TvPlaylistTile(ctx: TvMusicContext, p: MusicPlaylist) {
+    val key = "playlist:" + p.id
     Column(Modifier.fillMaxWidth()) {
         Box(
-            Modifier.fillMaxWidth().aspectRatio(1f)
-                .tvClickable(shape = MaterialTheme.shapes.medium, focusedScale = 1.06f, borderWidth = 3.dp) { music.openPlaylist(p.id) }
+            Modifier.fillMaxWidth().aspectRatio(1f).then(ctx.returnFocus(key))
+                .tvClickable(shape = MaterialTheme.shapes.medium, focusedScale = 1.06f, borderWidth = 3.dp) {
+                    ctx.open(key) { ctx.music.openPlaylist(p.id) }
+                }
                 .clip(MaterialTheme.shapes.medium).background(MaterialTheme.colorScheme.surfaceVariant),
             contentAlignment = Alignment.Center
         ) {
@@ -458,7 +502,7 @@ private fun TvPlaylistPage(ctx: TvMusicContext, page: MusicPage.Playlist) {
 @Composable
 private fun TvMenuDialog(title: String, items: List<Pair<String, () -> Unit>>, onDismiss: () -> Unit) {
     val first = remember { FocusRequester() }
-    LaunchedEffect(Unit) { repeat(10) { awaitFrame(); if (runCatching { first.requestFocus() }.isSuccess) return@LaunchedEffect } }
+    LaunchedEffect(Unit) { repeat(10) { awaitFrame(); if (first.tryFocus()) return@LaunchedEffect } }
     TvDialogFrame(title, onDismiss, width = 560) {
         Column(Modifier.okAfterFreshPress()) {
             items.forEachIndexed { i, (label, action) ->
@@ -512,7 +556,7 @@ fun TvAddToPlaylistDialog(repo: ServerRepository, tracks: List<MusicTrack>, onDi
     var naming by remember { mutableStateOf(false) }
     val first = remember { FocusRequester() }
     LaunchedEffect(Unit) { MusicPlaylists.list(repo) { list, e -> playlists = list.orEmpty(); e?.let(onDone) } }
-    LaunchedEffect(naming) { if (!naming) repeat(10) { awaitFrame(); if (runCatching { first.requestFocus() }.isSuccess) return@LaunchedEffect } }
+    LaunchedEffect(naming) { if (!naming) repeat(10) { awaitFrame(); if (first.tryFocus()) return@LaunchedEffect } }
     if (naming) {
         TvTextEntryDialog("New playlist's name", "", onDismiss = { naming = false; onDismiss() }) { name ->
             if (name.isNotBlank()) MusicPlaylists.create(repo, name, tracks) { onDone(if (it.startsWith("Saved")) "Added to ${name.trim()}" else it) }

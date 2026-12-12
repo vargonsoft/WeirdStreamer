@@ -13,10 +13,23 @@ fun WeirdStreamerPhoneTheme(
     content: @Composable () -> Unit,
 ) {
     val p = appTheme.palette()
-    // The screen is the background and the boxes (Panel) are the panel color. Lists, tab rows and
-    // top bars are transparent (surface) so they show the box they sit in, see-through or not;
-    // dialogs, menus and sheets (the surface containers) get the box's color, opaque.
-    val colorScheme = if (p.isLight) {
+    val colorScheme = phoneColorScheme(p)
+
+    CompositionLocalProvider(LocalThemeSpec provides appTheme.spec()) {
+        MaterialTheme(
+            colorScheme = colorScheme,
+            typography = if (p.monospace) PhoneMonospaceTypography else MaterialTheme.typography,
+            content = content
+        )
+    }
+}
+
+// The screen is the background and the boxes (Panel) are the panel color. Lists, tab rows and
+// top bars are transparent (surface) so they show the box they sit in, see-through or not;
+// dialogs, menus and sheets (the surface containers) get the box's color, opaque.
+// The TV's theme provides it too, for what the TV draws with androidx.compose.material3.
+internal fun phoneColorScheme(p: ThemePalette): androidx.compose.material3.ColorScheme =
+    if (p.isLight) {
         lightColorScheme(
             primary = p.accent, onPrimary = p.onAccent,
             primaryContainer = p.raised, onPrimaryContainer = p.text,
@@ -51,12 +64,3 @@ fun WeirdStreamerPhoneTheme(
             surfaceContainerHighest = p.raised,
         )
     }
-
-    CompositionLocalProvider(LocalThemeSpec provides appTheme.spec()) {
-        MaterialTheme(
-            colorScheme = colorScheme,
-            typography = if (p.monospace) PhoneMonospaceTypography else MaterialTheme.typography,
-            content = content
-        )
-    }
-}
