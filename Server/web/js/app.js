@@ -660,6 +660,7 @@ function renderMedia() {
     // libraries come first, with the Guide's tile after them (createGuideTile, once the server says
     // there's a Guide); the other libraries start the next row. All in config.yml's order.
     const home = !state.currentPath;
+    document.querySelector('.tabs').hidden = home || state.view !== 'folders'; // the home screen has only libraries
     const typed = home ? state.directories.filter(d => d.library_type).sort((a, b) => a.order - b.order) : []; // as config.yml lists them
     const rest = home ? state.directories.filter(d => !d.library_type).sort((a, b) => a.order - b.order) : state.directories;
     typed.forEach(dir => mediaGrid.appendChild(createDirectoryElement(dir)));
