@@ -24,28 +24,95 @@ const acoustIDMinScore = 0.5
 // when given, is called before each fingerprint is made (the job's disk check); false stops.
 func (m *MusicMatcher) FingerprintCandidates(ctx context.Context, a *media.MusicAlbum, full int,
 	wait func(path string) bool) ([]Candidate, error) {
+	album, ranked, err := m.fingerprintVotes(ctx, a, wait)
+	if err != nil {
+		return nil, err
+	}
+	var out []Candidate
+	for _, v := range ranked {
+		if len(out) >= full {
+			break
+		}
+		r, err := m.release(ctx, v.id)
+		if err == errMBNotFound {
+			continue // merged or removed since AcoustID learned of it
+		}
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, Candidate{r, media.FingerprintScore(album, r)})
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].Score > out[j].Score })
+	return out, nil
+}
+
+// fingerprintMatch is the job's FingerprintCandidates: only releases whose score from AcoustID's reply
+// (media.FingerprintShare) reaches media.MatchScore are read from MusicBrainz, up to 3, stopping at the
+// first that matches. Most albums fingerprints don't match need no MusicBrainz request at all.
+func (m *MusicMatcher) fingerprintMatch(ctx context.Context, a *media.MusicAlbum,
+	wait func(path string) bool) (*Candidate, *fpVote, error) {
+	album, ranked, err := m.fingerprintVotes(ctx, a, wait)
+	if err != nil || len(ranked) == 0 {
+		return nil, nil, err
+	}
+	read := 0
+	for i := range ranked {
+		v := &ranked[i]
+		if v.share < media.MatchScore || read == 3 {
+			break
+		}
+		read++
+		r, err := m.release(ctx, v.id)
+		if err == errMBNotFound {
+			continue
+		}
+		if err != nil {
+			return nil, nil, err
+		}
+		if c := (Candidate{r, media.FingerprintScore(album, r)}); c.Score >= media.MatchScore {
+			return &c, nil, nil
+		}
+	}
+	return nil, &ranked[0], nil
+}
+
+// fpVote is a release AcoustID's reply names: how many of the album's tracks are on it, its votes
+// (AcoustID's certainty, plus 0.5 when its track count is the album's) and its score from those.
+type fpVote struct {
+	id, title    string
+	found, total int
+	votes, share float64
+}
+
+// fingerprintVotes fingerprints the album's tracks, asks AcoustID about each and ranks the releases they're
+// on, likeliest first: by their score from AcoustID's reply, then their votes. The album comes back with its
+// tracks' recordings.
+func (m *MusicMatcher) fingerprintVotes(ctx context.Context, a *media.MusicAlbum,
+	wait func(path string) bool) (*media.MusicAlbum, []fpVote, error) {
 	if AcoustIDKey() == "" {
-		return nil, ErrAcoustIDKey
+		return nil, nil, ErrAcoustIDKey
 	}
 	album := *a // with its own tracks, to hold the recordings found
 	album.Tracks = make([]*models.MusicTrack, len(a.Tracks))
 	votes := map[string]float64{}
 	counts := map[string]int{}
+	found := map[string]int{}
+	titles := map[string]string{}
 	changed := false
 	for i, orig := range a.Tracks {
 		t := *orig
 		album.Tracks[i] = &t
 		fp, _, _, err := m.db.MusicFingerprint(t.Path)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		if fp == "" {
 			if wait != nil && !wait(t.Path) {
-				return nil, ctx.Err()
+				return nil, nil, ctx.Err()
 			}
 			if fp, err = media.AcoustIDFingerprint(ctx, t.Path); err != nil {
 				if ctx.Err() != nil {
-					return nil, ctx.Err()
+					return nil, nil, ctx.Err()
 				}
 				log.Printf("[MUSIC] Can't fingerprint %s: %v", t.Path, err)
 				continue
@@ -57,7 +124,7 @@ func (m *MusicMatcher) FingerprintCandidates(ctx context.Context, a *media.Music
 			continue
 		}
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		// Each release once per track, at its best certainty
 		best := map[string]float64{}
@@ -77,53 +144,42 @@ func (m *MusicMatcher) FingerprintCandidates(ctx context.Context, a *media.Music
 					if rel.TrackCount > 0 {
 						counts[rel.ID] = rel.TrackCount
 					}
+					if rel.Title != "" {
+						titles[rel.ID] = rel.Title
+					}
 				}
 			}
 		}
 		for id, s := range best {
 			votes[id] += s
+			found[id]++
 		}
 		t.Recordings = recordings
 		if err := m.db.SaveMusicFingerprint(t.Path, fp, recordings); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		changed = true
 	}
 	if changed {
 		m.db.MusicChanged() // the index pairs tracks by their recordings
 	}
-	type vote struct {
-		id string
-		v  float64
-	}
-	var ranked []vote
 	n := len(album.Tracks)
+	ranked := make([]fpVote, 0, len(votes))
 	for id, v := range votes {
 		if counts[id] == n {
 			v += 0.5
 		}
-		ranked = append(ranked, vote{id, v})
+		ranked = append(ranked, fpVote{id: id, title: titles[id], found: found[id], total: counts[id], votes: v,
+			share: media.FingerprintShare(found[id], n, counts[id], album.TagTitle, titles[id])})
 	}
 	sort.Slice(ranked, func(i, j int) bool {
-		if ranked[i].v != ranked[j].v {
-			return ranked[i].v > ranked[j].v
+		if ranked[i].share != ranked[j].share {
+			return ranked[i].share > ranked[j].share
+		}
+		if ranked[i].votes != ranked[j].votes {
+			return ranked[i].votes > ranked[j].votes
 		}
 		return ranked[i].id < ranked[j].id // the same order every time
 	})
-	var out []Candidate
-	for _, v := range ranked {
-		if len(out) >= full {
-			break
-		}
-		r, err := m.mb.Release(ctx, v.id)
-		if err == errMBNotFound {
-			continue // merged or removed since AcoustID learned of it
-		}
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, Candidate{r, media.FingerprintScore(&album, r)})
-	}
-	sort.SliceStable(out, func(i, j int) bool { return out[i].Score > out[j].Score })
-	return out, nil
+	return &album, ranked, nil
 }

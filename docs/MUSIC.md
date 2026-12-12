@@ -327,7 +327,12 @@ Where it differs from the plan above:
   when every track is on the release its tags' album name matches; otherwise tags count for nothing), 0.75 or more
   taken (source `fingerprint`). Matches made before that score (it was 80% the tracks found, 20% the same count)
   are scored again by each run and dropped below 0.75 (`dropWeakMatch`). MusicBrainz's refusals (503 when it's
-  busy) are tried again after 2 to 8 s (`mbRetryDelays`, or its Retry-After): doubling to 32 s cost a minute each. Fingerprints and the
+  busy) are tried again after 2 to 8 s (`mbRetryDelays`, or its Retry-After): doubling to 32 s cost a minute each.
+  At one MusicBrainz request a second, the job spends few: a search's results are read in full likeliest first
+  and no more once one matches; fingerprint candidates are scored from AcoustID's reply first (its releases'
+  track counts and titles, `media.FingerprintShare`), and only those that can match are read (`fingerprintMatch`:
+  none for most albums fingerprints don't match); a release stored in the last week is used as it is
+  (`release`); covers download in the background (`saveCovers`). About 14 s an album before, mostly requests. Fingerprints and the
   recordings found are kept in `music_tracks` (`fingerprint`, `recordings`, `fingerprint_at`; a changed file's
   save clears them), and `PairTracks` pairs by recording first (the tags' MusicBrainz track ID or AcoustID's)
   when that pairs half the tracks or more. The Fix dialog's Match by fingerprint

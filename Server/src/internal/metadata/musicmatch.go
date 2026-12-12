@@ -37,13 +37,14 @@ type MusicMatcher struct {
 	acoustID *AcoustIDClient
 	job      *jobs.Job
 	wake     chan struct{}
+	covers   chan *models.MBRelease // releases whose covers the job downloads in the background
 
 	keyRefused bool // this run: AcoustID refused the key, so no more fingerprint lookups
 }
 
 func NewMusicMatcher(db *database.DB, indexes *media.MusicIndexes, streams *media.StreamTracker) *MusicMatcher {
 	m := &MusicMatcher{db: db, indexes: indexes, streams: streams, mb: MusicBrainz, acoustID: AcoustID,
-		wake: make(chan struct{}, 1),
+		wake: make(chan struct{}, 1), covers: make(chan *models.MBRelease, 64),
 		job: jobs.Register("musicmatch", "Music matching",
 			"Matches music libraries' albums with MusicBrainz releases, by the MusicBrainz IDs in their tags, by searching their album and artist, or by their tracks' fingerprints on AcoustID, and saves their covers from the Cover Art Archive and their artists' photos from fanart.tv or Wikimedia Commons.")}
 	m.job.OnRunNow(m.Wake)
@@ -60,6 +61,7 @@ func (m *MusicMatcher) Wake() {
 
 // Run matches albums until ctx ends: 2 minutes after start, after scans and every 6 hours.
 func (m *MusicMatcher) Run(ctx context.Context) {
+	go m.saveCovers(ctx)
 	m.job.Schedule("After each scan and every 6 hours")
 	m.job.NextIn(2 * time.Minute)
 	select {
@@ -250,7 +252,7 @@ func (m *MusicMatcher) find(ctx context.Context, a *media.MusicAlbum) (*models.M
 	var candidates []Candidate
 	if a.TagTitle != "" {
 		var err error
-		if candidates, err = m.Candidates(ctx, a, a.TagTitle, a.Artist, 3); err != nil {
+		if candidates, err = m.candidates(ctx, a, a.TagTitle, a.Artist, 3, true); err != nil {
 			return nil, "", 0, err
 		}
 	}
@@ -266,7 +268,7 @@ func (m *MusicMatcher) find(ctx context.Context, a *media.MusicAlbum) (*models.M
 	if m.keyRefused || AcoustIDKey() == "" {
 		return nil, "", 0, nil
 	}
-	byFP, err := m.FingerprintCandidates(ctx, a, 3, func(path string) bool {
+	c, best, err := m.fingerprintMatch(ctx, a, func(path string) bool {
 		return m.job.Wait(ctx, func() (bool, string) { return media.BusyFor(path, m.streams) })
 	})
 	if err == ErrAcoustIDKey || err == ErrAcoustIDUserKey {
@@ -276,14 +278,14 @@ func (m *MusicMatcher) find(ctx context.Context, a *media.MusicAlbum) (*models.M
 		m.keyRefused = true
 		return nil, "", 0, nil
 	}
-	if err != nil || len(byFP) == 0 {
+	switch {
+	case err != nil:
 		return nil, "", 0, err
-	}
-	c := byFP[0]
-	if c.Score >= media.MatchScore {
+	case c != nil:
 		return c.Release, "fingerprint", c.Score, nil
+	case best != nil:
+		log.Printf("[MUSIC] %q not matched by fingerprints: the best, %q (%d of its %d tracks), scored %.2f", a.TagTitle, best.title, best.found, best.total, best.share)
 	}
-	log.Printf("[MUSIC] %q not matched by fingerprints: the best, %q by %s, scored %.2f", a.TagTitle, c.Release.Title, models.Credit(c.Release.ArtistCredit), c.Score)
 	return nil, "", 0, nil
 }
 
@@ -296,6 +298,13 @@ type Candidate struct {
 // Candidates searches MusicBrainz for an album's release by album and artist, reads the most likely
 // results in full (up to full) and scores them, best first. The rest come back unscored, as searched.
 func (m *MusicMatcher) Candidates(ctx context.Context, a *media.MusicAlbum, album, artist string, full int) ([]Candidate, error) {
+	return m.candidates(ctx, a, album, artist, full, false)
+}
+
+// candidates is Candidates; with stopAtMatch it reads no more once one scores media.MatchScore (the job's
+// way: most matches are the likeliest result, and each read is a second of MusicBrainz's rate).
+func (m *MusicMatcher) candidates(ctx context.Context, a *media.MusicAlbum, album, artist string, full int,
+	stopAtMatch bool) ([]Candidate, error) {
 	found, err := m.mb.SearchReleases(ctx, album, artist, 15)
 	if err != nil {
 		return nil, err
@@ -313,14 +322,17 @@ func (m *MusicMatcher) Candidates(ctx context.Context, a *media.MusicAlbum, albu
 		return si > sj
 	})
 	var out []Candidate
+	matched := false
 	for i := range found {
 		r := &found[i]
-		if i < full && r.Score >= 50 {
-			fullRelease, err := m.mb.Release(ctx, r.ID)
+		if i < full && r.Score >= 50 && !matched {
+			fullRelease, err := m.release(ctx, r.ID)
 			if err != nil {
 				return nil, err
 			}
-			out = append(out, Candidate{fullRelease, media.ScoreRelease(a, fullRelease)})
+			c := Candidate{fullRelease, media.ScoreRelease(a, fullRelease)}
+			out = append(out, c)
+			matched = stopAtMatch && c.Score >= media.MatchScore
 			continue
 		}
 		out = append(out, Candidate{Release: r, Score: -1})
@@ -329,13 +341,43 @@ func (m *MusicMatcher) Candidates(ctx context.Context, a *media.MusicAlbum, albu
 	return out, nil
 }
 
-// saveRelease stores a release and saves its front cover from the Cover Art Archive, if it has one
-// and it isn't saved yet.
+// saveRelease stores a release and has its front cover saved from the Cover Art Archive, if it has one
+// and it isn't saved yet: in the background, so the next album needn't wait for the download (a second
+// or several), unless the queue is full.
 func (m *MusicMatcher) saveRelease(ctx context.Context, r *models.MBRelease) error {
 	if err := m.db.SaveMusicRelease(r); err != nil {
 		return err
 	}
-	return m.SaveCover(ctx, r, "")
+	select {
+	case m.covers <- r:
+		return nil
+	default:
+		return m.SaveCover(ctx, r, "")
+	}
+}
+
+// saveCovers downloads the covers saveRelease queues, one at a time, until ctx ends.
+func (m *MusicMatcher) saveCovers(ctx context.Context) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case r := <-m.covers:
+			m.SaveCover(ctx, r, "")
+		}
+	}
+}
+
+// releaseReuse: a release stored this recently is used as it is rather than read again (an album
+// in two folders, one release several albums' fingerprints point to).
+const releaseReuse = 7 * 24 * time.Hour
+
+// release is a release in full: the one stored, when it was read in the last week, else MusicBrainz's.
+func (m *MusicMatcher) release(ctx context.Context, id string) (*models.MBRelease, error) {
+	if r, at, err := m.db.MusicRelease(id); err == nil && r != nil && time.Since(at) < releaseReuse {
+		return r, nil
+	}
+	return m.mb.Release(ctx, id)
 }
 
 // SaveCover saves a release's front cover, or the image imageID, where media.CoverArtFile says.

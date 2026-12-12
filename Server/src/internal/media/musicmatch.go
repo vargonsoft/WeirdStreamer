@@ -232,12 +232,22 @@ func FingerprintScore(a *MusicAlbum, r *models.MBRelease) float64 {
 			}
 		}
 	}
+	return FingerprintShare(found, len(a.Tracks), r.TrackTotal(), a.TagTitle, r.Title)
+}
+
+// FingerprintShare is FingerprintScore from its counts: found of the album's tracks on a release of total
+// tracks titled title. The matching job works it out from AcoustID's reply first, to read from MusicBrainz
+// only the releases that can match.
+func FingerprintShare(found, tracks, total int, tagTitle, title string) float64 {
+	if tracks == 0 {
+		return 0
+	}
 	held := 0.0
-	if total := r.TrackTotal(); total > 0 {
+	if total > 0 {
 		held = min(float64(found)/float64(total), 1)
 	}
-	score := 0.6*float64(found)/float64(len(a.Tracks)) + 0.4*held
-	if found == len(a.Tracks) && a.TagTitle != "" && Similarity(a.TagTitle, r.Title) >= 0.8 {
+	score := 0.6*float64(found)/float64(tracks) + 0.4*held
+	if found == tracks && tagTitle != "" && Similarity(tagTitle, title) >= 0.8 {
 		score = max(score, 0.8)
 	}
 	return score
