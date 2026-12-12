@@ -1,0 +1,45 @@
+name: Feature request
+description: Suggest something new for Weird Streamer, or a change to something that exists
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What would you like to do?
+      description: The problem you'd like solved or the thing you can't do today.
+    validations:
+      required: true
+
+  - type: textarea
+    id: solution
+    attributes:
+      label: How should it work?
+      description: Describe the feature as you picture it.
+    validations:
+      required: true
+
+  - type: dropdown
+    id: component
+    attributes:
+      label: Which parts would it touch?
+      multiple: true
+      options:
+        - Server
+        - Web client (browser)
+        - Android TV app
+        - Android phone or tablet app
+        - iPhone or iPad app
+        - Not sure
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives
+      description: Workarounds you use now, or how other media servers handle it.
+
+  - type: textarea
+    id: extra
+    attributes:
+      label: Anything else?
+      description: Mockups, screenshots or links.

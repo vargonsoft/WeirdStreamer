@@ -1,0 +1,114 @@
+name: Bug report
+description: Something in Weird Streamer doesn't work as it should
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug. Please check the [open issues](https://github.com/vargonsoft/WeirdStreamer/issues) first, in case it's already there.
+
+        **Don't paste secrets:** remove API keys (TMDB, OpenSubtitles), passwords, tokens and your server's public address from anything you paste below.
+
+  - type: textarea
+    id: description
+    attributes:
+      label: Description
+      description: A short summary of the problem.
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open a TV library
+        2. Play an episode
+        3. Turn on subtitles
+        4. ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected result
+      description: What should have happened after these steps?
+      placeholder: e.g. English subtitles appear at the bottom of the screen
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual result
+      description: What happened instead? Include any error message shown.
+      placeholder: e.g. No subtitles appear, and the subtitle menu shows "Off"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: component
+    attributes:
+      label: Where does it happen?
+      multiple: true
+      options:
+        - Server
+        - Web client (browser)
+        - Android TV app
+        - Android phone or tablet app
+        - iPhone or iPad app
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: Weird Streamer version
+      description: The release you're running (the server's, and the app's if it differs).
+      placeholder: e.g. 1.4.0
+    validations:
+      required: true
+
+  - type: dropdown
+    id: server-os
+    attributes:
+      label: Server operating system
+      options:
+        - Linux (x86-64)
+        - Linux (ARM64, e.g. Raspberry Pi)
+        - macOS (Apple Silicon)
+        - Windows
+        - Other
+    validations:
+      required: true
+
+  - type: input
+    id: client-device
+    attributes:
+      label: Client device and OS
+      description: The device or browser showing the problem, with its OS version.
+      placeholder: e.g. Nvidia Shield, Android TV 11 / Pixel 8, Android 15 / Firefox 140 on Windows 11
+
+  - type: textarea
+    id: media
+    attributes:
+      label: Media details
+      description: |
+        For playback, subtitle or transcoding problems: the file's format. The format details on the title page (e.g. 4K · HEVC · Dolby Vision · TrueHD Atmos 7.1) are enough, or paste the output of `ffprobe -hide_banner "file.mkv"`.
+      render: text
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Server logs
+      description: |
+        Relevant lines from the server log around the time of the problem. On Linux: `journalctl -u weirdstreamer --since "10 min ago"`.
+      render: text
+
+  - type: textarea
+    id: extra
+    attributes:
+      label: Anything else?
+      description: Screenshots, hardware encoding in use (NVENC, QSV, VAAPI, VideoToolbox), reverse proxy, etc.
