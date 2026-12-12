@@ -195,3 +195,34 @@ func TestSaveUnchangedIsIdentical(t *testing.T) {
 	}
 	t.Logf("saved:\n%s", first)
 }
+
+// A library without an ID is given one at load, written into the file (comments kept), so it stays when its
+// folder moves; a second load changes nothing.
+func TestLoadWritesNewLibraryIDs(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.yml")
+	if err := os.WriteFile(path, []byte(strings.Replace(commented, "      id: bbbb2222\n", "", 1)), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := Load(path); err != nil {
+		t.Fatal(err)
+	}
+	id := GlobalConfig.Media.Paths[1].ID
+	data, _ := os.ReadFile(path)
+	got := string(data)
+	if id == "" || !strings.Contains(got, "id: "+id) || !strings.Contains(got, "# The cartoons") ||
+		!strings.Contains(got, "id: aaaa1111") || !strings.Contains(got, "myNote: kept as it is") {
+		t.Fatalf("id %q not written, or the rest changed:\n%s", id, got)
+	}
+	if err := Load(path); err != nil {
+		t.Fatal(err)
+	}
+	again, _ := os.ReadFile(path)
+	if string(again) != got || GlobalConfig.Media.Paths[1].ID != id {
+		t.Errorf("second load changed it:\n%s", again)
+	}
+	// An ID of digits alone is quoted, so it reads back as text
+	out, ok, err := addLibraryIDs([]byte("media:\n  paths:\n    - name: A\n      paths: [/a]\n"), map[int]string{0: "12345678"})
+	if err != nil || !ok || !strings.Contains(string(out), `id: "12345678"`) {
+		t.Errorf("digits: %v %v\n%s", ok, err, out)
+	}
+}

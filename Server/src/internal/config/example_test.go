@@ -10,7 +10,16 @@ import (
 // ids Load gives the libraries aside).
 func TestExampleConfig(t *testing.T) {
 	example := filepath.Join("..", "..", "..", "config.example.yml")
-	if err := Load(example); err != nil {
+	// A copy is loaded: Load writes the IDs it gives libraries into the file
+	data, err := os.ReadFile(example)
+	if err != nil {
+		t.Fatal(err)
+	}
+	loaded := filepath.Join(t.TempDir(), "config.yml")
+	if err := os.WriteFile(loaded, data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := Load(loaded); err != nil {
 		t.Fatal(err)
 	}
 	c := *GlobalConfig

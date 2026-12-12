@@ -132,7 +132,9 @@ for each TODO item are at the end of this file.
   than the server is using (a restart serves it). Config is `Server/config.yml`
   (git-ignored; `config.example.yml` explains every setting). The server saves it too (Settings, Jobs,
   `wscli config add-path`) through `internal/config/file.go`, which changes only the values that changed
-  and keeps comments, blank lines, order and unknown keys. `wscli config init <template>` writes a new
+  and keeps comments, blank lines, order and unknown keys. A library without an `id:` is given one at load
+  (from its first folder) and it's written into the file then (`addLibraryIDs`, only that line), so it stays when the
+  folder moves. `wscli config init <template>` writes a new
   one from JSON values with the template's comments (`create-config.sh`). `wscli config tidy [--check]`
   (`config/tidy.go`) rewrites a config.yml whose mappings and lists were written on one line (a
   library a line) as blocks, keeping comments, values and one-line lists of plain names (`groups`, the

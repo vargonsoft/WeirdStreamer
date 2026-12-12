@@ -43,17 +43,31 @@ func Load(path string) error {
 	if err := yaml.Unmarshal(data, config); err != nil {
 		return fmt.Errorf("%s: %w", path, err)
 	}
-	// Ensure each configured media path has a stable ID (for clients)
+	// Each library has an ID (clients and the databases know it by it): one without is given one from
+	// its first folder, written into the file below, so moving the folder later keeps it.
+	made := map[int]string{}
 	for i := range config.Media.Paths {
 		if config.Media.Paths[i].ID == "" {
 			if root := config.Media.Paths[i].Root(); root != "" {
 				sum := sha1.Sum([]byte(root))
 				config.Media.Paths[i].ID = hex.EncodeToString(sum[:])[:8]
+				made[i] = config.Media.Paths[i].ID
 			}
 		}
 	}
 	if err := config.Validate(); err != nil {
 		return err
+	}
+	if len(made) > 0 {
+		if out, ok, err := addLibraryIDs(data, made); err != nil {
+			log.Printf("[CONFIG] %s: libraries' new IDs not written: %v", path, err)
+		} else if ok {
+			if err := writeFileKeepingMode(path, out); err != nil {
+				log.Printf("[CONFIG] %s: libraries' new IDs not written: %v", path, err)
+			} else {
+				log.Printf("[CONFIG] %s: wrote the ID of each library that had none (%d)", path, len(made))
+			}
+		}
 	}
 
 	GlobalConfig = config
@@ -97,6 +111,45 @@ func convertLibraryPaths(data []byte) ([]byte, bool, error) {
 				FootComment: value.FootComment}
 			changed = true
 		}
+	}
+	if !changed {
+		return nil, false, nil
+	}
+	var buf bytes.Buffer
+	enc := yaml.NewEncoder(&buf)
+	enc.SetIndent(2)
+	if err := enc.Encode(&doc); err != nil {
+		return nil, false, err
+	}
+	if err := enc.Close(); err != nil {
+		return nil, false, err
+	}
+	return blankIndent.ReplaceAll(buf.Bytes(), []byte("\n")), true, nil
+}
+
+// addLibraryIDs adds id: to the libraries (by their place in media.paths) given one at load, in a config
+// file's text, keeping the rest as it is. ok is false when there's nothing to add.
+func addLibraryIDs(data []byte, ids map[int]string) ([]byte, bool, error) {
+	var doc yaml.Node
+	if err := parseKeepingLayout(data, &doc); err != nil {
+		return nil, false, err
+	}
+	if doc.Kind != yaml.DocumentNode || len(doc.Content) == 0 {
+		return nil, false, nil
+	}
+	libs := mappingNode(mappingNode(doc.Content[0], "media"), "paths")
+	if libs == nil || libs.Kind != yaml.SequenceNode {
+		return nil, false, nil
+	}
+	changed := false
+	for i, lib := range libs.Content {
+		id, ok := ids[i]
+		if !ok || lib.Kind != yaml.MappingNode || mappingNode(lib, "id") != nil {
+			continue
+		}
+		lib.Content = append(lib.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: "id"},
+			&yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: id}) // quoted where it would read as a number
+		changed = true
 	}
 	if !changed {
 		return nil, false, nil
