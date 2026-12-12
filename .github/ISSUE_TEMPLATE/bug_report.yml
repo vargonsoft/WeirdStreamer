@@ -104,7 +104,7 @@ body:
     attributes:
       label: Server logs
       description: |
-        Relevant lines from the server log around the time of the problem. On Linux: `journalctl -u weirdstreamer --since "10 min ago"`.
+        Relevant lines from the server log around the time of the problem. In the server's folder, run `bin/wscli logs --hours 1` (on Windows, `bin\wscli.exe logs --hours 1`), or `bin/wscli logs --lines 200`.
       render: text
 
   - type: textarea

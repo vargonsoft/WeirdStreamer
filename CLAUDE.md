@@ -164,6 +164,11 @@ for each TODO item are at the end of this file.
   (`handlers.RestartExitCode`): systemd's `Restart=on-failure` (setup.sh's unit also has
   `SuccessExitStatus=3` and `RestartForceExitStatus=3`), launchd's `KeepAlive` and `live.sh` start it
   again; a stop exits 0, which none of them restart.
+- `wscli logs [server|auth|access] [--lines N] [--hours H]` (`cmd/wscli/logs.go`; default the server's
+  last 100 lines) prints the end of a log for bug reports. For `server` it reads whichever was written
+  last: the systemd unit's journal (`journalctl -o cat`), the launchd service's `var/server.out`
+  beside config.yml, or the `server-*.log` files in `server.logsPath`. Lines without a time of their
+  own (ffmpeg's, a panic's) count as the time of the line before them.
 - Server tests: `cd Server/src && go vet ./internal/... ./cmd/... && go test ./internal/...`.
   Don't use `./...`: stray `main` files in `Server/src/` (`test_auth.go`, `test_login.go`) break it.
   The Go module is in `Server/src/`; binaries build into `Server/bin/` (`make build`, `scripts/build.sh`,

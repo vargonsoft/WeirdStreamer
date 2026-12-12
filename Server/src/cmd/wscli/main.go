@@ -78,6 +78,10 @@ func main() {
 		handleServerCommand(os.Args[2:], configPath)
 		return
 	}
+	if os.Args[1] == "logs" {
+		handleLogsCommand(os.Args[2:], configPath)
+		return
+	}
 	// Ensure database directory exists
 	userDBDir := filepath.Dir(config.GlobalConfig.Database.UserPath)
 	if err := os.MkdirAll(userDBDir, 0755); err != nil {
@@ -152,6 +156,8 @@ func printUsage() {
 	fmt.Println("  wscli server restart [--force]                           - Restart the server running here (no root needed;")
 	fmt.Println("                                                             --force even while someone is watching)")
 	fmt.Println("  wscli server stop [--force]                              - Stop the server (a service stays stopped)")
+	fmt.Println("  wscli logs [server|auth|access] [--lines N] [--hours H]  - Print the end of a log (default: the server's")
+	fmt.Println("                                                             last 100 lines); -h for more")
 	fmt.Println("  wscli service install [--user <DOMAIN\\name>]             - Windows: run the server as a service at boot,")
 	fmt.Println("                                                             as this user (asks for the account password)")
 	fmt.Println("  wscli service remove | start | stop | status             - Windows: remove, start, stop or show it")
