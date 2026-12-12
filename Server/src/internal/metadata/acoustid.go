@@ -41,6 +41,9 @@ var ErrAcoustIDKey = errors.New("AcoustID refused the application key (config.ym
 // ErrAcoustIDUserKey: AcoustID wants a user key (from 2027), or refused the one given.
 var ErrAcoustIDUserKey = errors.New("AcoustID wants your user key, from acoustid.org/api-key, in config.yml's metadata.acoustidUserKey")
 
+// errAcoustIDFingerprint: AcoustID turned the fingerprint down (error 3: a file of silence or too short).
+var errAcoustIDFingerprint = errors.New("AcoustID: invalid fingerprint")
+
 // AcoustIDResult is one fingerprint match: how sure AcoustID is (0 to 1) and the recordings it's of.
 type AcoustIDResult struct {
 	ID         string  `json:"id"`
@@ -132,6 +135,8 @@ func (c *AcoustIDClient) Lookup(ctx context.Context, fingerprint string, seconds
 		switch {
 		case resp.StatusCode == http.StatusOK && jsonErr == nil && reply.Status == "ok":
 			return reply.Results, nil
+		case reply.Error.Code == 3:
+			return nil, errAcoustIDFingerprint
 		case reply.Error.Code == 4 || reply.Error.Code == 5: // invalid or missing key
 			return nil, ErrAcoustIDKey
 		case reply.Error.Code == 21 || reply.Error.Code == 6: // user key required, or invalid

@@ -52,6 +52,10 @@ func (m *MusicMatcher) FingerprintCandidates(ctx context.Context, a *media.Music
 			}
 		}
 		results, err := m.acoustID.Lookup(ctx, fp, t.Duration)
+		if err == errAcoustIDFingerprint { // this track only: the album's others still count
+			log.Printf("[MUSIC] AcoustID turned down the fingerprint of %s", t.Path)
+			continue
+		}
 		if err != nil {
 			return nil, err
 		}
