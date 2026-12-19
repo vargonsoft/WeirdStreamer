@@ -253,3 +253,21 @@ func TestParseIdx(t *testing.T) {
 		t.Errorf("hexDump %q", got)
 	}
 }
+
+// A window's end is a time in the file, not a length from where the seek lands.
+func TestDVDInterval(t *testing.T) {
+	for _, c := range []struct {
+		start, duration float64
+		want            string
+	}{
+		{0, 0, ""},
+		{0, 120, "0.000%121.000"},
+		{1680, 120, "1679.000%1801.000"},
+		{0.5, 120, "0.000%121.500"},
+		{600, 0, "599.000%"},
+	} {
+		if got := dvdInterval(c.start, c.duration); got != c.want {
+			t.Errorf("dvdInterval(%v, %v) = %q, want %q", c.start, c.duration, got, c.want)
+		}
+	}
+}

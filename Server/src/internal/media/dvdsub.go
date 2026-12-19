@@ -200,11 +200,7 @@ type dvdPacket struct {
 // start+duration, or to the end.
 func dvdSubtitlePackets(ctx context.Context, filePath string, track int, start, duration float64) ([]dvdPacket, error) {
 	args := []string{"-v", "error", "-select_streams", "s:" + strconv.Itoa(track), "-show_packets", "-show_data", "-of", "json"}
-	if start > 0 || duration > 0 {
-		interval := strconv.FormatFloat(max(start-1, 0), 'f', 3, 64) + "%"
-		if duration > 0 {
-			interval += "+" + strconv.FormatFloat(duration+1, 'f', 3, 64)
-		}
+	if interval := dvdInterval(start, duration); interval != "" {
 		args = append(args, "-read_intervals", interval)
 	}
 	out, err := exec.CommandContext(ctx, "ffprobe", append(args, filePath)...).Output()
@@ -231,6 +227,21 @@ func dvdSubtitlePackets(ctx context.Context, filePath string, track int, start, 
 		packets = append(packets, dvdPacket{time: t, duration: d, data: hexDump(p.Data)})
 	}
 	return packets, nil
+}
+
+// dvdInterval is ffprobe's -read_intervals for a window: from a second before start to a second after its
+// end, both times in the file. The end is never given as a length ("+121"): ffprobe counts that from where
+// its seek lands, the keyframe before start, sometimes half a minute early, and the window's last lines
+// were lost (X-Men: The Last Stand lost 20 of its first 416).
+func dvdInterval(start, duration float64) string {
+	if start <= 0 && duration <= 0 {
+		return ""
+	}
+	interval := strconv.FormatFloat(max(start-1, 0), 'f', 3, 64) + "%"
+	if duration > 0 {
+		interval += strconv.FormatFloat(start+duration+1, 'f', 3, 64)
+	}
+	return interval
 }
 
 // hexDump reads ffprobe's -show_data dump ("00000000: 0b77 02ff …  .w..") back into bytes.
