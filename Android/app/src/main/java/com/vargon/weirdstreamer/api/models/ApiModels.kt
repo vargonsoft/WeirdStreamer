@@ -213,7 +213,7 @@ data class UserCollectionSummary(
     @SerializedName("id") val id: Long,
     @SerializedName("name") val name: String,
     @SerializedName("description") val description: String? = null,
-    @SerializedName("sort") val sort: String = "released",
+    @SerializedName("sort") val sort: String? = null, // "released" (null: from a server that doesn't say) or "title"
     @SerializedName("count") val count: Int = 0,
     @SerializedName("posters") val posters: List<String> = emptyList(),
     @SerializedName("titles") val titles: List<CollectionTitle> = emptyList()
@@ -224,7 +224,7 @@ data class UserCollectionDetail(
     @SerializedName("id") val id: Long,
     @SerializedName("name") val name: String,
     @SerializedName("description") val description: String? = null,
-    @SerializedName("sort") val sort: String = "released",
+    @SerializedName("sort") val sort: String? = null, // "released" (null: from a server that doesn't say) or "title"
     @SerializedName("posters") val posters: List<String> = emptyList(),
     @SerializedName("parts") val parts: List<LibraryTitle> = emptyList()
 )

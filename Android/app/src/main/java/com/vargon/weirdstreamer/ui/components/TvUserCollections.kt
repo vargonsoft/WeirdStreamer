@@ -188,8 +188,9 @@ private fun TvManageCollectionDialog(viewModel: MediaViewModel, collection: User
             TvValueRow("Description", collection.description?.takeIf { it.isNotEmpty() }?.let { if (it.length > 40) it.take(40) + "…" else it } ?: "None") {
                 entry = "description"
             }
-            val nextSort = { _: Int -> COLLECTION_SORTS.first { it.first != collection.sort }.first }
-            TvValueRow("Order", optionLabel(COLLECTION_SORTS, collection.sort),
+            val sort = collection.sort ?: "released"
+            val nextSort = { _: Int -> COLLECTION_SORTS.first { it.first != sort }.first }
+            TvValueRow("Order", optionLabel(COLLECTION_SORTS, sort),
                 onStep = { viewModel.updateUserCollection(collection.id, sort = nextSort(it)) }) {
                 viewModel.updateUserCollection(collection.id, sort = nextSort(0))
             }
