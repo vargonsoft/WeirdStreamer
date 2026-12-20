@@ -213,16 +213,18 @@ data class UserCollectionSummary(
     @SerializedName("id") val id: Long,
     @SerializedName("name") val name: String,
     @SerializedName("description") val description: String? = null,
+    @SerializedName("sort") val sort: String = "released",
     @SerializedName("count") val count: Int = 0,
     @SerializedName("posters") val posters: List<String> = emptyList(),
     @SerializedName("titles") val titles: List<CollectionTitle> = emptyList()
 )
 
-/** A made collection's page: its titles by release date, with progress. */
+/** A made collection's page: its titles in its order ([sort]: by release date, or by title), with progress. */
 data class UserCollectionDetail(
     @SerializedName("id") val id: Long,
     @SerializedName("name") val name: String,
     @SerializedName("description") val description: String? = null,
+    @SerializedName("sort") val sort: String = "released",
     @SerializedName("posters") val posters: List<String> = emptyList(),
     @SerializedName("parts") val parts: List<LibraryTitle> = emptyList()
 )

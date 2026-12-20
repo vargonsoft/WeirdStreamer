@@ -5559,6 +5559,8 @@ function openCollectionEditor(collection, checked, done) {
         <h2></h2>
         <label>Name<input class="settings-input" name="name" maxlength="200" required></label>
         <label>Description (optional)<textarea class="settings-input" name="description" rows="3" maxlength="4000"></textarea></label>
+        <label>Order<select class="settings-input" name="sort">
+            <option value="released">By release date</option><option value="title">By title</option></select></label>
         <div class="collection-picker-head"><strong>Movies</strong><span class="collection-picked"></span>
             <input class="settings-input" name="filter" type="search" placeholder="Filter"></div>
         <div class="collection-picker"></div>
@@ -5570,6 +5572,7 @@ function openCollectionEditor(collection, checked, done) {
     $('h2').textContent = collection ? 'Edit collection' : 'New collection';
     $('[name=name]').value = collection ? collection.name : '';
     $('[name=description]').value = collection ? (collection.description || '') : '';
+    $('[name=sort]').value = collection?.sort === 'title' ? 'title' : 'released';
     const picker = $('.collection-picker');
     const picked = () => { $('.collection-picked').textContent = `${ticked.size} chosen`; };
     titles.forEach(t => {
@@ -5601,6 +5604,7 @@ function openCollectionEditor(collection, checked, done) {
     $('[data-act=save]').onclick = async () => {
         const name = $('[name=name]').value.trim();
         const description = $('[name=description]').value.trim();
+        const sort = $('[name=sort]').value;
         if (!name) {
             $('.collection-message').textContent = 'A collection needs a name.';
             $('[name=name]').focus();
@@ -5610,12 +5614,12 @@ function openCollectionEditor(collection, checked, done) {
             let saved;
             if (collection) {
                 saved = await api.updateUserCollection(state.libraryId, collection.id, {
-                    name, description,
+                    name, description, sort,
                     add: [...ticked].filter(k => !start.has(k)).map(toTitle),
                     remove: [...start].filter(k => !ticked.has(k)).map(toTitle),
                 });
             } else {
-                saved = await api.createUserCollection(state.libraryId, name, description, [...ticked].map(toTitle));
+                saved = await api.createUserCollection(state.libraryId, name, description, sort, [...ticked].map(toTitle));
             }
             close();
             if (done) done(saved); else showCollection(state.libraryId, saved.id, !collection);

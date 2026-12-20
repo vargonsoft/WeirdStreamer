@@ -15,7 +15,7 @@ func TestUserCollections(t *testing.T) {
 	defer db.Close()
 
 	matrix, heat := CollectionTitle{"movie", 603}, CollectionTitle{"movie", 949}
-	id, err := db.CreateUserCollection("lib1", "  Favourites ", "", []CollectionTitle{matrix, matrix})
+	id, err := db.CreateUserCollection("lib1", "  Favourites ", "", "released", []CollectionTitle{matrix, matrix})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -28,17 +28,17 @@ func TestUserCollections(t *testing.T) {
 	}
 
 	name, desc := "Crime", "Heists and hackers"
-	if err := db.UpdateUserCollection("lib1", id, &name, &desc, []CollectionTitle{heat}, []CollectionTitle{matrix}); err != nil {
+	if err := db.UpdateUserCollection("lib1", id, &name, &desc, nil, []CollectionTitle{heat}, []CollectionTitle{matrix}); err != nil {
 		t.Fatal(err)
 	}
 	c, _ = db.UserCollection("lib1", id)
 	if c.Name != "Crime" || c.Description != desc || len(c.Titles) != 1 || c.Titles[0] != heat {
 		t.Fatalf("updated: %+v", c)
 	}
-	if err := db.UpdateUserCollection("lib2", id, nil, nil, nil, nil); !errors.Is(err, ErrNoUserCollection) {
+	if err := db.UpdateUserCollection("lib2", id, nil, nil, nil, nil, nil); !errors.Is(err, ErrNoUserCollection) {
 		t.Errorf("updating from another library: %v", err)
 	}
-	db.CreateUserCollection("lib1", "a first", "", nil)
+	db.CreateUserCollection("lib1", "a first", "", "released", nil)
 	list, _ := db.UserCollections("lib1")
 	if len(list) != 2 || list[0].Name != "a first" || list[1].Name != "Crime" {
 		t.Fatalf("listed: %+v", list)

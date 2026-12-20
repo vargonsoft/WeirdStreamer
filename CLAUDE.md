@@ -775,10 +775,12 @@ destination that isn't connected, or a failed install, makes it exit non-zero.
 - **Collections** (movie libraries, admins make them; `database/collections.go`): a name, an optional description
   and the library's titles (by kind and TMDB ID, `user_collections` / `user_collection_titles` in the media
   database), seen by everyone who sees the library and changed only by admins. `GET /api/library` gives
-  `user_collections` (each one's titles still in the library, `count`, and the posters of its first four by release
-  date for its collage); `GET /api/library/usercollection?lib=&id=` is its page (titles by release date with
-  progress); `POST|PUT|DELETE /api/library/usercollections` create (`lib`, `name`, `description`, `titles`), change
-  (`id`, `name`?, `description`?, `add`?, `remove`?) and delete one; only the library's titles go in. Clients: the
+  `user_collections` (each one's titles still in the library, `count`, its `sort`, and the posters of its first four
+  in its order for its collage); `GET /api/library/usercollection?lib=&id=` is its page (titles with progress, in the
+  collection's order: `sort` `released`, by release date, the default, or `title`, by `metadata.SortTitle`, set in
+  each client's collection editor as Order); `POST|PUT|DELETE /api/library/usercollections` create (`lib`, `name`,
+  `description`, `sort`?, `titles`), change (`id`, `name`?, `description`?, `sort`?, `add`?, `remove`?) and delete
+  one; only the library's titles go in. Clients: the
   web's Collections (`showCollections`, `showCollection`, `openCollectionEditor`, a title page's Add to collection,
   `openAddToCollection`; × takes a movie out), the apps' view button (posters → collections → TMDB collections,
   `isUserCollectionsView`, `openUserCollection`): phone `PhoneUserCollections.kt` (editor, long press takes a movie

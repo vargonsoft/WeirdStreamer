@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -122,6 +123,23 @@ func TestCollections(t *testing.T) {
 	}
 	if page := s.UserCollection(listing, made); len(page.Parts) != 2 || page.Parts[0].TMDBID != 603 {
 		t.Fatalf("made collection's page: %+v", page.Parts)
+	}
+
+	// By title (without "A" or "The"), when the collection says so
+	listing.Titles = append(listing.Titles, models.LibraryTitle{Kind: "movie", TMDBID: 778, Title: "A Bug's Life"})
+	made.Titles = append(made.Titles, database.CollectionTitle{Kind: "movie", TMDBID: 778})
+	order := func(page *models.UserCollectionDetail) (ids []int) {
+		for _, p := range page.Parts {
+			ids = append(ids, p.TMDBID)
+		}
+		return ids
+	}
+	if got := order(s.UserCollection(listing, made)); !slices.Equal(got, []int{603, 778, 777}) {
+		t.Errorf("by release date: %v", got)
+	}
+	made.Sort = "title"
+	if page := s.UserCollection(listing, made); page.Sort != "title" || !slices.Equal(order(page), []int{778, 603, 777}) {
+		t.Errorf("by title: %s %v", page.Sort, order(page))
 	}
 
 	// A movie stored before collections were is looked up again by its light details request only

@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -266,6 +267,7 @@ type userCollectionRequest struct {
 	ID          int64                    `json:"id"`
 	Name        *string                  `json:"name"`
 	Description *string                  `json:"description"`
+	Sort        *string                  `json:"sort"`   // "released" or "title" (database.CollectionSorts)
 	Titles      []models.CollectionTitle `json:"titles"` // creating: its titles
 	Add         []models.CollectionTitle `json:"add"`
 	Remove      []models.CollectionTitle `json:"remove"`
@@ -276,8 +278,8 @@ const (
 	maxCollectionDescription = 4000
 )
 
-// ChangeUserCollection creates (POST, {"lib", "name", "description", "titles"}), edits (PUT, {"lib",
-// "id", "name"?, "description"?, "add"?, "remove"?}) or deletes (DELETE ?lib=&id=) a made collection
+// ChangeUserCollection creates (POST, {"lib", "name", "description", "sort"?, "titles"}), edits (PUT, {"lib",
+// "id", "name"?, "description"?, "sort"?, "add"?, "remove"?}) or deletes (DELETE ?lib=&id=) a made collection
 // (admins): /api/library/usercollections. Answers with the collection's page (DELETE: 204).
 func (h *MediaHandler) ChangeUserCollection(w http.ResponseWriter, r *http.Request) {
 	if !isAdmin(w, r) {
@@ -323,6 +325,10 @@ func (h *MediaHandler) ChangeUserCollection(w http.ResponseWriter, r *http.Reque
 		respondError(w, http.StatusBadRequest, "The description is too long")
 		return
 	}
+	if req.Sort != nil && !slices.Contains(database.CollectionSorts, *req.Sort) {
+		respondError(w, http.StatusBadRequest, "sort is released or title")
+		return
+	}
 	listing, ok := h.movieLibraryListing(w, r, lib)
 	if !ok {
 		return
@@ -356,7 +362,11 @@ func (h *MediaHandler) ChangeUserCollection(w http.ResponseWriter, r *http.Reque
 		if req.Description != nil {
 			desc = *req.Description
 		}
-		id, err := h.db.CreateUserCollection(lib.ID, *req.Name, desc, add)
+		sort := database.CollectionSorts[0]
+		if req.Sort != nil {
+			sort = *req.Sort
+		}
+		id, err := h.db.CreateUserCollection(lib.ID, *req.Name, desc, sort, add)
 		if err != nil {
 			respondError(w, http.StatusInternalServerError, "Failed to create collection")
 			return
@@ -373,7 +383,7 @@ func (h *MediaHandler) ChangeUserCollection(w http.ResponseWriter, r *http.Reque
 	for _, t := range req.Remove { // a title gone from the library can still be taken out
 		remove = append(remove, database.CollectionTitle{Kind: t.Kind, TMDBID: t.TMDBID})
 	}
-	err := h.db.UpdateUserCollection(lib.ID, req.ID, req.Name, req.Description, add, remove)
+	err := h.db.UpdateUserCollection(lib.ID, req.ID, req.Name, req.Description, req.Sort, add, remove)
 	if errors.Is(err, database.ErrNoUserCollection) {
 		respondError(w, http.StatusNotFound, err.Error())
 		return

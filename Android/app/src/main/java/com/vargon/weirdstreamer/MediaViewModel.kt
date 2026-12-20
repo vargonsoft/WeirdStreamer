@@ -425,11 +425,12 @@ class MediaViewModel(application: Application) : AndroidViewModel(application) {
 
     /** Makes a collection with these titles; [open] shows its page after. */
     fun createUserCollection(name: String, description: String, titles: Collection<com.vargon.weirdstreamer.api.models.CollectionTitle>,
-                             open: Boolean = true) {
+                             open: Boolean = true, sort: String = "released") {
         val api = serverRepository?.api ?: return
         val libraryId = currentLibraryId ?: return
         val body = com.google.gson.JsonObject().apply {
             addProperty("lib", libraryId); addProperty("name", name); addProperty("description", description)
+            addProperty("sort", sort)
             add("titles", titlesJson(titles))
         }
         viewModelScope.launch {
@@ -443,7 +444,7 @@ class MediaViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /** Changes a collection: its name and description when given, and adds and removes titles. */
-    fun updateUserCollection(id: Long, name: String? = null, description: String? = null,
+    fun updateUserCollection(id: Long, name: String? = null, description: String? = null, sort: String? = null,
                              add: Collection<com.vargon.weirdstreamer.api.models.CollectionTitle> = emptyList(),
                              remove: Collection<com.vargon.weirdstreamer.api.models.CollectionTitle> = emptyList()) {
         val api = serverRepository?.api ?: return
@@ -452,6 +453,7 @@ class MediaViewModel(application: Application) : AndroidViewModel(application) {
             addProperty("lib", libraryId); addProperty("id", id)
             name?.let { addProperty("name", it) }
             description?.let { addProperty("description", it) }
+            sort?.let { addProperty("sort", it) }
             if (add.isNotEmpty()) add("add", titlesJson(add))
             if (remove.isNotEmpty()) add("remove", titlesJson(remove))
         }

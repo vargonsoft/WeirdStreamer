@@ -374,7 +374,8 @@ func (s *Service) releaseDate(kind string, id int) string {
 	return ""
 }
 
-// collectionParts are a made collection's titles that are still in the listing, by release date.
+// collectionParts are a made collection's titles that are still in the listing, in its order (Sort): by
+// release date (undated last), else by title.
 func (s *Service) collectionParts(listing *models.LibraryListing, c database.UserCollection) []models.LibraryTitle {
 	byKey := map[titleKey]models.LibraryTitle{}
 	for _, t := range listing.Titles {
@@ -392,6 +393,12 @@ func (s *Service) collectionParts(listing *models.LibraryListing, c database.Use
 	}
 	sort.SliceStable(parts, func(i, j int) bool {
 		a, b := parts[i], parts[j]
+		if c.Sort == "title" {
+			if ta, tb := SortTitle(a.t.Title), SortTitle(b.t.Title); ta != tb {
+				return ta < tb
+			}
+			return a.date < b.date
+		}
 		if (a.date == "") != (b.date == "") {
 			return b.date == "" // undated last
 		}
@@ -427,7 +434,7 @@ func (s *Service) UserCollections(listing *models.LibraryListing, cols []databas
 		for i, t := range parts {
 			titles[i] = models.CollectionTitle{Kind: t.Kind, TMDBID: t.TMDBID}
 		}
-		out = append(out, models.UserCollectionSummary{ID: c.ID, Name: c.Name, Description: c.Description,
+		out = append(out, models.UserCollectionSummary{ID: c.ID, Name: c.Name, Description: c.Description, Sort: c.Sort,
 			Count: len(parts), Posters: collagePosters(parts), Titles: titles})
 	}
 	sort.SliceStable(out, func(i, j int) bool { return SortTitle(out[i].Name) < SortTitle(out[j].Name) })
@@ -435,12 +442,12 @@ func (s *Service) UserCollections(listing *models.LibraryListing, cols []databas
 }
 
 // UserCollection builds a made collection's page from the library's listing (annotated with the
-// user's progress): its titles still in the library, by release date.
+// user's progress): its titles still in the library, by release date or by title (its Sort).
 func (s *Service) UserCollection(listing *models.LibraryListing, c database.UserCollection) *models.UserCollectionDetail {
 	parts := s.collectionParts(listing, c)
 	if parts == nil {
 		parts = []models.LibraryTitle{}
 	}
-	return &models.UserCollectionDetail{ID: c.ID, Name: c.Name, Description: c.Description,
+	return &models.UserCollectionDetail{ID: c.ID, Name: c.Name, Description: c.Description, Sort: c.Sort,
 		Posters: collagePosters(parts), Parts: parts}
 }

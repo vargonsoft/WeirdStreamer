@@ -167,6 +167,7 @@ type UserCollectionSummary struct {
 	ID          int64             `json:"id"`
 	Name        string            `json:"name"`
 	Description string            `json:"description,omitempty"`
+	Sort        string            `json:"sort"` // its titles' order: "released" or "title"
 	Count       int               `json:"count"`
 	Posters     []string          `json:"posters"`
 	Titles      []CollectionTitle `json:"titles"`
@@ -183,6 +184,7 @@ type UserCollectionDetail struct {
 	ID          int64          `json:"id"`
 	Name        string         `json:"name"`
 	Description string         `json:"description,omitempty"`
+	Sort        string         `json:"sort"` // the order of Parts: "released" or "title"
 	Posters     []string       `json:"posters"`
 	Parts       []LibraryTitle `json:"parts"`
 }

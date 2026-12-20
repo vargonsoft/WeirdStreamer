@@ -16,6 +16,7 @@ CREATE TABLE IF NOT EXISTS user_collections (
 	library_id TEXT NOT NULL,
 	name TEXT NOT NULL,
 	description TEXT NOT NULL DEFAULT '',
+	sort TEXT NOT NULL DEFAULT 'released',
 	created_at DATETIME NOT NULL,
 	updated_at DATETIME NOT NULL
 );
@@ -36,10 +37,14 @@ type UserCollection struct {
 	LibraryID   string
 	Name        string
 	Description string
+	Sort        string // the order its titles are listed in: CollectionSorts
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
 	Titles      []CollectionTitle
 }
+
+// CollectionSorts are the orders a collection's titles can be listed in: by release date, or by title.
+var CollectionSorts = []string{"released", "title"}
 
 // CollectionTitle is a library title in a collection: "movie" (or "show", a TV movie) and its TMDB ID.
 type CollectionTitle struct {
@@ -51,13 +56,16 @@ type CollectionTitle struct {
 var ErrNoUserCollection = errors.New("no such collection in this library")
 
 func (db *DB) initUserCollections() error {
-	_, err := db.mediaConn.Exec(userCollectionsSchema)
-	return err
+	if _, err := db.mediaConn.Exec(userCollectionsSchema); err != nil {
+		return err
+	}
+	_, _ = db.mediaConn.Exec("ALTER TABLE user_collections ADD COLUMN sort TEXT NOT NULL DEFAULT 'released'")
+	return nil
 }
 
 // UserCollections lists a library's collections with their titles, by name.
 func (db *DB) UserCollections(libraryID string) ([]UserCollection, error) {
-	rows, err := db.mediaConn.Query(`SELECT id, library_id, name, description, created_at, updated_at
+	rows, err := db.mediaConn.Query(`SELECT id, library_id, name, description, sort, created_at, updated_at
 		FROM user_collections WHERE library_id = ? ORDER BY name COLLATE NOCASE, id`, libraryID)
 	if err != nil {
 		return nil, err
@@ -65,7 +73,7 @@ func (db *DB) UserCollections(libraryID string) ([]UserCollection, error) {
 	var out []UserCollection
 	for rows.Next() {
 		var c UserCollection
-		if err := rows.Scan(&c.ID, &c.LibraryID, &c.Name, &c.Description, &c.CreatedAt, &c.UpdatedAt); err != nil {
+		if err := rows.Scan(&c.ID, &c.LibraryID, &c.Name, &c.Description, &c.Sort, &c.CreatedAt, &c.UpdatedAt); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -86,9 +94,9 @@ func (db *DB) UserCollections(libraryID string) ([]UserCollection, error) {
 // UserCollection returns one of a library's collections with its titles.
 func (db *DB) UserCollection(libraryID string, id int64) (*UserCollection, error) {
 	c := &UserCollection{}
-	err := db.mediaConn.QueryRow(`SELECT id, library_id, name, description, created_at, updated_at
+	err := db.mediaConn.QueryRow(`SELECT id, library_id, name, description, sort, created_at, updated_at
 		FROM user_collections WHERE id = ? AND library_id = ?`, id, libraryID).
-		Scan(&c.ID, &c.LibraryID, &c.Name, &c.Description, &c.CreatedAt, &c.UpdatedAt)
+		Scan(&c.ID, &c.LibraryID, &c.Name, &c.Description, &c.Sort, &c.CreatedAt, &c.UpdatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNoUserCollection
 	}
@@ -117,15 +125,15 @@ func (db *DB) collectionTitles(id int64) ([]CollectionTitle, error) {
 }
 
 // CreateUserCollection makes a collection in a library with these titles, and returns its ID.
-func (db *DB) CreateUserCollection(libraryID, name, description string, titles []CollectionTitle) (int64, error) {
+func (db *DB) CreateUserCollection(libraryID, name, description, sort string, titles []CollectionTitle) (int64, error) {
 	tx, err := db.mediaConn.Begin()
 	if err != nil {
 		return 0, err
 	}
 	defer tx.Rollback()
 	now := time.Now().UTC()
-	res, err := tx.Exec(`INSERT INTO user_collections (library_id, name, description, created_at, updated_at) VALUES (?, ?, ?, ?, ?)`,
-		libraryID, strings.TrimSpace(name), strings.TrimSpace(description), now, now)
+	res, err := tx.Exec(`INSERT INTO user_collections (library_id, name, description, sort, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)`,
+		libraryID, strings.TrimSpace(name), strings.TrimSpace(description), sort, now, now)
 	if err != nil {
 		return 0, err
 	}
@@ -139,9 +147,9 @@ func (db *DB) CreateUserCollection(libraryID, name, description string, titles [
 	return id, tx.Commit()
 }
 
-// UpdateUserCollection changes a library's collection: its name and description when given (nil
+// UpdateUserCollection changes a library's collection: its name, description and order when given (nil
 // leaves them), and adds and removes titles.
-func (db *DB) UpdateUserCollection(libraryID string, id int64, name, description *string, add, remove []CollectionTitle) error {
+func (db *DB) UpdateUserCollection(libraryID string, id int64, name, description, sort *string, add, remove []CollectionTitle) error {
 	tx, err := db.mediaConn.Begin()
 	if err != nil {
 		return err
@@ -162,6 +170,11 @@ func (db *DB) UpdateUserCollection(libraryID string, id int64, name, description
 	}
 	if description != nil {
 		if _, err := tx.Exec(`UPDATE user_collections SET description = ? WHERE id = ?`, strings.TrimSpace(*description), id); err != nil {
+			return err
+		}
+	}
+	if sort != nil {
+		if _, err := tx.Exec(`UPDATE user_collections SET sort = ? WHERE id = ?`, *sort, id); err != nil {
 			return err
 		}
 	}

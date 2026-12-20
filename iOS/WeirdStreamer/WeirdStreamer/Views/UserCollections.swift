@@ -1,7 +1,7 @@
 import SwiftUI
 
 // Collections admins make in a movie library (Android's PhoneUserCollections.kt): a name, an optional
-// description and the library's movies by release date, shown as a collage of the first four
+// description, its order (by release date or title) and the library's movies, shown as a collage of the first four
 // posters. Everyone who sees the library sees them; admins create, edit and delete them.
 
 extension LibraryTitle {
@@ -82,8 +82,8 @@ struct UserCollectionsScreen: View {
             }
             .refreshable { model.loadLibrary() }
             .sheet(isPresented: $creating) {
-                CollectionEditor(collection: nil, checked: []) { name, description, titles in
-                    model.createUserCollection(name: name, description: description, titles: titles)
+                CollectionEditor(collection: nil, checked: []) { name, description, sort, titles in
+                    model.createUserCollection(name: name, description: description, sort: sort, titles: titles)
                 }
             }
         } else if let error = model.libraryError {
@@ -94,8 +94,8 @@ struct UserCollectionsScreen: View {
     }
 }
 
-/// A made collection's page: its name, count and description, then its movies by release date.
-/// Admins have Edit (name, description and movies) and Delete; holding a movie offers to take it out.
+/// A made collection's page: its name, count and description, then its movies in its order (release date or title).
+/// Admins have Edit (name, description, order and movies) and Delete; holding a movie offers to take it out.
 struct UserCollectionScreen: View {
     @Environment(AppModel.self) private var model
     let collection: UserCollectionDetail
@@ -142,9 +142,9 @@ struct UserCollectionScreen: View {
         }
         .sheet(isPresented: $editing) {
             let before = Set(collection.parts.map(\.ref))
-            CollectionEditor(collection: collection, checked: before) { name, description, titles in
+            CollectionEditor(collection: collection, checked: before) { name, description, sort, titles in
                 let now = Set(titles)
-                model.updateUserCollection(id: collection.id, name: name, description: description,
+                model.updateUserCollection(id: collection.id, name: name, description: description, sort: sort,
                                            add: Array(now.subtracting(before)), remove: Array(before.subtracting(now)))
             }
         }
@@ -166,24 +166,26 @@ struct UserCollectionScreen: View {
     }
 }
 
-/// The collection editor (admins): a name, an optional description and the library's movies to
-/// tick, with a filter. `collection` nil makes a new one; `checked` are ticked to start.
+/// The collection editor (admins): a name, an optional description, its order and the library's movies
+/// to tick, with a filter. `collection` nil makes a new one; `checked` are ticked to start.
 struct CollectionEditor: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     let collection: UserCollectionDetail?
-    let onSave: (String, String, [CollectionTitle]) -> Void
+    let onSave: (String, String, String, [CollectionTitle]) -> Void
     @State private var name: String
     @State private var description: String
+    @State private var sort: String
     @State private var filter = ""
     @State private var ticked: Set<CollectionTitle>
     @State private var missingName = false
 
-    init(collection: UserCollectionDetail?, checked: Set<CollectionTitle>, onSave: @escaping (String, String, [CollectionTitle]) -> Void) {
+    init(collection: UserCollectionDetail?, checked: Set<CollectionTitle>, onSave: @escaping (String, String, String, [CollectionTitle]) -> Void) {
         self.collection = collection
         self.onSave = onSave
         _name = State(initialValue: collection?.name ?? "")
         _description = State(initialValue: collection?.description ?? "")
+        _sort = State(initialValue: collection?.sort == "title" ? "title" : "released")
         _ticked = State(initialValue: checked)
     }
 
@@ -196,6 +198,10 @@ struct CollectionEditor: View {
                 Section {
                     TextField("Name", text: $name)
                     TextField("Description (optional)", text: $description, axis: .vertical).lineLimit(2...5)
+                    Picker("Order", selection: $sort) {
+                        Text("By release date").tag("released")
+                        Text("By title").tag("title")
+                    }
                     if missingName { Text("A collection needs a name.").font(.caption).foregroundStyle(Palette.error) }
                 }
                 Section("Movies (\(ticked.count) chosen)") {
@@ -221,7 +227,7 @@ struct CollectionEditor: View {
                     Button("Save") {
                         let n = name.trimmingCharacters(in: .whitespacesAndNewlines)
                         guard !n.isEmpty else { missingName = true; return }
-                        onSave(String(n.prefix(200)), description.trimmingCharacters(in: .whitespacesAndNewlines), Array(ticked))
+                        onSave(String(n.prefix(200)), description.trimmingCharacters(in: .whitespacesAndNewlines), sort, Array(ticked))
                         dismiss()
                     }
                 }
@@ -267,8 +273,8 @@ struct AddToCollectionSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
             .sheet(isPresented: $creating) {
-                CollectionEditor(collection: nil, checked: [title]) { n, d, titles in
-                    model.createUserCollection(name: n, description: d, titles: titles, open: false)
+                CollectionEditor(collection: nil, checked: [title]) { n, d, sort, titles in
+                    model.createUserCollection(name: n, description: d, sort: sort, titles: titles, open: false)
                 }
             }
         }

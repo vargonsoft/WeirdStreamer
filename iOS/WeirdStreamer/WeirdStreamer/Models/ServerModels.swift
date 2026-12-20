@@ -215,16 +215,18 @@ struct UserCollectionSummary: Decodable, Identifiable, Hashable {
     let id: Int64
     let name: String
     let description: String?
+    let sort: String? // its titles' order: "released" or "title"
     let count: Int?
     let posters: [String]?
     let titles: [CollectionTitle]?
 }
 
-/// A made collection's page: its titles by release date, with progress.
+/// A made collection's page: its titles in its order (`sort`: by release date, or by title), with progress.
 struct UserCollectionDetail: Decodable {
     let id: Int64
     let name: String
     let description: String?
+    let sort: String?
     let posters: [String]?
     let parts: [LibraryTitle]
 }

@@ -103,8 +103,9 @@ fun TvUserCollectionsScreen(viewModel: MediaViewModel, toolbarFocusRequester: Fo
 }
 
 /**
- * TV made-collection page: its count and description, then its movies by release date. Admins have
- * an Edit collection tile first (name, description, movies, delete); holding OK on a movie takes it out.
+ * TV made-collection page: its count and description, then its movies in its order (release date or title).
+ * Admins have an Edit collection tile first (name, description, order, movies, delete); holding OK on a movie
+ * takes it out.
  */
 @Composable
 fun TvUserCollectionScreen(viewModel: MediaViewModel, collection: UserCollectionDetail,
@@ -173,7 +174,7 @@ fun TvUserCollectionScreen(viewModel: MediaViewModel, collection: UserCollection
     }
 }
 
-/** A collection's settings (admins): its name, description and movies, each saved as changed, and Delete. */
+/** A collection's settings (admins): its name, description, order and movies, each saved as changed, and Delete. */
 @Composable
 private fun TvManageCollectionDialog(viewModel: MediaViewModel, collection: UserCollectionDetail, onDismiss: () -> Unit) {
     var entry by remember { mutableStateOf<String?>(null) } // "name" or "description"
@@ -186,6 +187,11 @@ private fun TvManageCollectionDialog(viewModel: MediaViewModel, collection: User
             TvValueRow("Name", collection.name, focus = first) { entry = "name" }
             TvValueRow("Description", collection.description?.takeIf { it.isNotEmpty() }?.let { if (it.length > 40) it.take(40) + "…" else it } ?: "None") {
                 entry = "description"
+            }
+            val nextSort = { _: Int -> COLLECTION_SORTS.first { it.first != collection.sort }.first }
+            TvValueRow("Order", optionLabel(COLLECTION_SORTS, collection.sort),
+                onStep = { viewModel.updateUserCollection(collection.id, sort = nextSort(it)) }) {
+                viewModel.updateUserCollection(collection.id, sort = nextSort(0))
             }
             TvValueRow("Movies", movieCount(collection.parts.size)) { picking = true }
             TvValueRow("Delete collection", destructive = true) { deleting = true }

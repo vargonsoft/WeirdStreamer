@@ -419,13 +419,14 @@ class MediaAPI {
         return this.request(`/api/library/usercollection?lib=${encodeURIComponent(libId)}&id=${id}`);
     }
 
-    async createUserCollection(libId, name, description, titles) {
+    // sort: the order its movies are listed in, 'released' or 'title'
+    async createUserCollection(libId, name, description, sort, titles) {
         return this.request('/api/library/usercollections', {
-            method: 'POST', body: JSON.stringify({ lib: libId, name, description, titles }),
+            method: 'POST', body: JSON.stringify({ lib: libId, name, description, sort, titles }),
         });
     }
 
-    // changes: { name?, description?, add?: [titles], remove?: [titles] }
+    // changes: { name?, description?, sort?, add?: [titles], remove?: [titles] }
     async updateUserCollection(libId, id, changes) {
         return this.request('/api/library/usercollections', {
             method: 'PUT', body: JSON.stringify({ lib: libId, id, ...changes }),

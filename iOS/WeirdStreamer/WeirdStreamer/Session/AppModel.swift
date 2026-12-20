@@ -746,12 +746,12 @@ final class AppModel {
     }
 
     /// Makes a collection with these titles; `open` shows its page after.
-    func createUserCollection(name: String, description: String, titles: [CollectionTitle], open: Bool = true) {
+    func createUserCollection(name: String, description: String, sort: String = "released", titles: [CollectionTitle], open: Bool = true) {
         guard let client, let lib = currentLibraryId else { return }
         Task {
             do {
                 let got: UserCollectionDetail = try await client.sendJSON("POST", "/api/library/usercollections",
-                    body: ["lib": lib, "name": name, "description": description, "titles": titlesJSON(titles)])
+                    body: ["lib": lib, "name": name, "description": description, "sort": sort, "titles": titlesJSON(titles)])
                 collectionError = nil
                 if open { openUserCollection = got }
                 loadLibrary()
@@ -761,13 +761,14 @@ final class AppModel {
         }
     }
 
-    /// Changes a collection: its name and description when given, and adds and removes titles.
-    func updateUserCollection(id: Int64, name: String? = nil, description: String? = nil,
+    /// Changes a collection: its name, description and order when given, and adds and removes titles.
+    func updateUserCollection(id: Int64, name: String? = nil, description: String? = nil, sort: String? = nil,
                               add: [CollectionTitle] = [], remove: [CollectionTitle] = []) {
         guard let client, let lib = currentLibraryId else { return }
         var body: [String: Any] = ["lib": lib, "id": id]
         if let name { body["name"] = name }
         if let description { body["description"] = description }
+        if let sort { body["sort"] = sort }
         if !add.isEmpty { body["add"] = titlesJSON(add) }
         if !remove.isEmpty { body["remove"] = titlesJSON(remove) }
         Task {

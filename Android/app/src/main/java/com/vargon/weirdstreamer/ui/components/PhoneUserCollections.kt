@@ -118,14 +118,17 @@ fun PhoneUserCollectionsScreen(viewModel: MediaViewModel) {
         }
     }
     if (creating) {
-        PhoneCollectionEditor(viewModel, null, emptySet(), onDismiss = { creating = false }) { name, description, titles ->
-            viewModel.createUserCollection(name, description, titles)
+        PhoneCollectionEditor(viewModel, null, emptySet(), onDismiss = { creating = false }) { name, description, sort, titles ->
+            viewModel.createUserCollection(name, description, titles, sort = sort)
         }
     }
 }
 
+/** A made collection's orders: its sort value and what it's called. */
+internal val COLLECTION_SORTS = listOf("released" to "By release date", "title" to "By title")
+
 /**
- * Phone made-collection page: its name, count and description, then its movies by release date.
+ * Phone made-collection page: its name, count and description, then its movies in its order (release date or title).
  * Admins have Edit (name, description and movies) and Delete, and a long press takes a movie out.
  */
 @Composable
@@ -172,9 +175,9 @@ fun PhoneUserCollectionScreen(viewModel: MediaViewModel, collection: UserCollect
         }
     }
     if (editing) {
-        PhoneCollectionEditor(viewModel, collection, collection.parts.map { it.ref() }.toSet(), onDismiss = { editing = false }) { name, description, titles ->
+        PhoneCollectionEditor(viewModel, collection, collection.parts.map { it.ref() }.toSet(), onDismiss = { editing = false }) { name, description, sort, titles ->
             val before = collection.parts.map { it.ref() }.toSet()
-            viewModel.updateUserCollection(collection.id, name, description, add = titles - before, remove = before - titles)
+            viewModel.updateUserCollection(collection.id, name, description, sort, add = titles - before, remove = before - titles)
         }
     }
     if (deleting) {
@@ -198,15 +201,16 @@ fun PhoneUserCollectionScreen(viewModel: MediaViewModel, collection: UserCollect
 }
 
 /**
- * The collection editor (admins): a name, an optional description and the library's movies to tick,
+ * The collection editor (admins): a name, an optional description, its order and the library's movies to tick,
  * with a filter. [collection] null makes a new one; [checked] are ticked to start. [onSave] gets the
- * name, description and the movies ticked.
+ * name, description, order (COLLECTION_SORTS) and the movies ticked.
  */
 @Composable
 fun PhoneCollectionEditor(viewModel: MediaViewModel, collection: UserCollectionDetail?, checked: Set<CollectionTitle>,
-                          onDismiss: () -> Unit, onSave: (String, String, Set<CollectionTitle>) -> Unit) {
+                          onDismiss: () -> Unit, onSave: (String, String, String, Set<CollectionTitle>) -> Unit) {
     var name by remember { mutableStateOf(collection?.name.orEmpty()) }
     var description by remember { mutableStateOf(collection?.description.orEmpty()) }
+    var sort by remember { mutableStateOf(collection?.sort ?: "released") }
     var filter by remember { mutableStateOf("") }
     val ticked = remember { mutableStateListOf<CollectionTitle>().apply { addAll(checked) } }
     var missingName by remember { mutableStateOf(false) }
@@ -223,6 +227,7 @@ fun PhoneCollectionEditor(viewModel: MediaViewModel, collection: UserCollectionD
                 isError = missingName, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(description, { description = it.take(4000) }, label = { Text("Description (optional)") },
                 minLines = 2, maxLines = 4, modifier = Modifier.fillMaxWidth())
+            LibraryOptionMenu("Order", COLLECTION_SORTS, sort) { sort = it }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("Movies (${ticked.size} chosen)", style = MaterialTheme.typography.titleSmall)
                 OutlinedTextField(filter, { filter = it }, label = { Text("Filter") }, singleLine = true, modifier = Modifier.weight(1f))
@@ -244,7 +249,7 @@ fun PhoneCollectionEditor(viewModel: MediaViewModel, collection: UserCollectionD
                 Spacer(Modifier.width(8.dp))
                 PhoneButton(onClick = {
                     if (name.isBlank()) missingName = true
-                    else { onDismiss(); onSave(name.trim(), description.trim(), ticked.toSet()) }
+                    else { onDismiss(); onSave(name.trim(), description.trim(), sort, ticked.toSet()) }
                 }) { Text("Save") }
             }
         }
@@ -257,8 +262,8 @@ fun PhoneAddToCollectionDialog(viewModel: MediaViewModel, title: CollectionTitle
     var creating by remember { mutableStateOf(false) }
     val collections = viewModel.libraryListing?.userCollections.orEmpty()
     if (creating) {
-        PhoneCollectionEditor(viewModel, null, setOf(title), onDismiss = { creating = false; onDismiss() }) { n, d, titles ->
-            viewModel.createUserCollection(n, d, titles, open = false)
+        PhoneCollectionEditor(viewModel, null, setOf(title), onDismiss = { creating = false; onDismiss() }) { n, d, sort, titles ->
+            viewModel.createUserCollection(n, d, titles, open = false, sort = sort)
         }
         return
     }
