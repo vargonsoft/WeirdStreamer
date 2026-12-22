@@ -4,11 +4,10 @@ What we're working toward: a cable or satellite style TV guide made from the lib
 the libraries' shows and movies on a schedule, and you can watch only what's on now. The programming
 works the way 80s and 90s TV did, not the way modern TV does.
 
-Status: on the `guide` branch, phase 1 (the server: channels, the planner, filler, the API), phase 2
-(the web: `js/guide.js`), phases 3 and 4 (Android TV and phone) and phase 5 (the iPhone; compiled and
-unit-tested, not yet tried on a simulator or phone) are built, and so are the Guide and Weather channels (the
-iPhone's again only compiled and unit-tested), voice-overs, typed channels and the Guide tab (web, Android
-and iPhone; the iPhone's compiled and unit-tested only). The Music channel needs its plan. Decisions are marked as settled; open questions are at the end.
+Status: phases 1 to 6 are built: the server (channels, the planner, filler, the API), the web
+(`js/guide.js`), Android TV and phone, the iPhone (compiled and unit-tested, not yet tried on a simulator or
+phone), and voice-overs on the credits. So are the Guide and Weather channels, typed channels (with a Music
+type, docs/MUSIC.md phase 9) and the Guide tab. Phase 7, the later work, is still to do. Decisions are marked as settled; open questions are at the end.
 
 ## Decisions (settled)
 

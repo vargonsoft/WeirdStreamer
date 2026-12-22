@@ -57,20 +57,27 @@ Requests saved for later, newest last.
 
 ## The Guide
 
-- [ ] **A live TV guide of pseudo-channels** made from the libraries, programmed the 80s/90s way.
-      The plan and its decisions are in [docs/GUIDE.md](docs/GUIDE.md).
+- [x] **A live TV guide of pseudo-channels** made from the libraries, programmed the 80s/90s way, on
+      the web, Android TV and phone and the iPhone: network and genre channels, the Guide, Weather and
+      music channels, typed channels, voice-overs on the credits and Settings' Guide tab. The plan and
+      its decisions are in [docs/GUIDE.md](docs/GUIDE.md).
+- [ ] **The Guide's later phase** (docs/GUIDE.md, phase 7): admin channel editing (names, numbers,
+      logos, hiding), summer reruns, a news source (an antenna tuner or a stream address) and a script
+      that fetches commercials.
 
 ## Music
 
-- [ ] **Music libraries:** a `music` library type with albums, artists, genres, songs, playlists and
+- [x] **Music libraries:** a `music` library type with albums, artists, genres, songs, playlists and
       folders, a player with a queue, shuffle and gapless playback on every client, MusicBrainz matching
       (tags, fingerprints, CD images' disc IDs) with a Fix dialog, downloads, lyrics and Guide music
-      channels. The plan and its decisions are in [docs/MUSIC.md](docs/MUSIC.md).
+      channels. The plan and its decisions are in [docs/MUSIC.md](docs/MUSIC.md); its open questions
+      (ReplayGain, classical music, which release to prefer) are still to be decided.
 
 ## Platforms
 
 - [x] **Server packages for Linux arm64 and macOS (Apple Silicon)**, beside Linux amd64:
       `release.sh` builds all three (`--platforms`); the Mac's setup builds ffmpeg and installs a
       launchd service. Intel Macs are left out (current macOS runs only on Apple Silicon).
-- [ ] **Server package for Windows x64.** Feasibility is in CLAUDE.md's notes ("More server
-      platforms").
+- [x] **Server package for Windows x64.** `release.sh` builds it (`windows-amd64`, a .zip) on the
+      Windows machine; `setup.cmd` installs ffmpeg, config.yml, the admin user and a Windows service,
+      and upgrades and restores. Tried on the test VM. Notes in CLAUDE.md ("More server platforms").
