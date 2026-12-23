@@ -433,6 +433,46 @@ class ServerSubtitles(
         return got.index
     }
 
+    /** Whether the track at [index] can be deleted: one downloaded from OpenSubtitles, with the server there. */
+    fun canDelete(index: Int): Boolean = online && tracks.getOrNull(index)?.let { it.external == "opensubtitles" && it.key != null } == true
+
+    /**
+     * Deletes the downloaded subtitle at [index] from the server, for everyone; throws with the server's
+     * message. The track in use stays on, wherever it is in the list now; deleting that one turns subtitles off.
+     */
+    suspend fun delete(index: Int) {
+        val key = tracks.getOrNull(index)?.key ?: return
+        if (selectedTrack?.key == key) saving?.cancel()
+        val got = withContext(Dispatchers.IO) {
+            val api = api ?: error("Not connected to the server")
+            val res = api.deleteSubtitle(encodedPath, key)
+            res.body() ?: error(serverMessage(res.errorBody()?.string()) ?: "The subtitle couldn't be deleted (${res.code()})")
+        }
+        val current = selectedTrack?.key
+        tracks = got.subtitles
+        val now = if (current == null) -1 else tracks.indexOfFirst { it.key == current }
+        if (now != selected) select(now)
+        // A download of this video drops it too.
+        runCatching { com.vargon.weirdstreamer.downloads.DownloadStore.extrasChanged(String(android.util.Base64.decode(encodedPath, android.util.Base64.DEFAULT))) }
+    }
+
+    /** [delete] for a player: remembers what's in use now for [video] (null: nothing kept), and says what went wrong. */
+    suspend fun deleteFor(context: android.content.Context, video: String?, index: Int) {
+        val remembered = video?.let { SubtitleMemory.get(context, it) }?.let { SubtitleMemory.resolve(it, labels) }
+        val key = tracks.getOrNull(remembered ?: -1)?.key
+        try {
+            delete(index)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            android.widget.Toast.makeText(context, e.message ?: "The subtitle couldn't be deleted", android.widget.Toast.LENGTH_LONG).show()
+            return
+        }
+        if (video == null || key == null) return
+        val now = tracks.indexOfFirst { it.key == key }
+        SubtitleMemory.set(context, video, now, labels.getOrNull(now))
+    }
+
     companion object {
         private const val WINDOW_MS = 120_000L
 

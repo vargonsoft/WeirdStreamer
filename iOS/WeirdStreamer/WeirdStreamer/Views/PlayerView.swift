@@ -445,6 +445,24 @@ final class PlaybackModel {
         Task { await open(at: at) }
     }
 
+    /// Deletes a downloaded subtitle (its track's key) from the server; what's remembered for this
+    /// video follows its track, or is off when that was the one deleted. The error to show, if any.
+    func deleteSubtitle(_ key: String) async -> String? {
+        guard let subtitles, let model else { return nil }
+        let remembered = model.setting(subtitleMemoryKey(model)).flatMap { subtitles.labels.firstIndex(of: $0) }
+            .map { subtitles.tracks[$0].key }
+        do {
+            try await subtitles.delete(key: key)
+        } catch {
+            return error.localizedDescription
+        }
+        if let remembered {
+            let now = subtitles.tracks.firstIndex { $0.key == remembered }
+            model.setSetting(subtitleMemoryKey(model), now.map { subtitles.labels[$0] } ?? "off")
+        }
+        return nil
+    }
+
     /// Plays audio track `index` (the server's) and remembers it for this video. The original
     /// plays only its default track, so another one switches it to Compatibility (Auto).
     func chooseAudio(_ index: Int) {
@@ -617,6 +635,8 @@ struct PlayerView: View {
     @State private var showDisc = false
     @State private var showTiming = false
     @State private var showSubtitleSearch = false
+    @State private var deletingSubtitle: (key: String, label: String)? // a downloaded one, asked about
+    @State private var subtitleDeleteError: String?
     // Swipes (as Android's PhoneGestures), once the finger has moved `swipeStart`: sideways seeks
     // (started in the middle half of the height), applied on release; up and down set the brightness
     // (started in the left quarter of the width) or the volume (the right quarter) as the finger moves.
@@ -722,7 +742,32 @@ struct PlayerView: View {
                     openMenu = nil
                     touch()
                     list.onPick(i)
+                }, onDelete: { i in
+                    openMenu = nil
+                    touch()
+                    list.onDelete?(i)
                 }, onClose: { openMenu = nil; touch() })
+            }
+
+            if let asked = deletingSubtitle {
+                PhoneDialog(title: "Delete this subtitle?", onDismiss: { deletingSubtitle = nil; touch() }) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(asked.label)
+                        Text("It's deleted for everyone.")
+                        if let subtitleDeleteError { Text(subtitleDeleteError).foregroundStyle(.red) }
+                    }
+                    .font(.subheadline)
+                } buttons: {
+                    Button("Cancel") { deletingSubtitle = nil; touch() }.buttonStyle(PhoneSecondaryButtonStyle())
+                    Button("Delete") {
+                        Task {
+                            subtitleDeleteError = await playback.deleteSubtitle(asked.key)
+                            if subtitleDeleteError == nil { deletingSubtitle = nil }
+                            touch()
+                        }
+                    }
+                    .buttonStyle(PhoneButtonStyle(destructive: true))
+                }
             }
 
             if showTiming, let subtitles = playback.subtitles {
@@ -1037,7 +1082,7 @@ struct PlayerView: View {
     private func subtitleList(_ subtitles: ServerSubtitles) -> PickList {
         let labels = subtitles.labels
         var items = (-1..<labels.count).map { i in
-            MenuItem(title: i < 0 ? "Off" : labels[i], checked: i == subtitles.selected)
+            MenuItem(title: i < 0 ? "Off" : labels[i], checked: i == subtitles.selected, deletable: subtitles.canDelete(i))
         }
         let timing = subtitles.selectedTrack?.isText == true ? items.count : -1
         if timing >= 0 {
@@ -1049,6 +1094,10 @@ struct PlayerView: View {
             if i == search { showSubtitleSearch = true }
             else if i == timing { showTiming = true }
             else { playback.chooseSubtitle(i - 1) }
+        }, onDelete: { i in
+            guard subtitles.canDelete(i - 1), let key = subtitles.tracks[i - 1].key else { return }
+            subtitleDeleteError = nil
+            deletingSubtitle = (key, labels[i - 1])
         })
     }
 
@@ -1199,6 +1248,7 @@ struct MenuItem: Equatable {
     var disabled = false
     var systemImage: String? = nil
     var dividerBefore = false
+    var deletable = false // a trash button at its end
 }
 
 /// The player's menus.
@@ -1209,6 +1259,7 @@ struct PickList {
     let header: String?
     let items: [MenuItem]
     let onPick: (Int) -> Void
+    var onDelete: ((Int) -> Void)? = nil
 }
 
 /// A player menu's list, drawn by the player under its toolbar. Not a SwiftUI Menu: UIKit presents
@@ -1219,6 +1270,7 @@ struct PickList {
 struct PickListView: View {
     let list: PickList
     let onPick: (Int) -> Void
+    let onDelete: (Int) -> Void
     let onClose: () -> Void
 
     var body: some View {
@@ -1249,20 +1301,30 @@ struct PickListView: View {
             ForEach(list.items.indices, id: \.self) { i in
                 let item = list.items[i]
                 if item.dividerBefore { Divider().overlay(.white.opacity(0.2)) }
-                Button { onPick(i) } label: {
-                    HStack(spacing: 12) {
-                        Image(systemName: item.checked ? "checkmark" : (item.systemImage ?? "checkmark"))
-                            .frame(width: 20)
-                            .opacity(item.checked || item.systemImage != nil ? 1 : 0)
-                        Text(item.title).multilineTextAlignment(.leading)
-                        Spacer(minLength: 0)
+                HStack(spacing: 0) {
+                    Button { onPick(i) } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: item.checked ? "checkmark" : (item.systemImage ?? "checkmark"))
+                                .frame(width: 20)
+                                .opacity(item.checked || item.systemImage != nil ? 1 : 0)
+                            Text(item.title).multilineTextAlignment(.leading)
+                            Spacer(minLength: 0)
+                        }
+                        .padding(.horizontal, 16).padding(.vertical, 12)
+                        .contentShape(Rectangle())
                     }
-                    .padding(.horizontal, 16).padding(.vertical, 12)
-                    .contentShape(Rectangle())
+                    .buttonStyle(.plain)
+                    .foregroundStyle(.white.opacity(item.disabled ? 0.35 : 1))
+                    .disabled(item.disabled)
+                    if item.deletable {
+                        Button { onDelete(i) } label: {
+                            Image(systemName: "trash").foregroundStyle(.white)
+                                .frame(width: 48, height: 44).contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Delete \(item.title)")
+                    }
                 }
-                .buttonStyle(.plain)
-                .foregroundStyle(.white.opacity(item.disabled ? 0.35 : 1))
-                .disabled(item.disabled)
             }
         }
     }

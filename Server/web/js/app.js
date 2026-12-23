@@ -1668,6 +1668,30 @@ async function chooseSubtitleResult(p, r, button) {
     if (got.quota) console.info(`OpenSubtitles: ${got.quota.remaining} downloads left today`);
 }
 
+// Deletes the downloaded subtitle in use from the server, for everyone, and turns subtitles off.
+async function deleteChosenSubtitle() {
+    const p = player, sub = p && !disc && subtitleTrack(p);
+    if (!sub || sub.external !== 'opensubtitles') return;
+    if (!confirm(`Delete the downloaded subtitle “${sub.title || trackDescription(sub)}”?\n\nIt's deleted for everyone.`)) return;
+    clearTimeout(syncSave);
+    let got;
+    try {
+        got = await api.deleteSubtitle(p.item.path, sub.key);
+    } catch (error) {
+        alert(`The subtitle couldn't be deleted: ${error.message}`);
+        return;
+    }
+    if (player !== p) return;
+    // Another track may have been chosen meanwhile: it's found again, as its place can change.
+    const current = subtitleTrack(p);
+    changeFileStream(q => {
+        q.codecs.subtitles = got.subtitles;
+        const now = current && got.subtitles.find(s => s.key === current.key);
+        q.subtitle = now ? now.index : -1;
+        chooseCompatibility(q);
+    });
+}
+
 // Subtitle style (Settings → Subtitles), kept per browser: Default is the browser's own look
 // (white on translucent black); Custom sets colours, outline, font and size for the player's cues
 // (video::cue) and the preview.
@@ -2231,6 +2255,7 @@ function keepSubtitlesAhead(position) {
 // (the line was spoken before its subtitle showed) moves subtitles earlier; "Not said yet", later.
 function updateSyncControls() {
     const p = player, sub = p && !disc && subtitleTrack(p);
+    document.getElementById('subtitle-delete').hidden = !(sub && sub.external === 'opensubtitles');
     const box = document.getElementById('player-sync');
     box.hidden = !(sub && sub.text);
     if (box.hidden) return;
@@ -3023,6 +3048,7 @@ function setupPlayerControls() {
         if (disc && disc.info) { disc.audio = a; loadDiscStream(playerPosition()); return; }
         changeFileStream(p => { p.audio = a; p.audioStep = 0; chooseCompatibility(p); });
     });
+    document.getElementById('subtitle-delete').onclick = deleteChosenSubtitle;
     document.getElementById('sync-earlier').onclick = () => shiftSubtitles(-1);
     document.getElementById('sync-later').onclick = () => shiftSubtitles(1);
     on('player-subtitle', (value) => {

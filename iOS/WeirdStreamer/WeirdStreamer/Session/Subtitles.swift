@@ -368,6 +368,30 @@ final class ServerSubtitles {
         DownloadManager.shared.extrasChanged(sourcePath) // its downloads save the new track
         return got.index ?? -1
     }
+
+    /// Whether the track at `index` can be deleted: one downloaded from OpenSubtitles, with the server there.
+    func canDelete(_ index: Int) -> Bool {
+        online && tracks.indices.contains(index) && tracks[index].external == "opensubtitles" && tracks[index].key != nil
+    }
+
+    /// Deletes a downloaded subtitle (its track's key) from the server, for everyone. The track in use
+    /// stays on, wherever it is in the list now; deleting that one turns subtitles off.
+    func delete(key: String) async throws {
+        guard let client else { throw ServerError.transport("Not connected to the server") }
+        if selectedTrack?.key == key { saving?.cancel() }
+        let got: SubtitleDownload = try await client.fetch("DELETE", "/api/media/subtitles/download",
+                                                           query: [("path", encodedPath), ("key", key)])
+        replaceTracks(got.subtitles ?? [])
+        DownloadManager.shared.extrasChanged(sourcePath) // its downloads drop it too
+    }
+
+    /// The video's tracks after one was deleted: the one in use is found again by its key.
+    func replaceTracks(_ list: [SubtitleTrack]) {
+        let current = selectedTrack?.key
+        tracks = list
+        let now = current.flatMap { key in list.firstIndex { $0.key == key } } ?? -1
+        if now != selected { select(now) }
+    }
 }
 
 /// Two-letter language codes to search OpenSubtitles in: this phone's languages.

@@ -112,6 +112,8 @@ fun Modifier.onHoldOk(onHold: (() -> Unit)?): Modifier {
                 true
             }
             e.type == KeyEventType.KeyUp && held -> { held = false; true }
+            // A fresh press: a dialog the hold opened took that hold's release.
+            e.type == KeyEventType.KeyDown -> { held = false; false }
             else -> false
         }
     }

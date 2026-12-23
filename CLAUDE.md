@@ -435,6 +435,11 @@ destination that isn't connected, or a failed install, makes it exit non-zero.
     `InputArgs` trims the rest (a tenth of a second or so): on Yes Man the stream's first frames match
     playing from the start exactly. Untried on a multi-angle title (ffmpeg skips 3 VOBUs after its seek
     there; `landing` adds their time).
+  - Subtitles downloaded from OpenSubtitles are the video's, for everyone, and any account that can open the
+    video can delete one (`DELETE /api/media/subtitles/download?path=&key=`, the track's `key`; never a file
+    beside the video), which also forgets its timing. The tracks after it move up, so each player finds the one
+    in use again by its key. Web: the trash button beside the Subtitles menu, for the one in use; phone and
+    iPhone: a trash button on its line; TV: the trash button at the end of its row (Right), or holding OK.
   - ASS/SSA tracks and files (codec `ass` or `ssa`) are drawn styled by libass: JASSUB 1.8.8, vendored in
     `Server/web/vendor/jassub` (loaded on first use). `format=ass` gives each 2-minute window as a
     whole script (header, styles and its Dialogue lines, at the file's times); `loadAssWindow` keeps

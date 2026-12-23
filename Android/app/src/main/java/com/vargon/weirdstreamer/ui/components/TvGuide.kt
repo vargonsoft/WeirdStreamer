@@ -324,6 +324,7 @@ private fun TvGuideFullScreen(viewModel: MediaViewModel, model: GuideModel, play
         onDismiss = { showAudio = false },
         onSelected = { i -> showAudio = false; model.audioTracks.getOrNull(i)?.let { model.chooseAudio(it.index) } })
     val subs = model.subtitles
+    val appContext = LocalContext.current
     SubtitleDialog(show = showSubtitles && subs != null, availableSubtitles = subs?.labels.orEmpty(),
         selectedSubtitleIndex = subs?.selected ?: -1, onDismiss = { showSubtitles = false },
         onSubtitleSelected = { model.chooseSubtitle(it) },
@@ -348,7 +349,9 @@ private fun TvGuideFullScreen(viewModel: MediaViewModel, model: GuideModel, play
             }
         },
         timing = subs?.takeIf { it.selectedTrack?.text == true }?.let { subtitleOffsetText(it.offsetMs) },
-        onTiming = { showSubtitles = false; showTiming = true })
+        onTiming = { showSubtitles = false; showTiming = true },
+        canDelete = { subs?.canDelete(it) == true },
+        onDelete = { index -> subs?.let { s -> scope.launch { s.deleteFor(appContext, null, index) } } })
     SubtitleTimingDialog(show = showTiming && subs != null, offsetMs = subs?.offsetMs ?: 0,
         onShift = { subs?.shift(it) }, onDismiss = { showTiming = false })
     OnlineSubtitlesDialog(show = showOnline, isSearching = searching, status = downloadStatus,

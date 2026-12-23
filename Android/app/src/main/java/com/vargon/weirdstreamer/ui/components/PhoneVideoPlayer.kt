@@ -226,6 +226,7 @@ fun PhoneVideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -
     }
 
     var showSubtitleMenu by remember { mutableStateOf(false) }
+    var deletingSubtitle by remember { mutableStateOf<Pair<String?, String>?>(null) } // a downloaded one's key and label, asked about
     var showAudioMenu by remember { mutableStateOf(false) }
     var showTiming by remember { mutableStateOf(false) }
     var showSubtitleSearch by remember { mutableStateOf(false) }
@@ -939,8 +940,16 @@ fun PhoneVideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -
                                     val index = i - 1
                                     DropdownMenuItem(
                                         text = { Text(label) },
-                                        trailingIcon = if (index == subs.selected) {
-                                            { Icon(Icons.Default.Check, contentDescription = "Selected") }
+                                        trailingIcon = if (index == subs.selected || subs.canDelete(index)) {
+                                            {
+                                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                                    if (index == subs.selected) Icon(Icons.Default.Check, contentDescription = "Selected")
+                                                    if (subs.canDelete(index)) IconButton(onClick = {
+                                                        showSubtitleMenu = false
+                                                        deletingSubtitle = subs.tracks[index].key to label
+                                                    }) { Icon(Icons.Default.Delete, contentDescription = "Delete $label") }
+                                                }
+                                            }
                                         } else null,
                                         onClick = {
                                             showSubtitleMenu = false
@@ -1292,6 +1301,21 @@ fun PhoneVideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -
             onAngle = { a -> showDiscSheet = false; discAngle = a },
             onAudio = { a -> showDiscSheet = false; discAudio = a },
             onSubtitle = { sub -> showDiscSheet = false; discSubtitle = sub; serverSubs?.select(sub) } // drawn: no restart
+        )
+    }
+
+    deletingSubtitle?.let { (key, label) ->
+        AlertDialog(
+            onDismissRequest = { deletingSubtitle = null },
+            title = { Text("Delete this subtitle?") },
+            text = { Text("$label\n\nIt's deleted for everyone.") },
+            confirmButton = {
+                PhoneButton(onClick = {
+                    deletingSubtitle = null
+                    serverSubs?.let { subs -> scope.launch { subs.deleteFor(context, subtitleVideo, subs.tracks.indexOfFirst { it.key == key }) } }
+                }, destructive = true) { Text("Delete") }
+            },
+            dismissButton = { PhoneSecondaryButton(onClick = { deletingSubtitle = null }) { Text("Cancel") } },
         )
     }
 

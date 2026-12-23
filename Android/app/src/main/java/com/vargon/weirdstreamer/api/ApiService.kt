@@ -125,6 +125,10 @@ interface ApiService {
     @POST("/api/media/subtitles/download")
     suspend fun downloadSubtitle(@Body request: SubtitleDownloadRequest): Response<SubtitleDownload>
 
+    /** Deletes a downloaded subtitle (its track's key), for everyone; answers with the video's tracks now. */
+    @DELETE("/api/media/subtitles/download")
+    suspend fun deleteSubtitle(@Query("path") path: String, @Query("key") key: String): Response<SubtitleDownload>
+
     // Server administration (admins), as in the web UI's Settings. The config is kept as raw
     // JSON, so fields this app doesn't edit go back to the server untouched.
     @GET("/api/config")

@@ -200,6 +200,39 @@ func Store(root, videoPath string, r Result, data []byte) (Track, error) {
 		HearingImpaired: r.HearingImpaired, Source: SourceDownload, FileID: r.FileID}, nil
 }
 
+// Remove deletes a video's downloaded subtitle (one Downloaded listed). It's off the list even if
+// its file can't be deleted (Windows, while ffmpeg reads it): the error says so.
+func Remove(root, videoPath string, fileID int) error {
+	if root == "" {
+		return fmt.Errorf("no subtitlePath is configured")
+	}
+	dir := storeDir(root, videoPath)
+	idx := readIndex(dir)
+	var gone []string
+	kept := []storedSubtitle{}
+	for _, d := range idx.Downloads {
+		if d.FileID == fileID {
+			gone = append(gone, d.File)
+		} else {
+			kept = append(kept, d)
+		}
+	}
+	if len(gone) == 0 {
+		return nil
+	}
+	idx.Downloads = kept
+	b, _ := json.MarshalIndent(idx, "", "  ")
+	if err := os.WriteFile(filepath.Join(dir, "index.json"), b, 0o644); err != nil {
+		return err
+	}
+	for _, file := range gone {
+		if err := os.Remove(filepath.Join(dir, file)); err != nil && !os.IsNotExist(err) {
+			return err
+		}
+	}
+	return nil
+}
+
 // Charset is the character set to read a subtitle file in: UTF-8, else Windows-1252 (what most
 // older SRT files are in).
 func Charset(path string) string {

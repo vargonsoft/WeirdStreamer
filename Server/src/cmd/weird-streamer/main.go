@@ -346,6 +346,7 @@ func serve(parent context.Context) {
 	api.HandleFunc("/media/subtitle-font", mediaHandler.GetSubtitleFont).Methods("POST")
 	api.HandleFunc("/media/subtitles/search", mediaHandler.SearchSubtitles).Methods("GET")
 	api.HandleFunc("/media/subtitles/download", mediaHandler.DownloadSubtitle).Methods("POST")
+	api.HandleFunc("/media/subtitles/download", mediaHandler.DeleteSubtitle).Methods("DELETE")
 	api.HandleFunc("/downloads/options", mediaHandler.DownloadOptions).Methods("GET")
 	api.HandleFunc("/downloads", mediaHandler.CreateDownload).Methods("POST")
 	api.HandleFunc("/downloads/{id}", mediaHandler.GetDownload).Methods("GET")

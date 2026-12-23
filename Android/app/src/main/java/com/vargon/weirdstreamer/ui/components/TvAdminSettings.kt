@@ -248,7 +248,7 @@ internal fun TvConfirmDialog(title: String, text: String, confirm: String, onDis
     LaunchedEffect(Unit) { runCatching { cancel.requestFocus() } }
     TvDialogFrame(title, onDismiss, width = 560) {
         TvNote(text)
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+        Row(Modifier.fillMaxWidth().okAfterFreshPress(), horizontalArrangement = Arrangement.End) {
             TvSecondaryButton(onClick = onDismiss, modifier = Modifier.focusRequester(cancel)) { Text("Cancel") }
             Spacer(Modifier.width(8.dp))
             Button(shape = tvButtonShape(), colors = tvButtonColors(), onClick = { onDismiss(); onConfirm() }) { Text(confirm) }

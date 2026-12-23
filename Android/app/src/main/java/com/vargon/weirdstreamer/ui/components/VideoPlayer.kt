@@ -1109,7 +1109,9 @@ fun VideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -> Uni
             if (!isDisc) SubtitleMemory.set(context, subtitleVideo, it, subtitleLabels.getOrNull(it))
         }, onDownloadRequested = if (serverSubs == null || isDisc) null else ({ showSubtitleDialog = false; showDownloadDialog = true; searchSubtitlesOnline() }),
             timing = serverSubs?.takeIf { it.selectedTrack?.text == true }?.let { subtitleOffsetText(it.offsetMs) },
-            onTiming = { showSubtitleDialog = false; showTimingDialog = true })
+            onTiming = { showSubtitleDialog = false; showTimingDialog = true },
+            canDelete = { serverSubs?.canDelete(it) == true && !isDisc },
+            onDelete = { index -> serverSubs?.let { subs -> scope.launch { subs.deleteFor(context, subtitleVideo, index) } } })
         SubtitleTimingDialog(show = showTimingDialog && serverSubs != null, offsetMs = serverSubs?.offsetMs ?: 0,
             onShift = { serverSubs?.shift(it) }, onDismiss = { showTimingDialog = false })
         OnlineSubtitlesDialog(show = showDownloadDialog, isSearching = isSearchingSubtitles, status = downloadStatus,

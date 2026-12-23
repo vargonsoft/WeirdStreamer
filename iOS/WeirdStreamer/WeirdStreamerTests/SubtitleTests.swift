@@ -77,6 +77,29 @@ struct SubtitleTests {
         ])
     }
 
+    /// Deleting a download moves the ones after it up: the track in use stays on, or goes off if it was that one.
+    @MainActor @Test func deletedTrack() throws {
+        let all = try tracks("""
+        [{"index":0,"codec":"subrip","text":true,"key":"stream:0"},
+         {"index":1,"codec":"subrip","text":true,"external":"opensubtitles","key":"file:a"},
+         {"index":2,"codec":"subrip","text":true,"external":"opensubtitles","key":"file:b"}]
+        """)
+        let left = try tracks("""
+        [{"index":0,"codec":"subrip","text":true,"key":"stream:0"},
+         {"index":1,"codec":"subrip","text":true,"external":"opensubtitles","key":"file:b"}]
+        """)
+        let subs = ServerSubtitles(client: nil, path: "lib/video.mkv")
+        subs.setTracks(all)
+        subs.select(2)
+        subs.replaceTracks(left)
+        #expect(subs.selected == 1)
+        subs.setTracks(all)
+        subs.select(1)
+        subs.replaceTracks(left)
+        #expect(subs.selected == -1)
+        #expect(!subs.canDelete(1)) // no server
+    }
+
     @Test func audioTrackLabels() throws {
         let audio = try ServerClient.decode([AudioTrackInfo].self, from: Data("""
         [{"index":0,"codec":"eac3","channels":6,"language":"eng","title":"Commentary","default":true},

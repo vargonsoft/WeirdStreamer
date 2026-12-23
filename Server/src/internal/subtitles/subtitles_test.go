@@ -100,6 +100,22 @@ func TestStoreAndDownloaded(t *testing.T) {
 	if len(Downloaded(root, video+"x")) != 0 {
 		t.Error("another video's downloads")
 	}
+	// Deleting one leaves the others.
+	if _, err := Store(root, video, Result{FileID: 43, Language: "fr", Release: "Other"}, []byte("x")); err != nil {
+		t.Fatal(err)
+	}
+	if err := Remove(root, video, 42); err != nil {
+		t.Fatal(err)
+	}
+	if left := Downloaded(root, video); len(left) != 1 || left[0].FileID != 43 {
+		t.Errorf("after Remove: %+v", left)
+	}
+	if _, err := os.Stat(got[0].Path); !os.IsNotExist(err) {
+		t.Error("the deleted subtitle's file is still there")
+	}
+	if err := Remove(root, video, 42); err != nil {
+		t.Errorf("one already gone: %v", err)
+	}
 	if _, err := Store("", video, r, nil); err == nil {
 		t.Error("no subtitlePath: want an error")
 	}

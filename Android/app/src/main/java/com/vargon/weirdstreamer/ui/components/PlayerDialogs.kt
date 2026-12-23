@@ -14,6 +14,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Search
 import java.util.Locale
@@ -209,8 +210,12 @@ fun SubtitleDialog(
     // The text track's timing ("In sync", "250 ms earlier"), which opens the timing panel; null: none
     timing: String? = null,
     onTiming: () -> Unit = {},
+    // Downloaded subtitles: the trash button beside one (Right), or holding OK on it, asks, then deletes it
+    canDelete: (Int) -> Boolean = { false },
+    onDelete: (Int) -> Unit = {},
 ) {
     if (!show) return
+    var deleting by remember { mutableStateOf<Pair<Int, String>?>(null) }
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(
@@ -238,7 +243,8 @@ fun SubtitleDialog(
 
                 // The row the remote is on fills white; the subtitle in use has a check.
                 val currentRequester = remember { FocusRequester() }
-                LaunchedEffect(Unit) { runCatching { currentRequester.requestFocus() } }
+                // Again when one is deleted: the row the remote was on is gone.
+                LaunchedEffect(availableSubtitles.size) { runCatching { currentRequester.requestFocus() } }
                 if (availableSubtitles.isNotEmpty()) {
                     Text(
                         text = "Available Subtitles",
@@ -258,8 +264,15 @@ fun SubtitleDialog(
                         SubtitleRow("None", selected = selectedSubtitleIndex == -1,
                             requester = if (selectedSubtitleIndex == -1) currentRequester else null) { onSubtitleSelected(-1) }
                         availableSubtitles.forEachIndexed { index, subtitle ->
-                            SubtitleRow(subtitle, selected = selectedSubtitleIndex == index,
-                                requester = if (selectedSubtitleIndex == index) currentRequester else null) { onSubtitleSelected(index) }
+                            val delete = if (canDelete(index)) ({ deleting = index to subtitle }) else null
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Box(Modifier.weight(1f)) {
+                                    SubtitleRow(subtitle, selected = selectedSubtitleIndex == index,
+                                        requester = if (selectedSubtitleIndex == index) currentRequester else null,
+                                        onHold = delete) { onSubtitleSelected(index) }
+                                }
+                                delete?.let { DeleteButton("Delete $subtitle", it) }
+                            }
                         }
                     }
 
@@ -289,6 +302,10 @@ fun SubtitleDialog(
                 }
             }
         }
+    }
+    deleting?.let { (index, label) ->
+        TvConfirmDialog("Delete this subtitle?", "$label\n\nIt's deleted for everyone.", "Delete",
+            onDismiss = { deleting = null }) { onDelete(index) }
     }
 }
 
@@ -435,6 +452,7 @@ private fun SubtitleRow(
     requester: FocusRequester?,
     icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
     detail: String? = null,
+    onHold: (() -> Unit)? = null,
     onClick: () -> Unit
 ) {
     var focused by remember { mutableStateOf(false) }
@@ -452,6 +470,7 @@ private fun SubtitleRow(
             )
             .then(if (requester != null) Modifier.focusRequester(requester) else Modifier)
             .onFocusChanged { focused = it.hasFocus }
+            .onHoldOk(onHold)
             .clickable(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -468,6 +487,23 @@ private fun SubtitleRow(
         if (selected) {
             Icon(Icons.Default.Check, contentDescription = "In use", tint = content, modifier = Modifier.size(24.dp))
         }
+    }
+}
+
+/** The trash button at the end of a downloaded subtitle's row; white with the remote on it, as the rows. */
+@Composable
+private fun DeleteButton(description: String, onClick: () -> Unit) {
+    var focused by remember { mutableStateOf(false) }
+    Box(
+        Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(if (focused) Color.White else Color.Gray.copy(alpha = 0.2f))
+            .onFocusChanged { focused = it.hasFocus }
+            .clickable(onClick = onClick)
+            .padding(12.dp)
+    ) {
+        Icon(Icons.Default.Delete, contentDescription = description, tint = if (focused) Color.Black else Color.White,
+            modifier = Modifier.size(24.dp))
     }
 }
 

@@ -30,9 +30,12 @@ func addExternalSubtitles(c *media.Codecs, tracks []subtitles.Track) {
 	for _, t := range tracks {
 		c.Subtitles = append(c.Subtitles, media.SubtitleCodec{Index: len(c.Subtitles), Codec: t.Codec,
 			Language: t.Language, Title: t.Title, Forced: t.Forced, Text: true, External: t.Source,
-			HearingImpaired: t.HearingImpaired, Key: "file:" + config.CacheKey(t.Path)[:16]})
+			HearingImpaired: t.HearingImpaired, Key: subtitleFileKey(t)})
 	}
 }
+
+// subtitleFileKey names a subtitle file whatever its place in the list.
+func subtitleFileKey(t subtitles.Track) string { return "file:" + config.CacheKey(t.Path)[:16] }
 
 // addSubtitleOffsets keys the video's own tracks and adds each track's timing correction.
 func (h *MediaHandler) addSubtitleOffsets(path string, c *media.Codecs) {
@@ -185,21 +188,70 @@ func (h *MediaHandler) DownloadSubtitle(w http.ResponseWriter, r *http.Request) 
 		log.Printf("[SUBTITLES] Downloaded %q (%s) for %s; %d downloads left today", req.Result.Release,
 			req.Result.Language, t.path, q.Remaining)
 	}
-	codecs, err := media.ProbeCodecs(t.path)
-	if err != nil {
-		codecs = &media.Codecs{}
-	}
-	own := len(codecs.Subtitles)
-	external := externalSubtitles(t.path)
-	addExternalSubtitles(codecs, external)
-	h.addSubtitleOffsets(t.path, codecs)
+	tracks, external := h.subtitleTracks(t.path)
 	index := -1
 	for i, tr := range external {
 		if tr.Source == subtitles.SourceDownload && tr.FileID == req.Result.FileID {
-			index = own + i
+			index = len(tracks) - len(external) + i
 		}
 	}
-	respondJSON(w, http.StatusOK, map[string]any{"subtitles": codecs.Subtitles, "index": index, "quota": quota})
+	respondJSON(w, http.StatusOK, map[string]any{"subtitles": tracks, "index": index, "quota": quota})
+}
+
+// subtitleTracks lists a video's subtitle tracks as the codecs report does, and the files among
+// them, which come last.
+func (h *MediaHandler) subtitleTracks(path string) ([]media.SubtitleCodec, []subtitles.Track) {
+	codecs, err := media.ProbeCodecs(path)
+	if err != nil {
+		codecs = &media.Codecs{}
+	}
+	external := externalSubtitles(path)
+	addExternalSubtitles(codecs, external)
+	h.addSubtitleOffsets(path, codecs)
+	if codecs.Subtitles == nil {
+		codecs.Subtitles = []media.SubtitleCodec{}
+	}
+	return codecs.Subtitles, external
+}
+
+// DeleteSubtitle deletes a subtitle downloaded for a video, for everyone, with its timing correction
+// (DELETE /api/media/subtitles/download?path=<base64 path>&key=<the track's key>). Answers
+// {"subtitles": the video's subtitle tracks now}, also when it was already gone. Files beside the
+// video are never deleted.
+func (h *MediaHandler) DeleteSubtitle(w http.ResponseWriter, r *http.Request) {
+	t, ok := h.resolveTarget(w, r, r.URL.Query().Get("path"), "")
+	if !ok || !h.subtitleTarget(w, t) {
+		return
+	}
+	key := r.URL.Query().Get("key")
+	if !strings.HasPrefix(key, "file:") {
+		respondError(w, http.StatusBadRequest, "Only downloaded subtitles can be deleted")
+		return
+	}
+	lock, _ := downloadLocks.LoadOrStore(t.path, &sync.Mutex{})
+	lock.(*sync.Mutex).Lock()
+	defer lock.(*sync.Mutex).Unlock()
+
+	for _, tr := range externalSubtitles(t.path) {
+		if subtitleFileKey(tr) != key {
+			continue
+		}
+		if tr.Source != subtitles.SourceDownload {
+			respondError(w, http.StatusBadRequest, "Only downloaded subtitles can be deleted")
+			return
+		}
+		if err := subtitles.Remove(config.GlobalConfig.Media.SubtitlePath, t.path, tr.FileID); err != nil {
+			log.Printf("[SUBTITLES] Failed to delete a download of %s: %v", t.path, err)
+			respondError(w, http.StatusInternalServerError, "Could not delete the subtitle")
+			return
+		}
+		if err := h.db.SetSubtitleOffset(clientPath(t.path), key, 0); err != nil {
+			log.Printf("[SUBTITLES] Failed to forget a deleted subtitle's timing: %v", err)
+		}
+		log.Printf("[SUBTITLES] Deleted the download %q (%s) of %s", tr.Title, tr.Language, t.path)
+	}
+	tracks, _ := h.subtitleTracks(t.path)
+	respondJSON(w, http.StatusOK, map[string]any{"subtitles": tracks})
 }
 
 func hasDownload(root, path string, fileID int) bool {
