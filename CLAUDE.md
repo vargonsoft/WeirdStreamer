@@ -702,7 +702,8 @@ destination that isn't connected, or a failed install, makes it exit non-zero.
     kept per video in `AudioMemory` (`TrackMemory`, like `SubtitleMemory`). The original plays a
     track the device decodes itself (`selectAudioTrack`: a `TrackSelectionOverride` on the
     player's audio groups, which are in the server's order; if their number differs, the server
-    plays it); one it can't decode switches to Compatibility (Auto). Server streams carry
+    plays it; while playing, the player is stopped and prepared again at the same place for it, since changing
+    the track in place opens the new sound output before the old one has closed, which can hang AC-3 sent over HDMI); one it can't decode switches to Compatibility (Auto). Server streams carry
     `audio=N` (`trackQuery`), and the audio ladder works from that track.
 - **Phone player** (`PhoneVideoPlayer.kt`, ExoPlayer):
   - Same transcode menu (a dropdown) and fallback to Compatibility (Auto) as the TV.

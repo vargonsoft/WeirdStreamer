@@ -287,6 +287,10 @@ fun unplayableSide(tracks: androidx.media3.common.Tracks): FailedSide? = when {
  * Has the player play the original file's audio track [index] (the server's index among the file's
  * audio tracks; -1: the player's own choice). The player lists a file's audio tracks in the order
  * the server does; when it sees another number of them, nothing changes and this returns false.
+ *
+ * Another track chosen while one is playing starts the player again at the same place. Changing it in
+ * place, ExoPlayer opens the new sound output while the old one is still closing, and with audio sent
+ * as it is over HDMI (AC-3) that can leave the player waiting for the output for good, with no error.
  */
 fun selectAudioTrack(player: androidx.media3.common.Player, index: Int, serverCount: Int): Boolean {
     val params = player.trackSelectionParameters.buildUpon().clearOverridesOfType(C.TRACK_TYPE_AUDIO)
@@ -296,7 +300,15 @@ fun selectAudioTrack(player: androidx.media3.common.Player, index: Int, serverCo
     }
     val groups = player.currentTracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }
     if (groups.size != serverCount || index >= groups.size) return false
+    val restart = player.playbackState == androidx.media3.common.Player.STATE_READY && !groups[index].isSelected
+    if (restart) player.stop() // keeps the video, the position and whether it's playing
     player.trackSelectionParameters = params
         .setOverrideForType(androidx.media3.common.TrackSelectionOverride(groups[index].mediaTrackGroup, 0)).build()
+    if (restart) android.os.Handler(player.applicationLooper).postDelayed({
+        if (player.playbackState == androidx.media3.common.Player.STATE_IDLE && player.mediaItemCount > 0) player.prepare()
+    }, OUTPUT_CLOSE_MS)
     return true
 }
+
+/** How long the old sound output gets to close before the player starts again with another audio track. */
+private const val OUTPUT_CLOSE_MS = 300L
