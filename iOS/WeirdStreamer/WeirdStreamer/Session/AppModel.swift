@@ -538,6 +538,12 @@ final class AppModel {
         return setting("guide_marks_watched") == "true"
     }
 
+    /// Where a slow connection gets a smaller stream by itself (Settings, Guide and videos by default; Bandwidth.swift).
+    var adjustBandwidth: AdjustBandwidth {
+        _ = settingsVersion
+        return setting("adjust_bandwidth").flatMap(AdjustBandwidth.init(rawValue:)) ?? .both
+    }
+
     /// Resuming a paused video goes back 5 seconds first (Settings, off by default).
     var rewindOnResume: Bool {
         _ = settingsVersion

@@ -185,6 +185,7 @@ fun PhoneVideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -
     val scope = rememberCoroutineScope()
     val choice = remember(path) { if (isSmbSource || isLocal || isDisc) null else StreamChoice.forStream(path) }
     var originalByHand by remember(path) { mutableStateOf(false) } // plays as it is, even silent
+    var modeByHand by remember(path) { mutableStateOf(false) } // a transcode mode picked: a slow connection doesn't change it
     var switching by remember(path) { mutableStateOf(false) }
     var seekJob by remember(path) { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     var transcodeStartOffset by remember { mutableLongStateOf(0L) }
@@ -242,7 +243,10 @@ fun PhoneVideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -
         val c = choice ?: return@LaunchedEffect
         c.load()
         val saved = AudioMemory.get(context, subtitleVideo)?.let { AudioMemory.resolve(it, audioLabels(c.audioTracks)) } ?: c.preferredTrack
+        // a connection too slow for the file a while ago: a size that fits
+        val size = if (viewModel.adjustBandwidth.videos) Bandwidth.startSize(path, c.fileRate) else null
         when {
+            size != null -> chooseTranscode(size, track = saved)
             tooBigToDecode -> chooseTranscode(1, track = saved)
             saved < 0 -> {}
             c.originalPlays(context, saved) -> c.chooseForOriginal(saved)
@@ -538,6 +542,21 @@ fun PhoneVideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -
                 viewModel.reportPlayback(path, position, paused = true, discTitle = discInfo.progressTitle(discTitle))
             }
             exoPlayer.release()
+        }
+    }
+
+    // A connection that can't keep up: on from here in a size that fits, unless the mode was picked by hand.
+    WatchBandwidth(exoPlayer, viewModel.adjustBandwidth.videos && !isSmbSource && !isLocal && !modeByHand) { slow ->
+        val mode = transcodeModes[transcodeModeIndex]
+        val rate = if (!enableTranscode || choice?.copiesVideo == true) choice?.fileRate ?: 0 else mode.rate
+        val speed = slow.ratio?.let { (it * rate).toLong() }?.takeIf { it > 0 }
+        val size = Bandwidth.smaller(transcodeModeIndex, rate, speed)
+        if (size != null && !switching) {
+            Bandwidth.remember(path, size, speed)
+            switching = true
+            chooseTranscode(size)
+            android.widget.Toast.makeText(context, "Slow connection. Switching to ${transcodeModes[size].name}.",
+                android.widget.Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -885,6 +904,7 @@ fun PhoneVideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -
                                         onClick = {
                                             showTranscodeMenu = false
                                             lastInteractionTime = System.currentTimeMillis()
+                                            modeByHand = true
                                             if (index != transcodeModeIndex) {
                                                 if (mode.isOriginal) { originalByHand = true; choice?.clear(); chooseTranscodeMode(index) }
                                                 else chooseTranscode(index)

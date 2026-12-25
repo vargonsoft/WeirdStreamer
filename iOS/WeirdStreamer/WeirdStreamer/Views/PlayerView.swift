@@ -17,6 +17,8 @@ struct TranscodeMode: Hashable {
     var safe = false
     var bitrate: String? = nil
     var resolution: String? = nil
+    var rate: Double = 0     // the most a size's stream takes of the connection, in bits a second, its audio too
+    var stereo = false       // too small for surround audio
 
     static let all: [TranscodeMode] = [
         .init(name: "Original", isOriginal: true),
@@ -25,9 +27,11 @@ struct TranscodeMode: Hashable {
         .init(name: "Quality -20%", bitrate: "80%"),
         .init(name: "Quality -35%", bitrate: "65%"),
         .init(name: "Quality -50%", bitrate: "50%"),
-        .init(name: "720p", resolution: "720"),
-        .init(name: "480p", resolution: "480"),
-        .init(name: "360p", resolution: "360"),
+        // The sizes, for slow connections: Bandwidth.swift picks among them by itself. Android's and the web's are the same.
+        .init(name: "1080p", bitrate: "5000k", resolution: "1080", rate: 5_640_000),
+        .init(name: "720p", bitrate: "2500k", resolution: "720", rate: 3_140_000),
+        .init(name: "480p", bitrate: "1200k", resolution: "480", rate: 1_392_000, stereo: true),
+        .init(name: "360p", bitrate: "600k", resolution: "360", rate: 792_000, stereo: true),
     ]
 }
 
@@ -79,6 +83,10 @@ final class PlaybackModel {
     @ObservationIgnored private(set) var download: Download?
     @ObservationIgnored private var originalByHand = false
     @ObservationIgnored private var videoFailed = false
+    @ObservationIgnored private var modeByHand = false // a transcode mode picked: a slow connection doesn't change it
+    @ObservationIgnored private var slowTask: Task<Void, Never>?
+    /// What a slow connection just changed, to say over the picture.
+    var slowNote: String?
     @ObservationIgnored private var timeToken: Any?
     @ObservationIgnored private var observations: [NSKeyValueObservation] = []
     @ObservationIgnored private var endToken: NSObjectProtocol?
@@ -141,6 +149,7 @@ final class PlaybackModel {
             return
         }
         guard let client = model.client else { failure = "Not signed in."; return }
+        watchBandwidth()
         let encoded = ServerClient.encodePath(request.path)
         if isDisc {
             // A disc: its titles, then the main one transcoded (a disc can't play as it is).
@@ -175,6 +184,11 @@ final class PlaybackModel {
         }
         // As Android: the original unless this phone can't play it, then Compatibility (Auto).
         modeIndex = originalPlays() ? 0 : 1
+        // A connection too slow for the file a while ago: a size that fits.
+        if model.adjustBandwidth.forVideos,
+           let size = Bandwidth.startSize(server: client.baseURL.absoluteString, rate: codecs?.bitrate ?? 0) {
+            modeIndex = size
+        }
         await open(at: request.startAt)
         Task {
             if let info: TrickplayInfo = try? await client.get("/api/media/trickplay", query: [("path", encoded)]) {
@@ -199,6 +213,28 @@ final class PlaybackModel {
         if let a = defaultAudio()?.codec?.lowercased(), !playableAudio.contains(a) { return false }
         if choosesOtherAudio { return false } // another track comes from the server
         return true
+    }
+
+    /// A connection that can't keep up: on from here in a size that fits, unless the mode was picked by hand.
+    private func watchBandwidth() {
+        slowTask?.cancel()
+        slowTask = Task { [weak self] in
+            var watch = SlowWatch()
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(500))
+                guard let self, !Task.isCancelled else { return }
+                guard let model = self.model, model.adjustBandwidth.forVideos, !self.modeByHand,
+                      let slow = watch.tick(self.player) else { continue }
+                let server = model.client?.baseURL.absoluteString ?? ""
+                let rate = self.mode.isOriginal || self.copiesVideo ? self.codecs?.bitrate ?? 0 : self.mode.rate
+                let speed = slow.ratio.flatMap { rate > 0 ? $0 * rate : nil }
+                guard let size = Bandwidth.smaller(than: self.modeIndex, rate: rate, speed: speed) else { continue }
+                Bandwidth.remember(server: server, size: size, speed: speed)
+                self.modeIndex = size
+                self.slowNote = "Slow connection. Switching to \(TranscodeMode.all[size].name)."
+                await self.open(at: self.position)
+            }
+        }
     }
 
     private func defaultAudio() -> AudioTrackInfo? {
@@ -231,7 +267,7 @@ final class PlaybackModel {
             var parts = ["transcode=1"]
             if let b = mode.bitrate { parts.append("bitrate=\(b)") }
             if let r = mode.resolution { parts.append("resolution=\(r)") }
-            parts.append(mode.safe ? "audiocodec=aac&channels=2" : "audiocodec=aac")
+            parts.append(mode.safe || mode.stereo ? "audiocodec=aac&channels=2" : "audiocodec=aac")
             parts.append("title=\(discTitle)&angle=\(discAngle)&audio=\(discAudio)") // subtitles drawn over it
             if start > 0 { parts.append("start=" + String(format: "%.2f", start)) }
             copiesVideo = false
@@ -250,7 +286,7 @@ final class PlaybackModel {
             if let b = mode.bitrate { parts.append("bitrate=\(b)") }
             if let r = mode.resolution { parts.append("resolution=\(r)") }
         }
-        if mode.safe {
+        if mode.safe || mode.stereo {
             parts.append("audiocodec=aac&channels=2")
         } else {
             parts.append(keepsAudio ? "audiocodec=copy" : "audiocodec=aac")
@@ -424,6 +460,7 @@ final class PlaybackModel {
     }
 
     func chooseMode(_ index: Int) {
+        modeByHand = true
         guard index != modeIndex, !(isDisc && TranscodeMode.all[index].isOriginal) else { return }
         if TranscodeMode.all[index].isOriginal { originalByHand = true }
         modeIndex = index
@@ -509,7 +546,7 @@ final class PlaybackModel {
         let channels = ch >= 8 ? " 7.1" : (ch >= 6 ? " 5.1" : "")
         let kept = "original" + (track?.codec.map { " (\($0.uppercased())\(channels))" } ?? "")
         if mode.isOriginal { return codecs.video == nil ? nil : "Video: original · Audio: \(kept)" }
-        let audio = mode.safe ? "converted to stereo" : (keepsAudio ? kept : "converted to AAC")
+        let audio = mode.safe || mode.stereo ? "converted to stereo" : (keepsAudio ? kept : "converted to AAC")
         return "Video: " + (copiesVideo ? "copied" : "transcoded to H.264") + " · Audio: " + audio
     }
 
@@ -598,6 +635,7 @@ final class PlaybackModel {
     }
 
     func stop() {
+        slowTask?.cancel()
         report(paused: true, ended: false)
         tearDownItem()
         player.pause()
@@ -733,6 +771,13 @@ struct PlayerView: View {
 
             if showControls { controls.transition(.opacity) }
 
+            if let note = playback.slowNote {
+                SwipeIndicatorView(indicator: .seek(note)).allowsHitTesting(false)
+                    .task(id: note) {
+                        try? await Task.sleep(for: .seconds(4))
+                        if !Task.isCancelled { playback.slowNote = nil }
+                    }
+            }
             if let swipeIndicator {
                 SwipeIndicatorView(indicator: swipeIndicator).allowsHitTesting(false)
             }

@@ -168,6 +168,15 @@ class MediaViewModel(application: Application) : AndroidViewModel(application) {
     /** Seconds the TV player waits, paused, at an HDR or Dolby Vision video's start while the TV goes into HDR (0: none). */
     val hdrStartDelay: Int get() = if (hdrStartDelayOn) hdrStartDelaySeconds else 0
 
+    /** Where a slow connection gets a smaller stream by itself (Bandwidth.kt). */
+    var adjustBandwidth by mutableStateOf(com.vargon.weirdstreamer.ui.components.AdjustBandwidth.of(credentialManager.getAdjustBandwidth()))
+        private set
+
+    fun updateAdjustBandwidth(choice: com.vargon.weirdstreamer.ui.components.AdjustBandwidth) {
+        adjustBandwidth = choice
+        credentialManager.setAdjustBandwidth(choice.id)
+    }
+
     /** The Guide marks a show watched when it plays to its end on the channel you're watching (off by default). */
     var guideMarksWatched by mutableStateOf(credentialManager.getGuideMarksWatched())
         private set

@@ -913,9 +913,12 @@ const TRANSCODE_MODES = [
     { id: 'q80', name: 'Quality −20%', bitrate: '80%' },
     { id: 'q65', name: 'Quality −35%', bitrate: '65%' },
     { id: 'q50', name: 'Quality −50%', bitrate: '50%' },
-    { id: '720', name: '720p', resolution: '720' },
-    { id: '480', name: '480p', resolution: '480' },
-    { id: '360', name: '360p', resolution: '360' },
+    // The sizes, for slow connections (bandwidth.js picks among them by itself): rate is the most each takes, in
+    // bits a second, its audio too; stereo: too small for surround audio. The apps' are the same.
+    { id: '1080', name: '1080p', bitrate: '5000k', resolution: '1080', rate: 5640000 },
+    { id: '720', name: '720p', bitrate: '2500k', resolution: '720', rate: 3140000 },
+    { id: '480', name: '480p', bitrate: '1200k', resolution: '480', rate: 1392000, stereo: true },
+    { id: '360', name: '360p', bitrate: '600k', resolution: '360', rate: 792000, stereo: true },
 ];
 
 // The file playing: { item, codecs, duration, offset, audio, subtitle, mode, encode, failed,
@@ -957,6 +960,12 @@ async function playVideo(item, forceTranscode = false, startAt = 0, fromFolder =
     if (p.codecs) {
         if (p.codecs.duration) p.duration = p.codecs.duration;
         restoreTracks(p);
+        // a connection too slow for the file a while ago: a size that fits
+        const size = !forceTranscode && adjustsBandwidth('videos') && startingSize(TRANSCODE_MODES, p.codecs.bitrate || 0);
+        if (size) {
+            p.mode = size.id;
+            p.slow = true;
+        }
     }
     renderFileControls();
     loadFileStream(startAt);
@@ -1308,6 +1317,7 @@ function surroundOutput() {
 function audioSteps(p) {
     if (p.mode === 'safe') return ['stereo'];
     const mode = TRANSCODE_MODES.find(m => m.id === p.mode) || TRANSCODE_MODES[0];
+    if (mode.stereo) return ['stereo'];
     const track = audioTrack(p), steps = [];
     const big = (mode.bitrate || mode.resolution) && track && ['flac', 'dts'].includes(track.codec);
     if (track && !big && KEPT_AUDIO.includes(track.codec) && browserPlaysAudio(track)) steps.push('copy');
@@ -1335,7 +1345,7 @@ function streamNote(p) {
         return '';
     }
     const problem = originalProblem(p.codecs);
-    const why = p.failed ? 'This browser couldn’t play the original. '
+    const why = p.slow ? 'Smaller for a slow connection. ' : p.failed ? 'This browser couldn’t play the original. '
         : problem ? `This browser can’t play ${problem}. ` : '';
     const step = audioStep(p);
     const audio = step.label ? `converted to ${step.label}` : `original${track ? ` (${audioName(track)})` : ''}`;
@@ -1473,6 +1483,33 @@ async function onPlayerError() {
     p.failed = true;
     renderFileControls();
     loadFileStream(at);
+}
+
+// The connection can't keep up with what plays: on from here in a size that fits (bandwidth.js), unless the
+// mode was picked by hand.
+function onSlowConnection(slow) {
+    if (!adjustsBandwidth('videos')) return;
+    const p = player, d = disc && disc.info ? disc : null;
+    if (!d && (!p || p.byHand)) return;
+    const current = d ? d.size || 'auto' : p.mode;
+    const mode = TRANSCODE_MODES.find(m => m.id === current);
+    const rate = p && !d && (playsOriginalFile(p) || copiesVideo(p)) ? (p.codecs && p.codecs.bitrate) || 0 : mode.rate || 0;
+    const speed = slow.ratio ? slow.ratio * rate : 0;
+    const size = smallerSize(TRANSCODE_MODES, current, rate, speed);
+    if (!size) return;
+    rememberSlowConnection(size, speed);
+    const at = videoPlayer.currentTime > 0 ? playerPosition() : d ? d.offset : p.start;
+    if (d) {
+        d.size = size.id;
+        loadDiscStream(at);
+    } else {
+        p.mode = size.id;
+        p.slow = true;
+        p.audioStep = 0;
+        renderFileControls();
+        loadFileStream(at);
+    }
+    showPlayerNote(`Slow connection. Switching to ${size.name}.`);
 }
 
 // Moves playback to t seconds into the file (the disc title): within what has arrived, the
@@ -2548,6 +2585,8 @@ function loadDiscStream(start) {
     disc.offset = Math.max(0, Math.min(start, Math.max(t.duration - 1, 0)));
     let url = api.getStreamUrl(disc.item.path, true) +
         `&title=${t.number}&angle=${disc.angle}&audio=${disc.audio}`;
+    const size = TRANSCODE_MODES.find(m => m.id === disc.size); // a slow connection's
+    if (size) url += `&bitrate=${size.bitrate}&resolution=${size.resolution}`;
     if (disc.offset > 0) url += `&start=${disc.offset.toFixed(2)}`;
     attachStream(url, disc.item);
     restartSubtitles(disc.offset); // read as this stream reads the disc, from where it starts
@@ -2781,6 +2820,11 @@ function setupPlaybackSettings() {
     box.onchange = () => {
         try { localStorage.setItem('rewindOnResume', String(box.checked)); } catch (e) { /* not kept */ }
     };
+    const bandwidth = document.getElementById('adjust-bandwidth');
+    bandwidth.value = bandwidthSetting();
+    bandwidth.onchange = () => {
+        try { localStorage.setItem('adjustBandwidth', bandwidth.value); } catch (e) { /* not kept */ }
+    };
     const theme = document.getElementById('theme-music');
     theme.checked = themeMusicOn();
     theme.onchange = () => {
@@ -2899,11 +2943,16 @@ function resumePlayback() {
 // A seek's "−0:05 / 0:41" over the picture for a moment: the jump, then where it lands.
 let seekIndicatorTimer = null;
 function showSeekIndicator(delta, target) {
+    showPlayerNote(`${delta < 0 ? '−' : '+'}${clock(Math.abs(delta))} / ${clock(target)}`, 1500);
+}
+
+// A few words over the picture for a moment.
+function showPlayerNote(text, ms = 4000) {
     const el = document.getElementById('player-seek-indicator');
-    el.textContent = `${delta < 0 ? '−' : '+'}${clock(Math.abs(delta))} / ${clock(target)}`;
+    el.textContent = text;
     el.hidden = false;
     clearTimeout(seekIndicatorTimer);
-    seekIndicatorTimer = setTimeout(() => { el.hidden = true; }, 1500);
+    seekIndicatorTimer = setTimeout(() => { el.hidden = true; }, ms);
 }
 
 function updatePlayerButtons() {
@@ -3036,9 +3085,11 @@ function setupPlayerControls() {
         e.preventDefault();
     });
     const on = (id, handler) => document.getElementById(id).addEventListener('change', (e) => handler(e.target.value));
+    watchBandwidth(videoPlayer, onSlowConnection);
     on('player-stream', (mode) => changeFileStream(p => {
         p.mode = mode;
-        p.encode = p.failed = false;
+        p.byHand = true; // a slow connection doesn't change it
+        p.encode = p.failed = p.slow = false;
         p.audioStep = 0;
         // The original as it is: no burned-in subtitles (its audio is the browser's to play).
         if (mode === 'original' && burnsInSubtitles(p)) p.subtitle = -1;

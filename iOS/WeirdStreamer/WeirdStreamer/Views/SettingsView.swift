@@ -154,6 +154,14 @@ struct AppTab: View {
                                              set: { model.setSetting("rewind_on_resume", $0 ? "true" : "false") }))
                         .labelsHidden()
                 }
+                SettingsRow(title: "Automatically adjust for low bandwidth",
+                            detail: "Videos that keep stopping to load switch to a smaller size") {
+                    Picker("Automatically adjust for low bandwidth", selection: Binding(
+                        get: { model.adjustBandwidth }, set: { model.setSetting("adjust_bandwidth", $0.rawValue) })) {
+                        ForEach(AdjustBandwidth.allCases, id: \.self) { Text($0.label).tag($0) }
+                    }
+                    .labelsHidden()
+                }
                 SettingsRow(title: "Mark Guide shows watched",
                             detail: "Shows the Guide plays to the end while you're on that channel are marked watched") {
                     Toggle("", isOn: Binding(get: { model.guideMarksWatched },

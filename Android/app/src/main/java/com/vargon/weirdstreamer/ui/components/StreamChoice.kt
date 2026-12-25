@@ -154,6 +154,9 @@ class StreamChoice(private val api: ApiService, private val encodedPath: String)
     /** The audio track in the account's audio language, if the file has one (the server's pick), else -1. */
     val preferredTrack: Int get() = codecs?.preferredAudio ?: -1
 
+    /** The whole file's bits a second, once the server has said (0: unknown). */
+    val fileRate: Long get() = codecs?.bitrate ?: 0
+
     /** Asks the server for the file's tracks (once). */
     suspend fun load() { codecs() }
 
@@ -182,7 +185,7 @@ class StreamChoice(private val api: ApiService, private val encodedPath: String)
             video.pixFmt in listOf("yuv420p", "yuvj420p")
         val all = when {
             info == null -> emptyList()
-            mode.safe -> listOf(AudioStep.STEREO)
+            mode.safe || mode.stereo -> listOf(AudioStep.STEREO)
             else -> audioLadder(track(track), AudioOutput.current(context), small = mode.bitrate != null || mode.resolution != null)
         }
         val steps = if (failed == FailedSide.AUDIO) all - AudioStep.KEEP else all

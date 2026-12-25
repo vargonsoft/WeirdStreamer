@@ -34,9 +34,13 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Fullscreen
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.VideoSettings
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.ui.unit.sp
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -69,7 +73,7 @@ import kotlinx.coroutines.launch
 
 /**
  * Phone: the Guide. The channel plays at the top (a tap makes it full screen, where a swipe up or
- * down changes channel and a tap shows the controls: Close, Jump to Original and mute), the program's
+ * down changes channel and a tap shows the controls: Close, Jump to Original, Quality and mute), the program's
  * details under it, and the grid below,
  * its half hours scrolling sideways past the channels. A tap on a program shows its details, and
  * on one on now tunes to its channel. Live TV doesn't pause: the speaker button mutes.
@@ -80,7 +84,8 @@ fun PhoneGuideScreen(viewModel: MediaViewModel) {
     val context = LocalContext.current
     val repo = viewModel.guideServer ?: run { viewModel.closeGuide(); return }
     val scope = rememberCoroutineScope()
-    val model = remember { GuideModel(repo, viewModel.guideOpen?.ifEmpty { null }, context.applicationContext, scope) { viewModel.guideMarksWatched } }
+    val model = remember { GuideModel(repo, viewModel.guideOpen?.ifEmpty { null }, context.applicationContext, scope,
+        { viewModel.guideMarksWatched }, { viewModel.adjustBandwidth.guide }) }
     val player = remember { guideExoPlayer(context) }
     LaunchedEffect(Unit) { model.start() }
     DisposableEffect(Unit) {
@@ -129,6 +134,26 @@ fun PhoneGuideScreen(viewModel: MediaViewModel) {
                             }) {
                                 Icon(Icons.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Text("Jump to Original", Modifier.padding(start = 8.dp))
+                            }
+                        }
+                        if (model.hasQuality) {
+                            var choosing by remember { mutableStateOf(false) }
+                            Box {
+                                RoundButton({ choosing = true }) {
+                                    Icon(Icons.Filled.VideoSettings, contentDescription = "Quality: ${model.qualityName}", tint = Color.White)
+                                }
+                                DropdownMenu(expanded = choosing, onDismissRequest = { choosing = false }) {
+                                    // the controls stay while the menu is open
+                                    LaunchedEffect(Unit) { while (true) { touched = System.currentTimeMillis(); kotlinx.coroutines.delay(1000) } }
+                                    GUIDE_QUALITIES.forEach { q ->
+                                        DropdownMenuItem(
+                                            text = { Text(if (q == null && model.quality == null) model.qualityName else q?.let { transcodeModes[it].name } ?: "Automatic") },
+                                            trailingIcon = if (q == model.quality) {
+                                                { Icon(Icons.Filled.Check, contentDescription = "Selected") }
+                                            } else null,
+                                            onClick = { choosing = false; model.chooseQuality(q) })
+                                    }
+                                }
                             }
                         }
                         MuteButton(model)

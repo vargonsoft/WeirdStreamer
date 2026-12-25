@@ -82,7 +82,8 @@ fun TvGuideScreen(viewModel: MediaViewModel) {
     val context = LocalContext.current
     val repo = viewModel.guideServer ?: run { viewModel.closeGuide(); return }
     val scope = rememberCoroutineScope()
-    val model = remember { GuideModel(repo, viewModel.guideOpen?.ifEmpty { null }, context.applicationContext, scope) { viewModel.guideMarksWatched } }
+    val model = remember { GuideModel(repo, viewModel.guideOpen?.ifEmpty { null }, context.applicationContext, scope,
+        { viewModel.guideMarksWatched }, { viewModel.adjustBandwidth.guide }) }
     val player = remember { guideExoPlayer(context) }
     LaunchedEffect(Unit) { model.start() }
     DisposableEffect(Unit) {
@@ -177,6 +178,7 @@ private fun GuideBackHandler(onHold: () -> Unit, onPress: () -> Unit) {
 private fun guideMenuButtons(model: GuideModel): List<Int> = buildList {
     if (model.now?.channel?.kind?.isNotEmpty() == true) return@buildList // the Guide and Weather channels draw their own screens
     if (model.originalAt() != null) add(JUMP_TO_ORIGINAL)
+    if (model.hasQuality) add(0)
     if (model.audioTracks.size > 1) add(9)
     if (model.subtitles != null && model.stream != null) add(6)
     addAll(listOf(5, 1, 3, 4, 7))
@@ -190,6 +192,7 @@ private fun TvGuideFullScreen(viewModel: MediaViewModel, model: GuideModel, play
     var menuOpen by remember { mutableStateOf(false) }
     var menuFocus by remember { mutableIntStateOf(JUMP_TO_ORIGINAL) }
     var showAudio by remember { mutableStateOf(false) }
+    var showQuality by remember { mutableStateOf(false) }
     var showSubtitles by remember { mutableStateOf(false) }
     var showTiming by remember { mutableStateOf(false) }
     var showOnline by remember { mutableStateOf(false) }
@@ -209,6 +212,7 @@ private fun TvGuideFullScreen(viewModel: MediaViewModel, model: GuideModel, play
     fun press(id: Int) {
         when (id) {
             JUMP_TO_ORIGINAL -> jump()
+            0 -> showQuality = true
             9 -> showAudio = true
             6 -> showSubtitles = true
             5 -> model.aspectIndex = (model.aspectIndex + 1) % GUIDE_ASPECTS.size
@@ -310,7 +314,7 @@ private fun TvGuideFullScreen(viewModel: MediaViewModel, model: GuideModel, play
             Row(Modifier.fillMaxWidth().background(Color.Black.copy(alpha = 0.6f)).padding(16.dp),
                 horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                 buttons.forEach { id ->
-                    ToolbarButton(id = id, isFocused = id == focused, currentTranscodeModeName = "",
+                    ToolbarButton(id = id, isFocused = id == focused, currentTranscodeModeName = model.qualityName,
                         currentAspectRatioName = GUIDE_ASPECTS.getOrNull(model.aspectIndex)?.first ?: "Original",
                         onFocused = {}, onClick = { press(id) }, width = if (id == JUMP_TO_ORIGINAL) 150.dp else 92.dp)
                     if (id != buttons.last()) Spacer(Modifier.width(8.dp))
@@ -319,6 +323,10 @@ private fun TvGuideFullScreen(viewModel: MediaViewModel, model: GuideModel, play
         }
     }
     // the menu's dialogs, as the normal player's
+    TranscodeDialog(show = showQuality, selectedModeIndex = GUIDE_QUALITIES.indexOf(model.quality),
+        transcodeModes = GUIDE_QUALITIES.map { q -> q?.let { transcodeModes[it] } ?: TranscodeMode("Automatic") },
+        title = "Quality", onDismiss = { showQuality = false },
+        onModeSelected = { showQuality = false; model.chooseQuality(GUIDE_QUALITIES[it]) })
     AudioDialog(show = showAudio, labels = audioLabels(model.audioTracks),
         selected = model.audioTracks.indexOfFirst { it.index == model.shownAudioTrack }, note = null,
         onDismiss = { showAudio = false },
@@ -372,7 +380,7 @@ private fun TvGuideFullScreen(viewModel: MediaViewModel, model: GuideModel, play
             }
         })
     // focus back on the picture when a dialog closes
-    val dialogOpen = showAudio || showSubtitles || showTiming || showOnline
+    val dialogOpen = showAudio || showQuality || showSubtitles || showTiming || showOnline
     LaunchedEffect(dialogOpen) { if (!dialogOpen) focus.tryFocus() }
 }
 

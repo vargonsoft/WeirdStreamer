@@ -126,6 +126,24 @@ fun PhoneSettingsScreen(viewModel: MediaViewModel, onBack: () -> Unit, onThemeCh
 
             item {
                 ListItem(
+                    headlineContent = { Text("Automatically adjust for low bandwidth") },
+                    supportingContent = {
+                        Column {
+                            Text("Videos that keep stopping to load switch to a smaller size")
+                            @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+                            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                AdjustBandwidth.entries.forEach { choice ->
+                                    FilterChip(selected = viewModel.adjustBandwidth == choice, onClick = { viewModel.updateAdjustBandwidth(choice) },
+                                        label = { Text(choice.label) })
+                                }
+                            }
+                        }
+                    }
+                )
+            }
+
+            item {
+                ListItem(
                     headlineContent = { Text("Mark Guide shows watched") },
                     supportingContent = { Text("Shows the Guide plays to the end while you're on that channel are marked watched") },
                     trailingContent = {

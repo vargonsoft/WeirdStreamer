@@ -36,7 +36,8 @@ struct GuideScreen: View {
         .themed()
         .onAppear {
             guard guide == nil, let client = model.client else { return }
-            let g = GuideModel(client: client, library: library.isEmpty ? nil : library, marksWatched: model.guideMarksWatched)
+            let g = GuideModel(client: client, library: library.isEmpty ? nil : library, marksWatched: model.guideMarksWatched,
+                               adjusts: model.adjustBandwidth.forGuide)
             guide = g
             g.start()
         }
@@ -131,6 +132,7 @@ private struct GuideFullScreen: View {
                                     }
                                     .buttonStyle(.borderedProminent)
                                 }
+                                if guide.hasQuality { QualityMenu(guide: guide) }
                                 MuteButton(guide: guide)
                             }
                         }
@@ -160,6 +162,25 @@ private struct GuideFullScreen: View {
 private func setOrientation(_ mask: UIInterfaceOrientationMask) {
     guard let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first else { return }
     scene.requestGeometryUpdate(.iOS(interfaceOrientations: mask)) { _ in }
+}
+
+/// The quality, for every channel until the Guide closes: automatic, the original or a size.
+private struct QualityMenu: View {
+    let guide: GuideModel
+    var body: some View {
+        Menu {
+            Picker("Quality", selection: Binding(get: { guide.quality }, set: { guide.chooseQuality($0) })) {
+                Text(guide.quality == nil ? guide.qualityName : "Automatic").tag(Int?.none)
+                ForEach(TranscodeMode.all.indices.filter { $0 == 0 || TranscodeMode.all[$0].rate > 0 }, id: \.self) { i in
+                    Text(TranscodeMode.all[i].name).tag(Int?.some(i))
+                }
+            }
+        } label: {
+            Image(systemName: "slider.horizontal.3").font(.system(size: 17)).foregroundStyle(.white)
+                .frame(width: 40, height: 40).background(.black.opacity(0.6), in: Circle())
+        }
+        .accessibilityLabel("Quality: \(guide.qualityName)")
+    }
 }
 
 private struct MuteButton: View {

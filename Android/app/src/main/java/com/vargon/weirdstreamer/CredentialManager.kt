@@ -153,6 +153,12 @@ class CredentialManager(context: Context) {
     fun getHdrStartDelay(): Int = sharedPreferences.getInt("hdr_start_delay", 3)
 
     // The Guide: a show that plays to its end while its channel is on is marked watched (this device's; off unless turned on)
+    fun setAdjustBandwidth(id: String) {
+        sharedPreferences.edit().putString("adjust_bandwidth", id).apply()
+    }
+
+    fun getAdjustBandwidth(): String? = sharedPreferences.getString("adjust_bandwidth", null)
+
     fun setGuideMarksWatched(on: Boolean) {
         sharedPreferences.edit().putBoolean("guide_marks_watched", on).apply()
     }

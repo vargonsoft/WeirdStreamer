@@ -62,6 +62,7 @@ fun SettingsScreen(viewModel: MediaViewModel, onBack: () -> Unit, onThemeChanged
     val rewindFocus = remember { FocusRequester() }
     val themeMusicFocus = remember { FocusRequester() }
     val matchDisplayFocus = remember { FocusRequester() }
+    val bandwidthFocus = remember { FocusRequester() }
     val switchDelayFocus = remember { FocusRequester() }
     val hdrDelayFocus = remember { FocusRequester() }
     val guideWatchedFocus = remember { FocusRequester() }
@@ -187,13 +188,21 @@ fun SettingsScreen(viewModel: MediaViewModel, onBack: () -> Unit, onThemeChanged
                         onClick = { viewModel.updateShowHiddenFiles(!viewModel.showHiddenFiles) }) {
                         Switch(checked = viewModel.showHiddenFiles, onCheckedChange = null, colors = tvSwitchColors())
                     }
-                    TvSettingsRow("Rewind 5 seconds when resuming", focus = rewindFocus, up = hiddenFilesFocus, down = matchDisplayFocus,
+                    TvSettingsRow("Rewind 5 seconds when resuming", focus = rewindFocus, up = hiddenFilesFocus, down = bandwidthFocus,
                         onClick = { viewModel.updateRewindOnResume(!viewModel.rewindOnResume) }) {
                         Switch(checked = viewModel.rewindOnResume, onCheckedChange = null, colors = tvSwitchColors())
                     }
+                    // Left and Right step, OK goes round
+                    val bandwidth = AdjustBandwidth.entries
+                    TvSettingsRow("Automatically adjust for low bandwidth",
+                        "Videos that keep stopping to load switch to a smaller size",
+                        focus = bandwidthFocus, up = rewindFocus, down = matchDisplayFocus,
+                        stepValue = viewModel.adjustBandwidth.label,
+                        onStep = { by -> viewModel.updateAdjustBandwidth(bandwidth[(viewModel.adjustBandwidth.ordinal + by).coerceIn(0, bandwidth.lastIndex)]) },
+                        onClick = { viewModel.updateAdjustBandwidth(bandwidth[(viewModel.adjustBandwidth.ordinal + 1) % bandwidth.size]) }) {}
                     TvSettingsRow("Match the display to the video",
                         "Switches to the video frame rate and resets the display after HDR. The device Match content frame rate setting still applies.",
-                        focus = matchDisplayFocus, up = rewindFocus, down = switchDelayFocus,
+                        focus = matchDisplayFocus, up = bandwidthFocus, down = switchDelayFocus,
                         onClick = { viewModel.updateMatchDisplay(!viewModel.matchDisplay) }) {
                         Switch(checked = viewModel.matchDisplay, onCheckedChange = null, colors = tvSwitchColors())
                     }

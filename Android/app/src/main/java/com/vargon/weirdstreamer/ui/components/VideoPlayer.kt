@@ -114,6 +114,7 @@ fun VideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -> Uni
     var copyStartMs by remember(path) { mutableLongStateOf(0L) }
     var restartJob by remember(path) { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     var originalByHand by remember(path) { mutableStateOf(false) } // plays as it is, even silent
+    var modeByHand by remember(path) { mutableStateOf(false) } // a transcode mode picked: a slow connection doesn't change it
     var switching by remember(path) { mutableStateOf(false) }
 
     fun transcodedUrl(startMs: Long): String {
@@ -338,7 +339,10 @@ fun VideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -> Uni
         val c = choice ?: return@LaunchedEffect
         c.load()
         val saved = AudioMemory.get(context, subtitleVideo)?.let { AudioMemory.resolve(it, audioLabels(c.audioTracks)) } ?: c.preferredTrack
+        // a connection too slow for the file a while ago: a size that fits
+        val size = if (viewModel.adjustBandwidth.videos) Bandwidth.startSize(path, c.fileRate) else null
         when {
+            size != null -> chooseTranscode(size, if (playbackPosition > 0) playbackPosition else startAtMs, track = saved)
             tooBigToDecode -> chooseTranscode(1, startAtMs, track = saved)
             saved < 0 -> {}
             c.originalPlays(context, saved) -> c.chooseForOriginal(saved)
@@ -439,6 +443,23 @@ fun VideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -> Uni
             !currentTranscodeMode.isOriginal -> chooseTranscode(selectedTranscodeModeIndex, playbackPosition, track = index)
             c.originalPlays(context, index) -> c.chooseForOriginal(index)
             else -> { originalByHand = false; chooseTranscode(1, playbackPosition, track = index) }
+        }
+    }
+
+    // A connection that can't keep up: on from here in a size that fits, unless the mode was picked by hand.
+    WatchBandwidth(exoPlayer, viewModel.adjustBandwidth.videos && !isSmbSource && !modeByHand) { slow ->
+        val rate = when {
+            currentTranscodeMode.isOriginal || copiesVideo -> choice?.fileRate ?: 0
+            else -> currentTranscodeMode.rate
+        }
+        val speed = slow.ratio?.let { (it * rate).toLong() }?.takeIf { it > 0 }
+        val size = Bandwidth.smaller(selectedTranscodeModeIndex, rate, speed)
+        if (size != null && !switching) {
+            Bandwidth.remember(path, size, speed)
+            switching = true
+            chooseTranscode(size, playbackPosition)
+            android.widget.Toast.makeText(context, "Slow connection. Switching to ${transcodeModes[size].name}.",
+                android.widget.Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -1065,7 +1086,7 @@ fun VideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -> Uni
         )
 
         SpeedDialog(show = showSpeedDialog, currentSpeedIndex = currentSpeedIndex, speedIntervals = speedIntervals, onDismiss = { showSpeedDialog = false }, onSpeedSelected = { idx, speed -> exoPlayer.playbackParameters = PlaybackParameters(speed); speedFeedback = speed; currentSpeedIndex = idx; showSpeedDialog = false })
-        TranscodeDialog(show = showTranscodeDialog, selectedModeIndex = selectedTranscodeModeIndex, transcodeModes = transcodeModes, status = choice?.status(currentTranscodeMode), onDismiss = { showTranscodeDialog = false }, onModeSelected = { idx -> if (selectedTranscodeModeIndex != idx && !((isDisc || tooBigToDecode) && transcodeModes[idx].isOriginal)) { if (transcodeModes[idx].isOriginal) { originalByHand = true; choice?.clear(); transcodeStartOffset = playbackPosition; selectedTranscodeModeIndex = idx } else chooseTranscode(idx, playbackPosition) }; showTranscodeDialog = false })
+        TranscodeDialog(show = showTranscodeDialog, selectedModeIndex = selectedTranscodeModeIndex, transcodeModes = transcodeModes, status = choice?.status(currentTranscodeMode), onDismiss = { showTranscodeDialog = false }, onModeSelected = { idx -> modeByHand = true; if (selectedTranscodeModeIndex != idx && !((isDisc || tooBigToDecode) && transcodeModes[idx].isOriginal)) { if (transcodeModes[idx].isOriginal) { originalByHand = true; choice?.clear(); transcodeStartOffset = playbackPosition; selectedTranscodeModeIndex = idx } else chooseTranscode(idx, playbackPosition) }; showTranscodeDialog = false })
         choice?.let { c ->
             AudioDialog(show = showAudioDialog, labels = audioLabels(c.audioTracks),
                 selected = c.audioTracks.indexOfFirst { it.index == c.shownTrack },

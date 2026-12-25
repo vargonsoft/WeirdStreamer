@@ -463,7 +463,12 @@ func (s *Streamer) transcodeAndServe(w http.ResponseWriter, r *http.Request, fil
 	}
 
 	// Video transcoding options
-	args = append(args, "-c:v", "libx264", "-preset", "ultrafast")
+	capped := cappedVideo(bitrate, s.getBitrate, filePath)
+	preset := "ultrafast"
+	if capped != nil {
+		preset = "veryfast" // a small stream needs the better compression, and is quick to encode
+	}
+	args = append(args, "-c:v", "libx264", "-preset", preset)
 
 	// Handle bitrate reduction
 	if strings.HasSuffix(bitrate, "%") {
@@ -481,8 +486,8 @@ func (s *Streamer) transcodeAndServe(w http.ResponseWriter, r *http.Request, fil
 				}
 			}
 		}
-	} else if bitrate != "" {
-		args = append(args, "-b:v", bitrate)
+	} else if capped != nil {
+		args = append(args, capped...)
 	} else {
 		// Default to CRF if no specific bitrate requested
 		args = append(args, "-crf", "23")
@@ -591,11 +596,32 @@ func describeTranscode(args []string, startTime, bitrate, resolution, reason str
 	return info
 }
 
+// cappedVideo is ffmpeg's arguments for a stream that has to fit a slow connection: an absolute bitrate
+// ("2500k", or bits a second), held to by the encoder and never more than the source's (source, asked only
+// then; 0 unknown). A keyframe at least every 90 frames keeps the MP4's fragments short, so it starts after a
+// few seconds of video and not the 10 of the encoder's own. nil for a percentage or anything else.
+func cappedVideo(bitrate string, source func(string) int64, filePath string) []string {
+	digits, kilo := strings.CutSuffix(strings.ToLower(bitrate), "k")
+	n, err := strconv.ParseInt(digits, 10, 64)
+	if err != nil || n <= 0 || n > 1_000_000_000 {
+		return nil
+	}
+	if kilo {
+		n *= 1000
+	}
+	if have := source(filePath); have > 0 {
+		n = min(n, have)
+	}
+	return []string{"-b:v", strconv.FormatInt(n, 10), "-maxrate", strconv.FormatInt(n, 10), "-bufsize", strconv.FormatInt(n*2, 10), "-g", "90"}
+}
+
+// getBitrate is the video's bitrate in bits a second, or the whole file's where the container doesn't say
+// the video's (Matroska); 0 unknown.
 func (s *Streamer) getBitrate(filePath string) int64 {
 	cmd := exec.Command("ffprobe",
 		"-v", "error",
 		"-select_streams", "v:0",
-		"-show_entries", "stream=bit_rate",
+		"-show_entries", "stream=bit_rate:format=bit_rate",
 		"-of", "default=noprint_wrappers=1:nokey=1",
 		filePath,
 	)
@@ -603,6 +629,10 @@ func (s *Streamer) getBitrate(filePath string) int64 {
 	if err != nil {
 		return 0
 	}
-	bitrate, _ := strconv.ParseInt(strings.TrimSpace(string(output)), 10, 64)
-	return bitrate
+	for _, line := range strings.Fields(string(output)) { // the stream's, then the file's; "N/A" when it isn't known
+		if n, err := strconv.ParseInt(line, 10, 64); err == nil && n > 0 {
+			return n
+		}
+	}
+	return 0
 }

@@ -111,8 +111,13 @@ func DiscTranscodeArgs(filePath string, opt DiscOptions, startTime, bitrate, res
 		args = append(args, "-map", "[aout]")
 	}
 
-	videoDesc := "H.264 (libx264, preset ultrafast"
-	args = append(args, "-c:v", "libx264", "-preset", "ultrafast")
+	capped := cappedVideo(bitrate, func(string) int64 { return 0 }, filePath)
+	preset := "ultrafast"
+	if capped != nil {
+		preset = "veryfast"
+	}
+	videoDesc := "H.264 (libx264, preset " + preset
+	args = append(args, "-c:v", "libx264", "-preset", preset)
 	switch {
 	case strings.HasSuffix(bitrate, "%"):
 		if pct, err := strconv.ParseFloat(strings.TrimSuffix(bitrate, "%"), 64); err == nil && pct > 0 {
@@ -121,8 +126,8 @@ func DiscTranscodeArgs(filePath string, opt DiscOptions, startTime, bitrate, res
 				"-bufsize", strconv.FormatInt(2*b, 10))
 			videoDesc += fmt.Sprintf(", %d kb/s", b/1000)
 		}
-	case bitrate != "":
-		args = append(args, "-b:v", bitrate)
+	case capped != nil:
+		args = append(args, capped...)
 		videoDesc += ", " + bitrate
 	default:
 		args = append(args, "-crf", "23")

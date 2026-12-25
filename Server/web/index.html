@@ -84,6 +84,7 @@
                         <div id="guide-osd" class="guide-osd" hidden></div>
                         <img id="guide-osd-logo" class="guide-osd-logo" alt="" hidden>
                         <div class="guide-player-bar">
+                            <select id="guide-quality" class="guide-quality" title="Quality" aria-label="Quality" hidden></select>
                             <button id="guide-mute" class="guide-player-button" type="button"></button>
                             <button id="guide-fullscreen" class="guide-player-button" type="button" title="Full screen"></button>
                         </div>
@@ -406,6 +407,7 @@
                         <h3>Playback</h3>
                         <p class="settings-hint">Kept in this browser.</p>
                         <label class="settings-check"><input type="checkbox" id="rewind-on-resume"> Rewind 5 seconds when resuming</label>
+                        <label class="settings-check theme-volume-row" title="Videos that keep stopping to load switch to a smaller size">Automatically adjust for low bandwidth <select id="adjust-bandwidth" class="settings-input"><option value="off">Off</option><option value="videos">Videos only</option><option value="guide">Guide only</option><option value="both">Guide and videos</option></select></label>
                         <label class="settings-check"><input type="checkbox" id="theme-music"> Play theme music on title pages</label>
                         <label class="settings-check" title="Shows the Guide plays to the end while you're on that channel are marked watched"><input type="checkbox" id="guide-marks-watched"> Mark Guide shows watched when they play to the end</label>
                         <label class="settings-check theme-volume-row">Theme music volume <select id="theme-volume" class="settings-input"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label>
@@ -637,6 +639,7 @@
 
     <script src="js/api.js"></script>
     <script src="js/pgs.js"></script>
+    <script src="js/bandwidth.js"></script>
     <script src="js/app.js"></script>
     <script src="js/guide.js"></script>
     <script src="js/music.js"></script>

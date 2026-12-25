@@ -64,7 +64,48 @@ final class GuideModel {
     /// Settings' "Mark Guide shows watched": a show that plays to its end on the tuned channel is marked watched.
     @ObservationIgnored private let marksWatched: Bool
 
-    init(client: ServerClient, library: String?, marksWatched: Bool = false) {
+    /// Settings' "Automatically adjust for low bandwidth", for the Guide (Bandwidth.swift).
+    @ObservationIgnored private let adjusts: Bool
+    /// The quality chosen, a place in TranscodeMode.all (0 the original, else a size), for every channel until the
+    /// Guide closes; nil: automatic.
+    private(set) var quality: Int?
+    /// The size a slow connection brought the item down to by itself; 0 none.
+    private var slowSize = 0
+    /// What the item takes of the connection, in bits a second; 0 not known.
+    @ObservationIgnored private var streamRate = 0.0
+    private var size: Int { quality ?? slowSize }
+
+    var qualityName: String {
+        if let quality { return TranscodeMode.all[quality].name }
+        return slowSize > 0 ? "Auto (\(TranscodeMode.all[slowSize].name))" : "Automatic"
+    }
+
+    /// Whether a quality applies: a video plays (not a music channel's track).
+    var hasQuality: Bool { now?.path != nil && now?.kind != "bumper" && now?.channel.kind != "music" }
+
+    func chooseQuality(_ q: Int?) {
+        guard q != quality else { return }
+        quality = q
+        slowSize = 0
+        fellBack = false
+        guard let n = now, let path = n.path, hasQuality else { return }
+        Task { await play(n, path: path, transcode: false) }
+    }
+
+    /// The connection can't keep up with what plays: a smaller size from where the channel is (not for an item about
+    /// to end, nor a quality chosen).
+    private func tooSlow(_ slow: SlowWatch.Slow) {
+        guard adjusts, quality == nil, hasQuality, let n = now, let path = n.path, n.end - serverNow() > 20_000 else { return }
+        let speed = slow.ratio.flatMap { streamRate > 0 ? $0 * streamRate : nil }
+        guard let smaller = Bandwidth.smaller(than: slowSize, rate: streamRate, speed: speed) else { return }
+        Bandwidth.remember(server: client.baseURL.absoluteString, size: smaller, speed: speed)
+        slowSize = smaller
+        showOsd("Slow connection. Switching to \(TranscodeMode.all[smaller].name).", nil)
+        Task { await play(n, path: path, transcode: false) }
+    }
+
+    init(client: ServerClient, library: String?, marksWatched: Bool = false, adjusts: Bool = false) {
+        self.adjusts = adjusts
         self.client = client
         self.library = library
         self.marksWatched = marksWatched
@@ -98,9 +139,11 @@ final class GuideModel {
                 let last = UserDefaults.standard.object(forKey: self.lastKey) as? Int
                 self.tune((channels.first { $0.number == last } ?? channels[0]).number)
             }
+            var watch = SlowWatch()
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(1))
                 self.clock = self.serverNow()
+                if let slow = watch.tick(self.player) { self.tooSlow(slow) }
                 if let from = self.data?.from, self.serverNow() >= from + Self.halfHour { await self.loadGrid() }
             }
         }
@@ -205,6 +248,7 @@ final class GuideModel {
             }
             now = n
             fellBack = false
+            slowSize = 0
             // the details follow the channel unless something else on it was picked
             if let c = data?.channels?.first(where: { $0.number == number }),
                let l = c.listings?.first(where: { $0.start <= n.start && n.start < $0.end }),
@@ -233,32 +277,43 @@ final class GuideModel {
     /// Plays an item: the file itself, seeked, where this phone plays it; else the server's stream
     /// from where the channel is (the video copied when it can be, the audio kept when it plays here).
     private func play(_ n: GuideNow, path: String, transcode: Bool) async {
-        let key = "\(n.channel.number)|\(n.start)|\(transcode)"
-        if key == streamKey && playing { return }
         if n.channel.kind == "music" {
+            let key = "\(n.channel.number)|\(n.start)|\(transcode)"
+            if key == streamKey && playing { return }
             await playTrack(n, path: path, transcode: transcode, key: key)
             return
         }
         let codecs: CodecsInfo? = transcode ? nil
             : try? await client.get("/api/media/codecs", query: [("path", ServerClient.encodePath(path))])
         guard !Task.isCancelled && channel == n.channel.number else { return }
+        // A connection too slow for the file a while ago: a size that fits, from the start.
+        if adjusts, quality == nil, slowSize == 0, !transcode {
+            slowSize = Bandwidth.startSize(server: client.baseURL.absoluteString, rate: codecs?.bitrate ?? 0) ?? 0
+        }
+        let mode = TranscodeMode.all[size]
+        let key = "\(n.channel.number)|\(n.start)|\(transcode)|\(size)"
+        if key == streamKey && playing { return }
         stopItem()
         streamKey = key
+        streamRate = mode.rate > 0 ? mode.rate : codecs?.bitrate ?? 0
+        let whole = transcode || mode.rate > 0 // all of it transcoded
         // where the server said it is in the file, plus the time since
         let offset = max((n.offset ?? 0) + Double(serverNow() - n.serverTime) / 1000, 0)
         let item: AVPlayerItem
         fileStart = 0
-        if let codecs, OfflinePlayback.of(codecs, path: path).plays {
+        if !whole, let codecs, OfflinePlayback.of(codecs, path: path).plays {
             // The file as it is, in byte ranges through the app (for the server's kept certificate).
             item = AVPlayerItem(asset: OriginalLoader.asset(for: client.streamURL(for: path), token: client.token))
             observe(item, seekTo: offset)
         } else {
             let video = codecs?.video
-            let copy = !transcode && video?.codec == "h264" && ["yuv420p", "yuvj420p"].contains(video?.pixFmt ?? "")
+            let copy = !whole && video?.codec == "h264" && ["yuv420p", "yuvj420p"].contains(video?.pixFmt ?? "")
             let track = codecs?.audio?.first { $0.default == true } ?? codecs?.audio?.first
-            let keepAudio = !transcode && ["aac", "mp3", "ac3", "eac3", "alac", "flac"].contains(track?.codec?.lowercased() ?? "")
+            let keepAudio = !whole && ["aac", "mp3", "ac3", "eac3", "alac", "flac"].contains(track?.codec?.lowercased() ?? "")
             var parts = [copy ? "transcode=audio" : "transcode=1"]
-            parts.append(transcode ? "audiocodec=aac&channels=2" : keepAudio ? "audiocodec=copy" : "audiocodec=aac")
+            if let b = mode.bitrate, let r = mode.resolution { parts.append("bitrate=\(b)&resolution=\(r)") }
+            if !copy && mode.rate <= 0 { streamRate = 0 } // the encoder decides
+            parts.append(whole ? "audiocodec=aac&channels=2" : keepAudio ? "audiocodec=copy" : "audiocodec=aac")
             if offset > 1 {
                 parts.append("start=" + String(format: "%.2f", offset))
                 fileStart = offset

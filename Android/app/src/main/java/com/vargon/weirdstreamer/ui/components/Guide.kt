@@ -79,7 +79,8 @@ import java.util.Locale
 
 /** What the player plays: a file from [seekMs] (the original) or a stream from where the channel is. */
 data class GuideStream(val url: String, val seekMs: Long, val key: String, val fileStartMs: Long = 0, // fileStartMs: where a stream starts in the file
-                       val original: Boolean = false, val audioTrack: Int = -1) // an original plays audioTrack itself (the server's index, -1 its default)
+                       val original: Boolean = false, val audioTrack: Int = -1, // an original plays audioTrack itself (the server's index, -1 its default)
+                       val rate: Long = 0) // the bits a second it takes, 0 not known
 
 /** How long the TV's full-screen channel banner stays without a key. */
 const val BANNER_MS = 6000L
@@ -99,7 +100,57 @@ class GuideModel(
     private val scope: CoroutineScope,
     /** Settings' "Mark Guide shows watched": a show that plays to its end on the tuned channel is marked watched. */
     private val marksWatched: () -> Boolean = { false },
+    /** Settings' "Automatically adjust for low bandwidth", for the Guide (Bandwidth.kt). */
+    private val adjusts: () -> Boolean = { false },
 ) {
+    /** The quality chosen in the menu, a place in transcodeModes (0 the original, else a size), for every channel
+     *  until the Guide closes; null: automatic. */
+    var quality by mutableStateOf<Int?>(null)
+        private set
+    /** The size a slow connection brought the item down to by itself; 0 none. */
+    private var slowSize by mutableStateOf(0)
+    /** The size the item plays in (a place in transcodeModes), 0 when it isn't made smaller. */
+    val size: Int get() = quality ?: slowSize
+    val qualityName: String get() = when {
+        quality == null && slowSize > 0 -> "Auto (${transcodeModes[slowSize].name})"
+        quality == null -> "Automatic"
+        else -> transcodeModes[size].name
+    }
+    /** Whether the menu's Quality applies: a video plays (not a music channel's track). */
+    val hasQuality: Boolean get() = stream != null && now?.channel?.kind != "music"
+
+    fun chooseQuality(q: Int?) {
+        if (q == quality) return
+        quality = q
+        fellBack = false
+        scope.launch {
+            val n = now ?: return@launch
+            startSize(n)
+            restartStream()
+        }
+    }
+
+    /** What the item starts as: smaller at once when the connection was too slow for it a while ago. */
+    private suspend fun startSize(n: GuideNow) {
+        slowSize = 0
+        val path = n.path?.takeIf { quality == null && adjusts() && n.channel.kind != "music" } ?: return
+        slowSize = Bandwidth.startSize(repo.streamUrlFor(path), codecsFor(path)?.bitrate ?: 0) ?: 0
+    }
+
+    /** The connection can't keep up with what plays: a smaller size from where the channel is; its name, or null
+     *  when nothing changes (the quality was chosen, nothing smaller helps, or the item is about to end). */
+    fun tooSlow(slow: SlowWatch.Slow): String? {
+        val n = now ?: return null
+        val s = stream ?: return null
+        if (quality != null || !adjusts() || n.channel.kind == "music" || n.end - serverNow() < 20_000) return null
+        val speed = slow.ratio?.let { (it * s.rate).toLong() }?.takeIf { it > 0 }
+        val smaller = Bandwidth.smaller(slowSize, s.rate, speed) ?: return null
+        Bandwidth.remember(s.url, smaller, speed)
+        slowSize = smaller
+        restartStream()
+        return transcodeModes[smaller].name
+    }
+
     var data by mutableStateOf<GuideListings?>(null)
         private set
     var error by mutableStateOf<String?>(null)
@@ -412,6 +463,7 @@ class GuideModel(
             } else {
                 stopMusic()
                 newItem(n)
+                startSize(n)
                 stream = n.path?.takeIf { n.kind != "bumper" }?.let { streamFor(n, it, transcode = false) }
             }
             scheduleVoiceOver(n)
@@ -468,24 +520,28 @@ class GuideModel(
         }
         val codecs = codecsFor(path)
         val burnIn = subtitles?.burnIn ?: -1
-        if (!transcode && burnIn < 0 && codecs != null && OfflinePlayback.of(context, codecs, 0, 0, audioTrack).plays) {
-            return GuideStream(repo.streamUrlFor(path), offset, "${n.channel.number}|${n.start}|original", original = true, audioTrack = audioTrack)
+        val mode = transcodeModes[size]
+        val whole = transcode || mode.rate > 0 // all of it transcoded
+        if (!whole && burnIn < 0 && codecs != null && OfflinePlayback.of(context, codecs, 0, 0, audioTrack).plays) {
+            return GuideStream(repo.streamUrlFor(path), offset, "${n.channel.number}|${n.start}|original", original = true, audioTrack = audioTrack,
+                rate = codecs.bitrate)
         }
         val video = codecs?.video
-        val copy = !transcode && burnIn < 0 && video?.codec == "h264" && video.pixFmt in listOf("yuv420p", "yuvj420p")
+        val copy = !whole && burnIn < 0 && video?.codec == "h264" && video.pixFmt in listOf("yuv420p", "yuvj420p")
         val track = codecs?.audio?.let { list -> list.firstOrNull { it.index == audioTrack } ?: list.firstOrNull { it.isDefault } ?: list.firstOrNull() }
-        val audio = if (transcode) AudioStep.STEREO else audioLadder(track, AudioOutput.current(context), small = false).first()
+        val audio = if (whole) AudioStep.STEREO else audioLadder(track, AudioOutput.current(context), small = false).first()
         val start = offset
         val query = buildString {
             append(if (copy) "&transcode=audio" else "&transcode=1")
             append(audio.query)
             if (audioTrack >= 0) append("&audio=$audioTrack")
             if (burnIn >= 0) append("&subtitle=$burnIn")
-            if (!copy) VideoDecoders.maxHeight?.let { append("&resolution=$it") }
+            if (!copy) append(transcodeQuery(mode))
             if (start > 1000) append("&start=" + String.format(Locale.US, "%.2f", start / 1000.0))
         }
-        val key = "${n.channel.number}|${n.start}|$transcode|$audioTrack|$burnIn"
-        return GuideStream(repo.streamUrlFor(path, query), 0, key, fileStartMs = if (start > 1000) start else 0)
+        val key = "${n.channel.number}|${n.start}|$transcode|$audioTrack|$burnIn|$size"
+        return GuideStream(repo.streamUrlFor(path, query), 0, key, fileStartMs = if (start > 1000) start else 0,
+            rate = if (copy) codecs?.bitrate ?: 0 else mode.rate)
     }
 
     /** The audio tracks of the item playing, for the menu's Audio (more than one). */
@@ -687,6 +743,9 @@ fun guideTimeOrDay(context: Context, ms: Long): String {
  * The Guide's player: what the channel airs, or the card between programs. One [player] for the
  * small window and full screen alike, so switching keeps playing.
  */
+/** The Guide's Quality choices: automatic (null), then the original (0) and the sizes in transcodeModes. */
+val GUIDE_QUALITIES: List<Int?> = listOf(null, 0) + transcodeModes.indices.filter { transcodeModes[it].rate > 0 }
+
 /** Full screen's aspect ratios (TV menu): its own, then those the normal player offers. */
 val GUIDE_ASPECTS = listOf<Pair<String, Float?>>("Original" to null, "16:9" to 16f / 9f, "21:9" to 21f / 9f, "4:3" to 4f / 3f, "5:4" to 5f / 4f, "1:1" to 1f)
 
@@ -769,6 +828,12 @@ fun GuidePlayer(model: GuideModel, player: ExoPlayer, modifier: Modifier = Modif
         }
         player.addListener(listener)
         onDispose { player.removeListener(listener) }
+    }
+    val context = LocalContext.current
+    WatchBandwidth(player, stream != null) { slow ->
+        model.tooSlow(slow)?.let { size ->
+            android.widget.Toast.makeText(context, "Slow connection. Switching to $size.", android.widget.Toast.LENGTH_SHORT).show()
+        }
     }
     val now = model.now
     // A channel of its own: the Guide channel's picture on top with every channel's listings below;

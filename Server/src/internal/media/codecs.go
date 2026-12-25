@@ -15,8 +15,10 @@ import (
 // Codecs describes a file's container and streams, for players that decide for themselves what
 // they can play (the web UI asks its browser).
 type Codecs struct {
-	Container string          `json:"container"` // ffprobe's format name, such as "matroska,webm"
-	Duration  float64         `json:"duration"`  // seconds
+	Container string  `json:"container"` // ffprobe's format name, such as "matroska,webm"
+	Duration  float64 `json:"duration"`  // seconds
+	// Bitrate is the whole file's, in bits a second (0 unknown): what playing the original takes of the connection.
+	Bitrate   int64           `json:"bitrate,omitempty"`
 	Video     *VideoCodec     `json:"video,omitempty"`
 	Audio     []AudioCodec    `json:"audio"`
 	Subtitles []SubtitleCodec `json:"subtitles"`
@@ -112,7 +114,7 @@ func isFont(mimetype, name string) bool {
 // ProbeCodecs reads the codecs of a file's first video stream and of all its audio streams.
 func ProbeCodecs(path string) (*Codecs, error) {
 	out, err := exec.Command("ffprobe", "-v", "error",
-		"-show_entries", "format=format_name,duration:stream=codec_type,codec_name,profile,level,pix_fmt,color_transfer,color_space,color_primaries,r_frame_rate,avg_frame_rate,channels:stream_tags=language,title,filename,mimetype:stream_disposition=default,forced,attached_pic:stream_side_data=dv_profile",
+		"-show_entries", "format=format_name,duration,bit_rate:stream=codec_type,codec_name,profile,level,pix_fmt,color_transfer,color_space,color_primaries,r_frame_rate,avg_frame_rate,channels:stream_tags=language,title,filename,mimetype:stream_disposition=default,forced,attached_pic:stream_side_data=dv_profile",
 		"-of", "json", path).Output()
 	if err != nil {
 		return nil, err
@@ -121,6 +123,7 @@ func ProbeCodecs(path string) (*Codecs, error) {
 		Format struct {
 			FormatName string `json:"format_name"`
 			Duration   string `json:"duration"`
+			BitRate    string `json:"bit_rate"`
 		} `json:"format"`
 		Streams []struct {
 			CodecType string `json:"codec_type"`
@@ -147,6 +150,7 @@ func ProbeCodecs(path string) (*Codecs, error) {
 	c := &Codecs{Container: probe.Format.FormatName, Audio: []AudioCodec{}, Subtitles: []SubtitleCodec{}, Fonts: []FontAttachment{}}
 	attachments := 0
 	c.Duration, _ = strconv.ParseFloat(probe.Format.Duration, 64)
+	c.Bitrate, _ = strconv.ParseInt(probe.Format.BitRate, 10, 64)
 	c.Duration = orPackets(path, c.Duration)
 	for _, s := range probe.Streams {
 		switch s.CodecType {

@@ -360,7 +360,8 @@ destination that isn't connected, or a failed install, makes it exit non-zero.
     MP3, Opus, FLAC and DTS travel in the stream; TrueHD is only experimental in MP4), `ac3`,
     `eac3` and `aac` convert it to 5.1, and `aac` with `channels=2` to stereo.
   - `start=<s>`, `bitrate=` (for example `80%`) and `resolution=` (a height, never upscaled)
-    also apply.
+    also apply. An absolute `bitrate=` (`2500k`) is held to (`cappedVideo`: `-b:v`, `-maxrate`, never more than the
+    source's, a keyframe at least every 90 frames so the first fragment comes soon); a percentage is only aimed at.
   - `auto-transcode=0` turns off the server's extension-based auto-transcode (`needsTranscoding`
     in `streamer.go`: `.mkv`, `.avi`, `.wmv` and similar). The web UI always sends it, so the
     browser gets originals unless the user presses "Transcode to MP4".
@@ -983,6 +984,22 @@ destination that isn't connected, or a failed install, makes it exit non-zero.
   phone's and iPhone's swipe-seek indicator ("−0:05 / 12:29"), and the same text over the web player
   (`showSeekIndicator`). Every unpause must go through it. The web keeps it per browser (Settings ›
   My Account › Playback, `localStorage.rewindOnResume`).
+- **Slow connections** (each device's setting "Automatically adjust for low bandwidth": Off, Videos only, Guide only,
+  Guide and videos, the default; `off`, `videos`, `guide`, `both`). The same rule in three files, changed together: web
+  `js/bandwidth.js`, Android `Bandwidth.kt`, iPhone `Session/Bandwidth.swift` (tests: `BandwidthTests`).
+  - The Transcode menu's sizes hold their bitrate (`rate`: the most each takes with its audio): 1080p 5000k, 720p 2500k,
+    480p 1200k and 360p 600k (these two in stereo), the same on every client.
+  - `SlowWatch` looks at the player about twice a second: too slow is 15 s to start (6 s when what arrives is clearly too
+    little), a stop of 6 s, or 3 stops in 2 minutes. The speed is the seconds of video that arrived per second times
+    the stream's rate (the codecs report's `bitrate` for an original or a copy). The next stream is the largest size
+    under 80% of that speed, from the same place (`smallerSize` / `Bandwidth.smaller`), only when well under what
+    plays now; with no speed known, 720p, then a size down at a time.
+  - For 30 minutes what's opened next from that server (video or Guide program) starts as a size that fits
+    (`startingSize` / `startSize`); then the original is tried again. Nothing steps up while playing.
+  - A mode picked by hand turns it off for that video. Not for downloads, SMB files or music channels. It can't tell a
+    slow connection from a server too slow to keep up.
+  - The Guide has a Quality choice (Automatic, Original, the sizes), for every channel until the Guide closes: the TV's
+    full-screen menu (id 0), the phone's and iPhone's full-screen controls, the web's list beside mute.
 - **Languages** (account settings, kept on the server: `users.audio_language`, `subtitle_language`
   ("" for File default, the default) and `subtitles_on` (off by default); `GET/PUT /api/account`; web
   Settings › My Account, phone and iPhone Settings › Account, the TV's Settings › Languages,
@@ -1195,7 +1212,7 @@ What's built (server):
     LATER on the banner), Up and Down show the other channels' at the same time without tuning, OK tunes to the
     one shown if it's on now (a later one: nothing), Back hides it, and it hides itself after 6 seconds untouched
     (`BANNER_MS`). Without the banner, OK opens a toolbar like the player's (`guideMenuButtons`; none on the Guide
-    and Weather channels): Jump to Original (id 10, `JUMP_TO_ORIGINAL`), Audio, Subtitles (with online search
+    and Weather channels): Jump to Original (id 10, `JUMP_TO_ORIGINAL`), Quality, Audio, Subtitles (with online search
     and timing), aspect ratio, Zoom, Fill and Rotate. Audio and subtitle choices are the item's
     (`GuideModel.chooseAudio`, `chooseSubtitle`; a burned-in or other-track stream restarts from where the
     channel is), not remembered, and so are the picture's. Number keys tune, and Play/Pause mutes.

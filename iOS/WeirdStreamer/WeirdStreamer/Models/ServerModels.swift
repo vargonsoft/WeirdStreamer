@@ -345,6 +345,7 @@ struct PlayRequest: Identifiable, Hashable {
 /// A file's codecs (`/api/media/codecs`): what the player checks before choosing a stream.
 struct CodecsInfo: Decodable {
     let duration: Double?
+    let bitrate: Double?            // the whole file's, in bits a second (nil unknown)
     let video: VideoCodec?
     let audio: [AudioTrackInfo]?
     let subtitles: [SubtitleTrack]?

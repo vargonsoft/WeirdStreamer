@@ -261,7 +261,7 @@ fun ToolbarButton(
             else -> ""
         }
 
-        val tint = if (id == 0 && currentTranscodeModeName != "Original") Color.Green
+        val tint = if (id == 0 && currentTranscodeModeName !in listOf("Original", "Automatic")) Color.Green
                    else (if (isFocused) Color.White else Color.White.copy(alpha = 0.7f))
 
         Icon(

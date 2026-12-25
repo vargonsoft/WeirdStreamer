@@ -662,6 +662,7 @@ data class ErrorResponse(
 /** A video's subtitle tracks from GET /api/media/codecs: its own, then files beside it and downloads. */
 data class CodecsInfo(
     @SerializedName("duration") val duration: Double = 0.0,
+    @SerializedName("bitrate") val bitrate: Long = 0, // the whole file's, in bits a second (0 unknown)
     @SerializedName("video") val video: VideoCodec? = null,
     @SerializedName("audio") val audio: List<AudioTrackInfo>? = null,
     @SerializedName("subtitles") val subtitles: List<SubtitleTrack>? = null,

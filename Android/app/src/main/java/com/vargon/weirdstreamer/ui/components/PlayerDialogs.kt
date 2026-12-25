@@ -124,6 +124,7 @@ fun TranscodeDialog(
     selectedModeIndex: Int,
     transcodeModes: List<TranscodeMode>,
     status: String? = null, // what the stream does now
+    title: String = "Transcoding Options",
     onDismiss: () -> Unit,
     onModeSelected: (Int) -> Unit
 ) {
@@ -167,7 +168,7 @@ fun TranscodeDialog(
             color = Color.Black.copy(alpha = 0.9f)
         ) {
             Column(modifier = Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                Text("Transcoding Options", style = MaterialTheme.typography.headlineSmall, color = Color.White)
+                Text(title, style = MaterialTheme.typography.headlineSmall, color = Color.White)
                 if (status != null) Text(status, style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.8f))
                 // Keeps the highlighted mode on screen as Up/Down move it (the list can be taller
                 // than the TV's screen).
