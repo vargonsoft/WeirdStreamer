@@ -64,6 +64,11 @@ fun unreadableReason(error: PlaybackException): String? {
         .getOrNull()?.takeIf { it.isNotBlank() } ?: "The server can't read this file."
 }
 
+/** Whether [error] is a server stream lost partway (ResumingDataSource couldn't pick it up again: the server no longer
+ *  has it, or restarted). The same stream started where the player is goes on. */
+fun streamGone(error: PlaybackException): Boolean =
+    generateSequence<Throwable>(error.cause) { it.cause }.any { it is StreamLostException }
+
 /** What the device can do with audio right now: asked at each playback, as outputs come and go. */
 @OptIn(UnstableApi::class)
 class AudioOutput private constructor(

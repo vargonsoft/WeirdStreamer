@@ -165,7 +165,7 @@ fun VideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -> Uni
                 } else {
                     val okHttpClient = WeirdStreamerApplication.getOkHttpClient()
                     val okHttpDataSourceFactory = OkHttpDataSource.Factory(okHttpClient).setUserAgent("WeirdStreamer/1.0")
-                    setMediaSourceFactory(DefaultMediaSourceFactory(context).setDataSourceFactory(okHttpDataSourceFactory))
+                    setMediaSourceFactory(DefaultMediaSourceFactory(context).setServerStreams(okHttpDataSourceFactory))
                 }
             }
             .build()
@@ -566,6 +566,17 @@ fun VideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -> Uni
     val filename = remember(path) { viewModel.getDisplayName(path) }
     val playerTitle by produceState<String?>(null, path) { value = viewModel.playerTitleFor(path) }
 
+    /** Starts the server's stream again where the player is: the server no longer has the rest of this one. */
+    fun resumeLostStream() {
+        val at = exoPlayer.currentPosition + transcodeStartOffset
+        restartJob?.cancel()
+        restartJob = scope.launch {
+            transcodeStartOffset = if (choice?.copiesVideo == true) choice.startOf(at) else at
+            exoPlayer.setMediaItem(MediaItem.fromUri(transcodedUrl(at)))
+            exoPlayer.prepare()
+        }
+    }
+
     // Sync playback state
     DisposableEffect(exoPlayer) {
         val listener = object : Player.Listener {
@@ -581,6 +592,10 @@ fun VideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -> Uni
                     playbackFailed = true
                     failureReason = reason
                     android.widget.Toast.makeText(context, reason, android.widget.Toast.LENGTH_LONG).show()
+                    return
+                }
+                if (!currentTranscodeMode.isOriginal && !isSmbSource && streamGone(error)) {
+                    resumeLostStream()
                     return
                 }
                 val next = if (currentTranscodeMode.isOriginal) null else choice?.nextAfter(failedSide(error))

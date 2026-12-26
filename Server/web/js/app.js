@@ -1470,6 +1470,16 @@ async function onPlayerError() {
         }
         if (player !== p || videoPlayer.getAttribute('src') !== src) return;
     }
+    // A stream that played for a while and broke off: its connection was lost and the server no longer has
+    // it (Chrome calls that a decode error). The same stream again from here; one that breaks off at once steps
+    // down below.
+    const streamed = disc ? true : p && !playsOriginalFile(p);
+    if (streamed && videoPlayer.currentTime > 5) {
+        const at = playerPosition();
+        if (disc) loadDiscStream(at);
+        else loadFileStream(at);
+        return;
+    }
     const steps = p ? audioSteps(p) : [];
     const canStepDown = p && (p.mode === 'original' || copiesVideo(p) || p.audioStep < steps.length - 1);
     if (!canStepDown) {

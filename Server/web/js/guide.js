@@ -550,6 +550,12 @@ async function playGuideItem(now, request) {
     };
     guideVideo.onerror = () => {
         if (request !== guide.request || !guideVideo.getAttribute('src')) return;
+        // A stream that played for a while and broke off (the server no longer has it): the same again from
+        // where the channel is
+        if (step !== 'original' && guideVideo.currentTime > 5) {
+            playStream(step === 'full');
+            return;
+        }
         if (step === 'full') {
             guideVideo.onerror = null;
             return;

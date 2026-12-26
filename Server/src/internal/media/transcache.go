@@ -28,7 +28,11 @@ const (
 	spoolChunk  = int64(64 << 20)  // the size of a chunk
 	spoolBehind = int64(512 << 20) // what's kept behind the furthest a client has read
 	spoolAhead  = int64(96 << 20)  // how far ffmpeg runs ahead of it, then it waits
-	spoolLinger = 60 * time.Second // how long a transcode waits for a client to come back
+	spoolLinger = 60 * time.Second // how long a transcode its client has left for another waits for it
+	// How long a client's latest waits. A player with minutes of video stops reading, and a proxy
+	// closes a connection nothing is read from: the player comes back for the rest once it has
+	// played most of what it had.
+	spoolKept = 10 * time.Minute
 )
 
 // transcodeCommand is what runs the transcode (tests replace it).
@@ -87,6 +91,9 @@ func (c *transcodeCache) attach(filePath string, args []string, offset int64, se
 	}
 	c.made++ // the same stream can be replayed while an older copy of it is still leaving
 	s := newTranscodeSpool(filepath.Join(c.dir, id+"-"+strconv.Itoa(c.made)), filePath, sess)
+	for other := range c.spools {
+		other.leaveFor(s)
+	}
 	// The video encoded on the GPU Settings chose, while it has room, with the CPU's arguments to
 	// fall back on. The name stays the CPU arguments', so reconnects find it either way.
 	run, fallback := args, []string(nil)
@@ -156,7 +163,7 @@ func (c *transcodeCache) reapIdle(now time.Time) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	for s := range c.spools {
-		if s.idleSince(now) < spoolLinger {
+		if s.idleSince(now) < s.linger() {
 			continue
 		}
 		s.close()
@@ -188,10 +195,12 @@ type transcodeSpool struct {
 	sess    *StreamSession // the latest reader's, for ffmpeg's progress
 	watch   *stallWatch    // a disc's transcode: stops ffmpeg when it makes nothing (nil for files)
 	gpu     bool           // its video is encoded on the GPU
+	client  string         // whose it is: the user and address ("" not known)
+	left    bool           // the client has started another since
 }
 
 func newTranscodeSpool(prefix, filePath string, sess *StreamSession) *transcodeSpool {
-	s := &transcodeSpool{prefix: prefix, filePath: filePath, readers: 1, sess: sess}
+	s := &transcodeSpool{prefix: prefix, filePath: filePath, readers: 1, sess: sess, client: sess.client()}
 	s.changed = sync.NewCond(&s.mu)
 	return s
 }
@@ -205,8 +214,28 @@ func (s *transcodeSpool) join(offset int64, sess *StreamSession) bool {
 	}
 	s.readers++
 	s.sess = sess
+	s.left = false
 	s.changed.Broadcast()
 	return true
+}
+
+// leaveFor notes that next was started: if it's the same client's, this one is likely done with.
+func (s *transcodeSpool) leaveFor(next *transcodeSpool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.client == next.client {
+		s.left = true
+	}
+}
+
+// linger is how long it waits for a client to come back.
+func (s *transcodeSpool) linger() time.Duration {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.left || s.client == "" {
+		return spoolLinger
+	}
+	return spoolKept
 }
 
 func (s *transcodeSpool) detach() {

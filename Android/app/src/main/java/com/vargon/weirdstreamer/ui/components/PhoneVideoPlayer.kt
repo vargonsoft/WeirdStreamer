@@ -375,7 +375,7 @@ fun PhoneVideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -
                         .setUserAgent("WeirdStreamer/1.0")
                     setMediaSourceFactory(
                         androidx.media3.exoplayer.source.DefaultMediaSourceFactory(context)
-                            .setDataSourceFactory(okHttpDataSourceFactory)
+                            .setServerStreams(okHttpDataSourceFactory)
                     )
                 }
             }
@@ -446,6 +446,17 @@ fun PhoneVideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -
         exoPlayer.play()
     }
 
+    /** Starts the server's stream again where the player is: the server no longer has the rest of this one. */
+    fun resumeLostStream() {
+        val at = exoPlayer.currentPosition + transcodeStartOffset
+        seekJob?.cancel()
+        seekJob = scope.launch {
+            transcodeStartOffset = if (choice?.copiesVideo == true) choice.startOf(at) else at
+            exoPlayer.setMediaItem(MediaItem.fromUri(transcodedUrl(at)))
+            exoPlayer.prepare()
+        }
+    }
+
     DisposableEffect(exoPlayer) {
         val listener = object : Player.Listener {
             override fun onIsPlayingChanged(isPlayingChanged: Boolean) {
@@ -460,6 +471,10 @@ fun PhoneVideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -
                     playbackFailed = true
                     failureReason = reason
                     android.widget.Toast.makeText(context, reason, android.widget.Toast.LENGTH_LONG).show()
+                    return
+                }
+                if (enableTranscode && !isSmbSource && !isLocal && streamGone(error)) {
+                    resumeLostStream()
                     return
                 }
                 val decoderProblem = error.errorCode in androidx.media3.common.PlaybackException.ERROR_CODE_DECODER_INIT_FAILED..

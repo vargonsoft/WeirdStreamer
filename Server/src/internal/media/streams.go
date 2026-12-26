@@ -104,6 +104,18 @@ func (s *StreamSession) viewer() string {
 	return s.key
 }
 
+// client names the user and address watching, whatever the file: the key without its path.
+func (s *StreamSession) client() string {
+	if s == nil {
+		return ""
+	}
+	parts := strings.SplitN(s.key, "|", 3)
+	if len(parts) < 3 {
+		return ""
+	}
+	return parts[0] + "|" + parts[1]
+}
+
 // Who names the session's viewer for the log: "user on client (address)".
 func (s *StreamSession) Who() string {
 	if s == nil {

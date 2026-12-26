@@ -581,10 +581,12 @@ class GuideModel(
         scope.launch { stream = streamFor(n, path, transcode = fellBack) }
     }
 
-    /** The player failed on what it was given: a full transcode from where the channel is, once. */
-    fun playerFailed() {
+    /** The player failed on what it was given: a full transcode from where the channel is, once. Or the stream is
+     *  [gone] from the server: the same again from where the channel is. */
+    fun playerFailed(gone: Boolean = false) {
         val n = now ?: return
         val path = n.path ?: return
+        if (gone && stream?.original == false) { restartStream(); return }
         if (fellBack) return
         fellBack = true
         scope.launch { stream = streamFor(n, path, transcode = true) }
@@ -817,7 +819,7 @@ fun GuidePlayer(model: GuideModel, player: ExoPlayer, modifier: Modifier = Modif
     DisposableEffect(player) {
         val listener = object : Player.Listener {
             override fun onTracksChanged(tracks: androidx.media3.common.Tracks) = applyAudio()
-            override fun onPlayerError(error: PlaybackException) = model.playerFailed()
+            override fun onPlayerError(error: PlaybackException) = model.playerFailed(streamGone(error))
             // Live TV doesn't pause: a pause from outside (a headset's button) mutes instead.
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
                 if (!playWhenReady && model.stream != null && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST) {
@@ -968,7 +970,7 @@ fun guideExoPlayer(context: Context): ExoPlayer =
     ExoPlayer.Builder(context)
         .setMediaSourceFactory(
             androidx.media3.exoplayer.source.DefaultMediaSourceFactory(context)
-                .setDataSourceFactory(OkHttpDataSource.Factory(WeirdStreamerApplication.getOkHttpClient()).setUserAgent("WeirdStreamer/1.0"))
+                .setServerStreams(OkHttpDataSource.Factory(WeirdStreamerApplication.getOkHttpClient()).setUserAgent("WeirdStreamer/1.0"))
         )
         .build()
 

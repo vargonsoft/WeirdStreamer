@@ -539,8 +539,15 @@ destination that isn't connected, or a failed install, makes it exit non-zero.
   - Each viewer (user, client and file, the stream's key) has their own transcode and chunks.
   - Chunk names are a hash of the viewer, path and ffmpeg's arguments, never the video's name.
   - ffmpeg runs at most 96 MB ahead of the furthest read, and 512 MB is kept behind it.
-  - With no client for 60 seconds a transcode is stopped and its chunks removed (`reapIdle`, its
-    own timer). Startup clears the folder.
+  - With no client, a client's (user and address) latest transcode is kept 10 minutes (`spoolKept`) and one it left
+    for another 60 seconds (`spoolLinger`), then stopped and its chunks removed (`reapIdle`, its own timer). Startup
+    clears the folder. A player with 2 minutes of video stops reading, a proxy closes a connection nothing is read
+    from (nginx: 60 s), and the player comes back for the rest minutes later.
+  - Android reconnects by itself, mid-stream (`ResumingDataSource`, through `setServerStreams`): ExoPlayer starts a
+    stream of unknown length over from its beginning after an error. A reconnect to a transcode that's gone gets
+    416: the players start the same stream again where they are (Android `streamGone`, `resumeLostStream`, the Guide's
+    `playerFailed(gone)`; the web when a stream that played over 5 s errors). The iPhone's `HLSRelay` never stops reading, so a proxy
+    doesn't close its connection for that.
 - **Unreadable files:** the stream and codecs endpoints first open and read the file
   (`media.CheckReadable`). If they can't (gone: 404; refused by the disk or share, or an I/O
   error: 503), they log `[STREAM] Can't read …` and answer with the reason and

@@ -230,6 +230,42 @@ func TestAbandonedTranscodeLeaves(t *testing.T) {
 	}
 }
 
+// A client's latest transcode is kept for minutes, for a player that comes back late through a
+// proxy; one it left for another goes after a minute.
+func TestLatestTranscodeKept(t *testing.T) {
+	useSpools(t)
+	tracker := NewStreamTracker()
+	open := func(key, file string) *transcodeSpool {
+		t.Helper()
+		s, err := transcodes.attach(file, script(100), 0, tracker.Begin(key, func(*StreamInfo) {}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		s.detach()
+		return s
+	}
+	kept := func(s *transcodeSpool) bool {
+		transcodes.mu.Lock()
+		defer transcodes.mu.Unlock()
+		return transcodes.spools[s]
+	}
+	first := open("1|10.0.0.1|/m/a.mkv", "/m/a.mkv")
+	other := open("2|10.0.0.1|/m/a.mkv", "/m/a.mkv")
+	transcodes.reapIdle(time.Now().Add(3 * time.Minute))
+	if !kept(first) || !kept(other) {
+		t.Fatal("a client's latest transcode went after 3 minutes")
+	}
+	second := open("1|10.0.0.1|/m/b.mkv", "/m/b.mkv")
+	transcodes.reapIdle(time.Now().Add(3 * time.Minute))
+	if kept(first) || !kept(second) || !kept(other) {
+		t.Errorf("after another started: first %v, second %v, another user's %v", kept(first), kept(second), kept(other))
+	}
+	transcodes.reapIdle(time.Now().Add(spoolKept + time.Minute))
+	if kept(second) || kept(other) {
+		t.Error("kept past its time")
+	}
+}
+
 func TestTranscodeOffset(t *testing.T) {
 	for header, want := range map[string]int64{"": 0, "bytes=0-": 0, "bytes=1179648-": 1179648, "bytes=x-": 0, "chunks=5-": 0} {
 		r := httptest.NewRequest("GET", "/", nil)
