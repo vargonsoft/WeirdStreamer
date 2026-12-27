@@ -852,6 +852,7 @@ fun VideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -> Uni
 
     skipper.streams = streams
     skipper.offset = { if (!isSmbSource && !currentTranscodeMode.isOriginal) transcodeStartOffset else 0 }
+    skipper.length = { fullDuration }
     skipper.moved = { playbackPosition = it }
     skipper.busy = { switching }
     skipper.failed = { playbackFailed }

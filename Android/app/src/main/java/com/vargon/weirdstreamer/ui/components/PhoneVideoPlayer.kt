@@ -614,6 +614,7 @@ fun PhoneVideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -
 
     skipper.streams = streams
     skipper.offset = { if (!isSmbSource && enableTranscode) transcodeStartOffset else 0 }
+    skipper.length = { fullDuration }
     skipper.moved = { playbackPosition = it }
     skipper.busy = { switching }
     skipper.failed = { playbackFailed }

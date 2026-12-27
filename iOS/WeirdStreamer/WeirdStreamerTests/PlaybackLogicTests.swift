@@ -5,6 +5,22 @@ import Testing
 @MainActor
 struct PlaybackLogicTests {
 
+    // MARK: Skips
+
+    @Test func whereASkipIsGoing() {
+        #expect(Skip(from: 1285, target: 1255, plays: true).text == "-30 · 20:55")
+        #expect(Skip(from: 100, target: 190, plays: true).text == "+1:30 · 3:10")
+        #expect(Skip(from: 60, target: 3661, plays: true).text == "+1:00:01 · 1:01:01")
+    }
+
+    @Test func whatThePlayerHasOfASkip() {
+        #expect(Skip.has(5, in: [(0, 20)]))
+        #expect(!Skip.has(19.8, in: [(0, 20)])) // nothing to go on with
+        #expect(!Skip.has(-3, in: [(0, 20)]))   // before the stream began
+        #expect(Skip.has(42, in: [(0, 20), (40, 60)]))
+        #expect(!Skip.has(30, in: []))
+    }
+
     // MARK: Originals over HTTPS (OriginalLoader's byte ranges)
 
     @Test func rangeHeaders() {

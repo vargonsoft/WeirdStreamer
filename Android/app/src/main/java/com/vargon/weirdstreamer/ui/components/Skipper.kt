@@ -71,14 +71,17 @@ class Skipper(private val scope: CoroutineScope) {
     /** Another stream is being chosen: the player's state isn't its yet. */
     var busy: () -> Boolean = { false }
     var failed: () -> Boolean = { false }
+    /** The video's length, 0 while unknown: a skip stops a second short of it, since a stream from the end itself is empty. */
+    var length: () -> Long = { 0 }
     /** Told each target, for the seek bar. */
     var moved: (Long) -> Unit = {}
 
     /** Where the video is, or is going. */
     fun position(): Long = hold?.target ?: (streams.player.currentPosition + offset())
 
-    /** Goes to [target]; [from] is where a run of presses began. */
-    fun seek(target: Long, from: Long? = null) {
+    /** Goes to [to]; [from] is where a run of presses began. */
+    fun seek(to: Long, from: Long? = null) {
+        val target = length().let { if (it > 0) to.coerceAtMost(maxOf(it - 1000, 0)) else to }
         val h = hold
         val player = streams.player
         moved(target)

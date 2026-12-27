@@ -445,12 +445,15 @@
                 <div id="player-stage" class="player-stage">
                     <div id="player-picture" class="player-picture">
                         <video id="video-player" disableremoteplayback></video>
+                        <canvas id="player-frozen" class="player-frozen" hidden></canvas>
                         <div id="player-cutout-subs" class="player-cutout-subs" hidden></div>
                         <div id="player-pgs-box" class="player-pgs-box" hidden><canvas id="player-pgs"></canvas></div>
                         <!-- ASS/SSA subtitles: libass (JASSUB) draws into a canvas made here when they're on -->
                         <div id="player-ass-box" class="player-pgs-box" hidden></div>
                     </div>
                 </div>
+                <!-- A skip on its way: the target's preview frame, how far and the time, over the dimmed picture -->
+                <div id="player-skip-hold" class="player-skip-hold" hidden><img alt="" hidden><span></span><i></i></div>
                 <!-- A rewind when resuming: "−0:05 / 0:41", as the phone shows a seek -->
                 <div id="player-seek-indicator" class="player-seek-indicator" hidden></div>
                 <div id="player-failed" class="player-failed" hidden>Can't play this video<span id="player-failed-reason" class="player-failed-reason"></span></div>

@@ -942,6 +942,7 @@ async function playVideo(item, forceTranscode = false, startAt = 0, fromFolder =
     }
     const p = { item, codecs: null, duration: item.duration || 0, offset: 0, audio: -1, subtitle: -1,
         mode: forceTranscode ? 'auto' : 'original', encode: false, failed: false, audioStep: 0, start: startAt, fromFolder };
+    cancelSkip();
     player = p;
     openPlayer(item.name);
     loadSegments(p);
@@ -1013,7 +1014,8 @@ async function playNextAfterEnd(now) {
         playVideo(next, false, resumePosition(next), now.fromFolder);
     } else if (now.fromFolder) {
         seekTo(0);
-        videoPlayer.play().catch(() => {});
+        if (skipHold) skipHold.plays = true;
+        else videoPlayer.play().catch(() => {});
     } else {
         playerModal.querySelector('.close').click();
     }
@@ -1404,6 +1406,7 @@ async function loadFileStream(start, from = null) {
     start = Math.max(0, start);
     const original = playsOriginalFile(p);
     const load = p.load = (p.load || 0) + 1;
+    if (skipHold) { clearTimeout(skipTimer); skipHold.started = true; }
     let begins = 0;
     if (!original) ({ start, begins } = await jumpStart(p, from, start));
     if (player !== p || p.load !== load) return; // closed, or another seek meanwhile
@@ -1424,6 +1427,7 @@ function attachStream(url, item, seekOnLoad = 0) {
     videoPlayer.load();
     videoPlayer.onloadedmetadata = () => {
         if (seekOnLoad > 0) videoPlayer.currentTime = seekOnLoad;
+        if (skipHold && !(skipHold.started && skipHold.plays)) return;
         videoPlayer.play().catch(err => console.error('Error playing video:', err));
     };
     videoPlayer.onerror = onPlayerError;
@@ -1441,6 +1445,7 @@ function attachStream(url, item, seekOnLoad = 0) {
     videoPlayer.onpause = () => { if (onPause) onPause(); updatePlayerButtons(); };
     videoPlayer.onvolumechange = updatePlayerButtons;
     updatePlayerButtons();
+    if (skipHold) awaitSkip();
 }
 
 // Shows that the video can't play, and why; detail (the server's reason) goes under the message too.
@@ -1554,29 +1559,106 @@ function onFasterConnection(mode) {
     showPlayerNote(`Faster connection. Switching to ${now.name}.`);
 }
 
-// Moves playback to t seconds into the file (the disc title): within what has arrived, the
-// stream seeks; elsewhere a transcoded stream restarts there.
+// Moves playback to t seconds into the file (the disc title): at once within what has arrived. Anywhere else the
+// video stops with the press and shows where it's going (holdSkip).
 function seekTo(t) {
+    if (disc ? !disc.info : !player) return;
     const duration = playerDuration();
     if (duration) t = Math.min(t, Math.max(duration - 1, 0));
     t = Math.max(0, t);
-    if (disc && disc.info) {
-        if (inBuffer(t - disc.offset)) {
-            videoPlayer.currentTime = t - disc.offset;
-            seekSubtitles(t);
-        } else {
-            loadDiscStream(t);
-        }
+    const local = t - (disc ? disc.offset : player.offset);
+    if ((skipHold && skipHold.started) || !inBuffer(local)) {
+        holdSkip(t);
         return;
     }
-    if (!player) return;
-    if (playsOriginalFile(player) || inBuffer(t - player.offset)) {
-        videoPlayer.currentTime = t - player.offset;
-        seekSubtitles(t);
-        updatePlayerPosition();
-    } else {
-        loadFileStream(t, playerPosition());
+    const plays = skipHold && skipHold.plays;
+    cancelSkip();
+    videoPlayer.currentTime = local;
+    if (plays) videoPlayer.play().catch(() => {});
+    seekSubtitles(t);
+    updatePlayerPosition();
+}
+
+// A skip on its way to video that hasn't arrived: { from, target, plays, started }. The picture stays, dimmed, under the
+// target's preview frame, how far and the time; more presses only move the target, and the place is asked for once
+// they stop. plays: whether it plays once it's there. The apps' Skipper is the same.
+let skipHold = null;
+let skipTimer = null;
+const SKIP_SETTLE_MS = 500;
+
+function holdSkip(t) {
+    if (!skipHold) {
+        skipHold = { from: playerPosition(), target: t, plays: !videoPlayer.paused, started: false };
+        freezePicture();
     }
+    skipHold.target = t;
+    skipHold.started = false;
+    videoPlayer.pause();
+    if (player) player.load = (player.load || 0) + 1; // a stream still being asked for is for the last target
+    clearTimeout(skipTimer);
+    skipTimer = setTimeout(() => {
+        const { from, target } = skipHold;
+        if (disc) loadDiscStream(target);
+        else if (!playsOriginalFile(player)) loadFileStream(target, from);
+        else {
+            videoPlayer.currentTime = target;
+            seekSubtitles(target);
+            awaitSkip();
+        }
+    }, SKIP_SETTLE_MS);
+    showSkipHold();
+    updatePlayerPosition();
+    updatePlayerButtons();
+}
+
+// The place has been asked for: ends the skip once the video is there, or can't be played.
+function awaitSkip() {
+    const s = skipHold;
+    s.started = true;
+    clearTimeout(skipTimer);
+    skipTimer = setTimeout(function check() {
+        const there = !videoPlayer.seeking && videoPlayer.readyState >= (s.plays ? 3 : 2);
+        if (!there && document.getElementById('player-failed').hidden) {
+            skipTimer = setTimeout(check, 100);
+            return;
+        }
+        cancelSkip();
+        if (there && s.plays) videoPlayer.play().catch(() => {});
+        updatePlayerPosition();
+        updatePlayerButtons();
+    }, 100);
+}
+
+function cancelSkip() {
+    clearTimeout(skipTimer);
+    skipHold = null;
+    document.getElementById('player-skip-hold').hidden = true;
+    document.getElementById('player-frozen').hidden = true;
+    videoPlayer.style.minHeight = '';
+}
+
+function showSkipHold() {
+    const box = document.getElementById('player-skip-hold');
+    const img = box.querySelector('img');
+    const frame = trickplayFrame(skipHold.target);
+    img.hidden = !frame;
+    if (frame) img.src = `${API_BASE}${frame.url}`;
+    const by = Math.round(skipHold.target - skipHold.from);
+    const amount = Math.abs(by) < 60 ? Math.abs(by) : clock(Math.abs(by));
+    box.querySelector('span').textContent = `${by < 0 ? '−' : '+'}${amount} · ${clock(skipHold.target)}`;
+    box.hidden = false;
+}
+
+// Keeps the picture on screen while another stream loads (a <video> goes black).
+function freezePicture() {
+    const canvas = document.getElementById('player-frozen');
+    videoPlayer.style.minHeight = `${videoPlayer.offsetHeight}px`; // it would shrink too
+    if (!videoPlayer.videoWidth || videoPlayer.readyState < 2) return;
+    const scale = Math.min(1, 1920 / videoPlayer.videoWidth);
+    canvas.width = Math.round(videoPlayer.videoWidth * scale);
+    canvas.height = Math.round(videoPlayer.videoHeight * scale);
+    canvas.getContext('2d').drawImage(videoPlayer, 0, 0, canvas.width, canvas.height);
+    canvas.hidden = false;
 }
 
 // Whether a stream can seek to t (seconds into the stream) without restarting: it has arrived,
@@ -2454,6 +2536,7 @@ function finishPlaybackReports() {
 
 // Where playback is in the file: discs and transcodes start their stream at an offset.
 function playerPosition() {
+    if (skipHold) return skipHold.target;
     const offset = disc && disc.item ? disc.offset : player ? player.offset : 0;
     return offset + (videoPlayer.currentTime || 0);
 }
@@ -2577,6 +2660,7 @@ async function markSegment(action) {
 // Stops what's playing and its subtitles, and leaves fullscreen.
 function resetPlayer() {
     videoPlayer.pause();
+    cancelSkip();
     disc = null;
     player = null;
     stopSubtitles();
@@ -2593,6 +2677,7 @@ function resetPlayer() {
 
 async function playDisc(item, startAt = 0, fromFolder = false) {
     stopThemeMusic(800);
+    cancelSkip();
     disc = { item, info: null, title: 0, angle: 1, audio: 0, subtitle: -1, offset: 0, fromFolder };
     openPlayer(item.name + ' — reading disc…');
     document.getElementById('player-controls').hidden = true;
@@ -2834,6 +2919,15 @@ function setIcon(id, name, label) {
 }
 
 function togglePlay() {
+    if (skipHold) { // for when it's there
+        skipHold.plays = !skipHold.plays;
+        if (skipHold.started) {
+            if (skipHold.plays) videoPlayer.play().catch(() => {});
+            else videoPlayer.pause();
+        }
+        updatePlayerButtons();
+        return;
+    }
     if (videoPlayer.paused) resumePlayback();
     else videoPlayer.pause();
 }
@@ -2976,6 +3070,11 @@ function resumePlayback() {
         const back = Math.min(RESUME_REWIND_S, Math.floor(at));
         if (back > 0) {
             seekTo(at - back);
+            if (skipHold) {
+                skipHold.plays = true;
+                updatePlayerButtons();
+                return;
+            }
             showSeekIndicator(-back, at - back);
         }
     }
@@ -2998,7 +3097,7 @@ function showPlayerNote(text, ms = 4000) {
 }
 
 function updatePlayerButtons() {
-    setIcon('player-play', videoPlayer.paused ? 'play' : 'pause');
+    setIcon('player-play', (skipHold ? !skipHold.plays : videoPlayer.paused) ? 'play' : 'pause');
     setIcon('player-mute', videoPlayer.muted || videoPlayer.volume === 0 ? 'volumeOff' : 'volumeUp');
     setIcon('player-fullscreen', document.fullscreenElement ? 'fullscreenExit' : 'fullscreen');
     document.getElementById('player-volume').value = String(videoPlayer.muted ? 0 : videoPlayer.volume);

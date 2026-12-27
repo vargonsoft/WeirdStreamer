@@ -95,6 +95,16 @@ final class PlaybackModel {
     @ObservationIgnored private var pendingSeek: Double?
     @ObservationIgnored private weak var model: AppModel?
     @ObservationIgnored private var relay: HLSRelay?
+    /// A skip on its way to video the phone doesn't have yet, and the picture it stopped on.
+    private(set) var skip: Skip?
+    private(set) var frozen: UIImage?
+    @ObservationIgnored private var skipWait: Task<Void, Never>?
+    @ObservationIgnored private var opening = 0 // counts `open`s, so one overtaken stops
+    @ObservationIgnored private var seeks = 0
+    @ObservationIgnored private var seeking = false // until it's there the player still tells of the old place
+    @ObservationIgnored weak var layer: AVPlayerLayer?
+    /// Whether it plays, or will once a skip is there.
+    var plays: Bool { skip?.plays ?? isPlaying }
     @ObservationIgnored var onFinished: (() -> Void)?
 
     var mode: TranscodeMode { TranscodeMode.all[modeIndex] }
@@ -328,6 +338,12 @@ final class PlaybackModel {
     /// Opens the stream for the current mode at `start` seconds.
     private func open(at start: Double) async {
         guard let model, let client = model.client else { return }
+        opening += 1
+        let opened = opening
+        if skip != nil { // asked for now, whoever asked
+            skip?.started = true
+            skipWait?.cancel()
+        }
         tearDownItem()
         failure = nil
         isBuffering = true
@@ -341,6 +357,7 @@ final class PlaybackModel {
                let s = point.start, s >= 0 {
                 begins = s
             }
+            guard opened == opening else { return } // another place or stream meanwhile
         }
         offset = mode.isOriginal ? 0 : begins
         position = start
@@ -365,6 +382,7 @@ final class PlaybackModel {
                 isBuffering = false
                 return
             }
+            guard opened == opening else { return }
             let relay = HLSRelay(source: url, token: client.token, expectedDuration: max((duration > 0 ? duration : 0) - begins, 1))
             HLSServer.shared.add(relay)
             relay.start()
@@ -373,8 +391,11 @@ final class PlaybackModel {
         }
         player.replaceCurrentItem(with: item)
         pendingSeek = mode.isOriginal && start > 0 ? start : nil
+        seeks += 1 // the old stream's
+        seeking = false
         observe(item)
-        player.rate = speeds[speedIndex]
+        if skip.map({ $0.plays && !mode.isOriginal }) ?? true { player.rate = speeds[speedIndex] }
+        if skip != nil { awaitSkip() }
     }
 
     private func observe(_ item: AVPlayerItem) {
@@ -407,7 +428,7 @@ final class PlaybackModel {
             if duration <= 0, item.duration.seconds.isFinite { duration = item.duration.seconds }
             if let seek = pendingSeek {
                 pendingSeek = nil
-                player.seek(to: CMTime(seconds: seek, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+                seekPlayer(to: seek)
             }
         case .failed:
             Task { await recover(item.error) }
@@ -434,7 +455,7 @@ final class PlaybackModel {
     }
 
     private func tick(_ time: CMTime) {
-        guard time.seconds.isFinite, pendingSeek == nil else { return }
+        guard time.seconds.isFinite, pendingSeek == nil, skip == nil else { return }
         position = offset + time.seconds
         if Date().timeIntervalSince(lastReport) >= 5 { report(paused: !isPlaying, ended: false) }
     }
@@ -450,9 +471,18 @@ final class PlaybackModel {
     /// resuming"), playing goes back up to 5 seconds first; returns how far, for the indicator.
     @discardableResult
     func togglePlay(rewinding: Bool = false) -> Double {
+        if let skip { // for when it's there
+            self.skip?.plays = !skip.plays
+            if skip.started && !mode.isOriginal { player.rate = skip.plays ? 0 : speeds[speedIndex] }
+            return 0
+        }
         if player.timeControlStatus == .paused {
             let back = rewinding ? min(resumeRewindSeconds, position.rounded(.down)) : 0
             if back > 0 { seek(to: position - back) }
+            if skip != nil {
+                skip?.plays = true
+                return 0
+            }
             player.rate = speeds[speedIndex]
             return back
         } else {
@@ -462,27 +492,110 @@ final class PlaybackModel {
         }
     }
 
-    /// Seeks within the stream when that part has arrived (or for the original); a transcode
-    /// past what has arrived restarts at the new place.
+    /// Goes to `target` seconds: at once where the player has the video (all of a transcode so far is on the phone,
+    /// HLSRelay). Anywhere else the video stops with the press and shows where it's going (`skip`).
     func seek(to target: Double) {
-        let t = max(0, duration > 0 ? min(target, duration) : target)
-        position = t
-        if mode.isOriginal {
-            player.seek(to: CMTime(seconds: t, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+        // a second short of the end: a stream from the end itself is empty
+        let t = max(0, duration > 0 ? min(target, duration - 1) : target)
+        if skip?.started != true && has(t) {
+            let resumes = skip?.plays == true
+            endSkip()
+            position = t
+            seekPlayer(to: t - offset)
+            if resumes { player.rate = speeds[speedIndex] }
             return
         }
-        let local = t - offset
-        let buffered = player.currentItem?.loadedTimeRanges.map(\.timeRangeValue).contains {
-            local >= $0.start.seconds && local <= ($0.start + $0.duration).seconds
-        } ?? false
-        if local >= 0 && buffered {
-            player.seek(to: CMTime(seconds: local, preferredTimescale: 600))
-        } else {
-            Task { await open(at: t) }
+        if skip == nil {
+            skip = Skip(from: position, target: t, plays: player.timeControlStatus != .paused)
+            frozen = mode.isOriginal ? nil : picture() // an original's last picture stays by itself
+        }
+        skip?.target = t
+        skip?.started = false
+        position = t
+        opening += 1 // a stream still being opened is for the last target
+        player.pause()
+        skipWait?.cancel()
+        skipWait = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(500)) // after the last press
+            guard !Task.isCancelled, let self, let t = self.skip?.target else { return }
+            Task { await self.go(to: t) }
         }
     }
 
+    private func seekPlayer(to seconds: Double) {
+        seeks += 1
+        let this = seeks
+        seeking = true
+        player.seek(to: CMTime(seconds: seconds, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
+            Task { @MainActor in
+                if let self, self.seeks == this { self.seeking = false }
+            }
+        }
+    }
+
+    /// Asks for the place a skip goes to, once.
+    private func go(to t: Double) async {
+        guard mode.isOriginal else { await open(at: t); return }
+        skip?.started = true
+        awaitSkip()
+        if player.currentItem?.status == .readyToPlay {
+            seekPlayer(to: t)
+        } else {
+            pendingSeek = t
+        }
+        // It plays once it's there (awaitSkip): playing already, the player says the seek is done before the picture is.
+    }
+
+    /// Ends the skip once the video is there, or can't be played.
+    private func awaitSkip() {
+        skipWait?.cancel()
+        skipWait = Task { [weak self] in
+            var landed: Double? // the player's time once it's there: it says it plays before it does
+            while true {
+                try? await Task.sleep(for: .milliseconds(100))
+                guard !Task.isCancelled, let self, let skip = self.skip else { return }
+                let ready = self.player.currentItem?.status == .readyToPlay && self.pendingSeek == nil && !self.seeking
+                let now = self.player.currentTime().seconds
+                if ready && landed == nil { landed = now }
+                if ready && self.mode.isOriginal {
+                    if skip.plays { self.player.rate = speeds[self.speedIndex] }
+                    break
+                }
+                let moving = self.player.timeControlStatus == .playing && now > (landed ?? now) + 0.05
+                let atEnd = self.duration > 0 && now + self.offset > self.duration - 0.5
+                if self.failure != nil || ready && (moving || atEnd
+                                                    || !skip.plays && self.player.currentItem?.isPlaybackLikelyToKeepUp == true) { break }
+            }
+            guard let self else { return }
+            self.endSkip()
+            self.isBuffering = self.player.timeControlStatus == .waitingToPlayAtSpecifiedRate // paused, nothing else says so
+        }
+    }
+
+    private func endSkip() {
+        skipWait?.cancel()
+        skipWait = nil
+        skip = nil
+        frozen = nil
+    }
+
+    /// Whether the player has `t` (seconds into the file) without asking the server.
+    private func has(_ t: Double) -> Bool {
+        guard let item = player.currentItem, item.status == .readyToPlay, pendingSeek == nil else { return false }
+        if download != nil || request.localFile != nil { return true }
+        let ranges = mode.isOriginal ? item.loadedTimeRanges : item.loadedTimeRanges + item.seekableTimeRanges
+        return Skip.has(t - offset, in: ranges.map { ($0.timeRangeValue.start.seconds, $0.timeRangeValue.end.seconds) })
+    }
+
+    /// The picture on screen, to keep there while another stream opens (the layer goes black).
+    private func picture() -> UIImage? {
+        guard let pixels = layer?.displayedPixelBuffer() else { return nil }
+        let image = CIImage(cvPixelBuffer: pixels)
+        return CIContext().createCGImage(image, from: image.extent).map { UIImage(cgImage: $0) }
+    }
+
     func step(frames: Int) {
+        guard skip == nil else { return }
         player.pause()
         player.currentItem?.step(byCount: frames)
     }
@@ -664,6 +777,8 @@ final class PlaybackModel {
 
     func stop() {
         slowTask?.cancel()
+        endSkip()
+        opening += 1
         report(paused: true, ended: false)
         tearDownItem()
         player.pause()
@@ -679,6 +794,56 @@ final class PlaybackModel {
         endToken = nil
         observations.forEach { $0.invalidate() }
         observations = []
+    }
+}
+
+/// A skip on its way: `from` where it began, `target` where it goes; `plays`: whether it plays once it's there;
+/// `started`: the place has been asked for. As Android's `Skipper`.
+struct Skip: Equatable {
+    var from: Double
+    var target: Double
+    var plays: Bool
+    var started = false
+
+    /// "-30 · 20:55": how far, then where.
+    var text: String {
+        func clock(_ s: Int) -> String {
+            s >= 3600 ? String(format: "%d:%02d:%02d", s / 3600, (s % 3600) / 60, s % 60) : String(format: "%d:%02d", s / 60, s % 60)
+        }
+        let by = Int((target - from).rounded())
+        return (by < 0 ? "-" : "+") + (abs(by) < 60 ? "\(abs(by))" : clock(abs(by))) + " · " + clock(Int(target))
+    }
+
+    /// Whether `t` is in one of `ranges`, with half a second to go on from there.
+    static func has(_ t: Double, in ranges: [(Double, Double)]) -> Bool {
+        ranges.contains { t >= $0.0 && t <= $0.1 - 0.5 }
+    }
+}
+
+/// Where a skip is going, over the dimmed picture: its preview frame, how far and the time. `aside`: in a low row near
+/// the top, clear of the buttons in the middle.
+struct SkipView: View {
+    let skip: Skip
+    let frames: [TrickplayFrame]
+    let aside: Bool
+
+    var body: some View {
+        let layout = aside ? AnyLayout(HStackLayout(spacing: 16)) : AnyLayout(VStackLayout(spacing: 12))
+        ZStack {
+            Color.black.opacity(0.55).ignoresSafeArea()
+            layout {
+                if let frame = frames.last(where: { Double($0.time) <= skip.target }) ?? frames.first {
+                    RemoteImage(relative: frame.url)
+                        .frame(width: aside ? 104 : 200, height: aside ? 58.5 : 112.5)
+                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                }
+                Text(skip.text).font(.title2.weight(.medium)).monospacedDigit().foregroundStyle(.white)
+                ProgressView().tint(.white)
+            }
+            .padding(.top, aside ? 84 : 0)
+            .frame(maxHeight: .infinity, alignment: aside ? .top : .center)
+        }
+        .allowsHitTesting(false)
     }
 }
 
@@ -735,7 +900,11 @@ struct PlayerView: View {
                 let turned = rotation.truncatingRemainder(dividingBy: 180) != 0
                 let size = turned ? CGSize(width: geo.size.height, height: geo.size.width) : geo.size
                 ZStack {
-                    VideoLayerView(player: playback.player, aspect: aspectValues[aspectIndex])
+                    VideoLayerView(player: playback.player, aspect: aspectValues[aspectIndex]) { [weak playback] in playback?.layer = $0 }
+                    if let frozen = playback.frozen {
+                        Image(uiImage: frozen).resizable()
+                            .aspectRatio(aspectValues[aspectIndex], contentMode: .fit)
+                    }
                     // ASS subtitles on the picture itself, through its zoom and rotation.
                     if let subtitles = playback.subtitles, subtitles.styled {
                         AssSubtitleView(subtitles: subtitles, position: { Int64(playback.position * 1000) },
@@ -793,6 +962,8 @@ struct PlayerView: View {
                 }
                 .foregroundStyle(.white).padding(24)
                 .offset(y: 140) // below play/pause and the frame steps
+            } else if let skip = playback.skip {
+                SkipView(skip: skip, frames: playback.trickplay, aside: showControls)
             } else if playback.isBuffering {
                 ProgressView().tint(.white).scaleEffect(1.4)
             }
@@ -1087,7 +1258,7 @@ struct PlayerView: View {
                         PlayerIcon(system: "gobackward.10", label: "-10s", size: 40) {
                             playback.seek(to: playback.position - 10); touch()
                         }
-                        PlayerIcon(system: playback.isPlaying ? "pause.fill" : "play.fill", label: "Play/Pause", size: 56) {
+                        PlayerIcon(system: playback.plays ? "pause.fill" : "play.fill", label: "Play/Pause", size: 56) {
                             let back = playback.togglePlay(rewinding: model.rewindOnResume); touch()
                             if back > 0 { showResumeRewind(back) }
                         }
@@ -1426,11 +1597,13 @@ struct PlayerIcon: View {
 struct VideoLayerView: UIViewRepresentable {
     let player: AVPlayer
     let aspect: CGFloat?
+    var made: (AVPlayerLayer) -> Void = { _ in }
 
     func makeUIView(context: Context) -> PlayerLayerView {
         let view = PlayerLayerView()
         view.playerLayer.player = player
         view.backgroundColor = .black
+        made(view.playerLayer)
         if AVPictureInPictureController.isPictureInPictureSupported(),
            let pip = AVPictureInPictureController(playerLayer: view.playerLayer) {
             pip.canStartPictureInPictureAutomaticallyFromInline = true

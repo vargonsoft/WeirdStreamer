@@ -987,13 +987,17 @@ destination that isn't connected, or a failed install, makes it exit non-zero.
   `ServerClient.swift` (also the HLS relay's and downloads' sessions, and `OriginalLoader.swift`: AVPlayer
   checks certificates itself, so an HTTPS original or Live Photo clip has a `wsoriginal://` URL
   whose byte ranges the app fetches through TrustPolicy).
-- **Skipping** (TV and phone, `Skipper.kt`): every skip (arrows, rewind keys, buttons, swipe, seek bar, preview frames, Skip
+- **Skipping** (the same rule in every player; TV and phone, `Skipper.kt`): every skip (arrows, rewind keys, buttons, swipe, seek bar, preview frames, Skip
   Intro, frame steps) goes through `Skipper.seek`. A place the player still has (`SeamlessStreams.holds`) is there at
   once, in a converted stream too. Any other pauses the video with the press, dims the picture and shows the preview
   frame, amount and time (`SkipHoldOverlay`), and asks the server once, half a second after the last press; a paused video
   stays paused. While one is on its way (`skipper.hold`) the position is its target, and play or pause is for when it's
   there. `KeepingPeriod` keeps the last minute played (40 MB at most, within ExoPlayer's usual total) and knows from
   where; `KeepingExtractors` makes a converted stream (no index, no length) seekable, or ExoPlayer seeks in none of it.
+  A skip stops a second short of the video's end: a converted stream started at the end itself is empty, an error.
+  Web: `seekTo` / `holdSkip` (`skipHold`; a canvas, `#player-frozen`, keeps the picture while a stream loads); Chrome
+  often can't seek in a converted stream, so short skips there ask the server too. iPhone: `PlaybackModel.seek` /
+  `skip` (`Skip`, `SkipView`); all of a converted stream so far is on the phone (`HLSRelay`), so any skip back in it is at once.
 - **Rewind when resuming** (Settings, off by default; TV, phone, iPhone and web): unpausing goes back up
   to 5 seconds first (`resume()` in `VideoPlayer.kt` and `PhoneVideoPlayer.kt`, `togglePlay(rewinding:)`
   on the iPhone, `resumePlayback()` in `app.js`), shown as a manual skip back is: the TV's "-5", the
