@@ -335,6 +335,7 @@ func serve(parent context.Context) {
 	api.HandleFunc("/streams/progress", mediaHandler.ReportStreamProgress).Methods("POST")
 	api.HandleFunc("/media/disc", mediaHandler.GetDisc).Methods("GET")
 	api.HandleFunc("/media/codecs", mediaHandler.GetCodecs).Methods("GET")
+	api.HandleFunc("/media/speed", handlers.SpeedTest).Methods("GET")
 	api.HandleFunc("/media/seekpoint", mediaHandler.GetSeekPoint).Methods("GET")
 	api.HandleFunc("/media/segments", mediaHandler.GetSegments).Methods("GET")
 	api.HandleFunc("/media/upcoming", mediaHandler.Upcoming).Methods("GET")

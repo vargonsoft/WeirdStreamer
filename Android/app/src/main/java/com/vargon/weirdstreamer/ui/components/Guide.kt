@@ -145,10 +145,25 @@ class GuideModel(
         if (quality != null || !adjusts() || n.channel.kind == "music" || n.end - serverNow() < 20_000) return null
         val speed = slow.ratio?.let { (it * s.rate).toLong() }?.takeIf { it > 0 }
         val smaller = Bandwidth.smaller(slowSize, s.rate, speed) ?: return null
-        Bandwidth.remember(s.url, smaller, speed)
+        Bandwidth.remember(s.url, smaller, speed, slow.played)
         slowSize = smaller
         restartStream()
         return transcodeModes[smaller].name
+    }
+
+    /** What plays when a slow connection made it smaller, for going back up; null when it didn't. */
+    fun smallerStream(): Smaller? {
+        val n = now ?: return null
+        val s = stream ?: return null
+        if (quality != null || slowSize == 0 || !adjusts() || n.channel.kind == "music") return null
+        return Smaller(s.url, slowSize, 0, codecs?.takeIf { codecsPath == n.path }?.bitrate ?: 0, n.end - serverNow())
+    }
+
+    /** The connection is fast enough again: [mode] from where the channel is. */
+    fun faster(mode: Int) {
+        slowSize = mode
+        fellBack = false
+        restartStream()
     }
 
     var data by mutableStateOf<GuideListings?>(null)
@@ -832,7 +847,10 @@ fun GuidePlayer(model: GuideModel, player: ExoPlayer, modifier: Modifier = Modif
         onDispose { player.removeListener(listener) }
     }
     val context = LocalContext.current
-    WatchBandwidth(player, stream != null) { slow ->
+    WatchBandwidth(player, stream != null, smaller = { model.smallerStream() }, onFaster = { mode ->
+        model.faster(mode)
+        android.widget.Toast.makeText(context, "Faster connection. Switching to ${transcodeModes[mode].name}.", android.widget.Toast.LENGTH_SHORT).show()
+    }) { slow ->
         model.tooSlow(slow)?.let { size ->
             android.widget.Toast.makeText(context, "Slow connection. Switching to $size.", android.widget.Toast.LENGTH_SHORT).show()
         }

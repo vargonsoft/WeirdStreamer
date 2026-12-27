@@ -73,6 +73,7 @@ final class GuideModel {
     private var slowSize = 0
     /// What the item takes of the connection, in bits a second; 0 not known.
     @ObservationIgnored private var streamRate = 0.0
+    @ObservationIgnored private var fileRate = 0.0 // the item's file's, the same way
     private var size: Int { quality ?? slowSize }
 
     var qualityName: String {
@@ -98,9 +99,24 @@ final class GuideModel {
         guard adjusts, quality == nil, hasQuality, let n = now, let path = n.path, n.end - serverNow() > 20_000 else { return }
         let speed = slow.ratio.flatMap { streamRate > 0 ? $0 * streamRate : nil }
         guard let smaller = Bandwidth.smaller(than: slowSize, rate: streamRate, speed: speed) else { return }
-        Bandwidth.remember(server: client.baseURL.absoluteString, size: smaller, speed: speed)
+        Bandwidth.remember(server: client.baseURL.absoluteString, size: smaller, speed: speed, played: slow.played)
         slowSize = smaller
         showOsd("Slow connection. Switching to \(TranscodeMode.all[smaller].name).", nil)
+        Task { await play(n, path: path, transcode: false) }
+    }
+
+    /// What plays when a slow connection made it smaller, for going back up; nil when it didn't.
+    private func smallerStream() -> Smaller? {
+        guard adjusts, quality == nil, slowSize > 0, hasQuality, let n = now else { return nil }
+        return Smaller(current: slowSize, full: 0, rate: fileRate, left: Double(n.end - serverNow()) / 1000)
+    }
+
+    /// The connection is fast enough again: mode `index` from where the channel is.
+    private func goFaster(_ index: Int) {
+        guard let n = now, let path = n.path else { return }
+        slowSize = index
+        fellBack = false
+        showOsd("Faster connection. Switching to \(TranscodeMode.all[index].name).", nil)
         Task { await play(n, path: path, transcode: false) }
     }
 
@@ -140,10 +156,17 @@ final class GuideModel {
                 self.tune((channels.first { $0.number == last } ?? channels[0]).number)
             }
             var watch = SlowWatch()
+            let rise = RiseWatch()
+            defer { rise.stop() }
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(1))
                 self.clock = self.serverNow()
-                if let slow = watch.tick(self.player) { self.tooSlow(slow) }
+                if let slow = watch.tick(self.player) {
+                    self.tooSlow(slow)
+                } else {
+                    rise.tick(self.player, client: self.client, relay: self.relay, smaller: { [weak self] in self?.smallerStream() },
+                              faster: { [weak self] in self?.goFaster($0) })
+                }
                 if let from = self.data?.from, self.serverNow() >= from + Self.halfHour { await self.loadGrid() }
             }
         }
@@ -295,6 +318,7 @@ final class GuideModel {
         if key == streamKey && playing { return }
         stopItem()
         streamKey = key
+        fileRate = codecs?.bitrate ?? 0
         streamRate = mode.rate > 0 ? mode.rate : codecs?.bitrate ?? 0
         let whole = transcode || mode.rate > 0 // all of it transcoded
         // where the server said it is in the file, plus the time since

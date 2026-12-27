@@ -76,6 +76,9 @@ final class HLSRelay: NSObject, URLSessionDataDelegate, @unchecked Sendable {
 
     var hasSegments: Bool { lock.withLock { !segments.isEmpty || failure != nil || finished } }
     var failed: Error? { lock.withLock { failure } }
+    /// Bytes received from the server so far.
+    var received: Int { lock.withLock { receivedBytes } }
+    private var receivedBytes = 0
 
     func playlist() -> String {
         lock.withLock {
@@ -118,6 +121,7 @@ final class HLSRelay: NSObject, URLSessionDataDelegate, @unchecked Sendable {
 
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
         lock.withLock {
+            receivedBytes += data.count
             buffer.append(data)
             parseBoxes()
         }

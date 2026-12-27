@@ -187,6 +187,7 @@ fun PhoneVideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -
     var originalByHand by remember(path) { mutableStateOf(false) } // plays as it is, even silent
     var modeByHand by remember(path) { mutableStateOf(false) } // a transcode mode picked: a slow connection doesn't change it
     var switching by remember(path) { mutableStateOf(false) }
+    var fullMode by remember(path) { mutableIntStateOf(if (isDisc || tooBigToDecode) 1 else 0) } // before a slow connection made it smaller
     var seekJob by remember(path) { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     var transcodeStartOffset by remember { mutableLongStateOf(0L) }
     var fullDuration by remember { mutableLongStateOf(0L) }
@@ -246,7 +247,7 @@ fun PhoneVideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -
         // a connection too slow for the file a while ago: a size that fits
         val size = if (viewModel.adjustBandwidth.videos) Bandwidth.startSize(path, c.fileRate) else null
         when {
-            size != null -> chooseTranscode(size, track = saved)
+            size != null -> { if (saved >= 0 && !c.originalPlays(context, saved)) fullMode = 1; chooseTranscode(size, track = saved) }
             tooBigToDecode -> chooseTranscode(1, track = saved)
             saved < 0 -> {}
             c.originalPlays(context, saved) -> c.chooseForOriginal(saved)
@@ -560,14 +561,32 @@ fun PhoneVideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -
         }
     }
 
-    // A connection that can't keep up: on from here in a size that fits, unless the mode was picked by hand.
-    WatchBandwidth(exoPlayer, viewModel.adjustBandwidth.videos && !isSmbSource && !isLocal && !modeByHand) { slow ->
+    // A connection that can't keep up: on from here in a size that fits, unless the mode was picked by hand; and back
+    // up once it can.
+    WatchBandwidth(exoPlayer, viewModel.adjustBandwidth.videos && !isSmbSource && !isLocal && !modeByHand, smaller = {
+        if (transcodeModes[transcodeModeIndex].rate <= 0 || switching) null
+        else Smaller(path, transcodeModeIndex, if (burnIn >= 0) maxOf(fullMode, 1) else fullMode, choice?.fileRate ?: 0,
+            (fullDuration - playbackPosition).takeIf { fullDuration > 0 })
+    }, onFaster = { mode ->
+        if (!switching) {
+            if (transcodeModes[mode].isOriginal) {
+                choice?.clear()
+                chooseTranscodeMode(mode)
+            } else {
+                switching = true
+                chooseTranscode(mode)
+            }
+            android.widget.Toast.makeText(context, "Faster connection. Switching to ${transcodeModes[mode].name}.",
+                android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }) { slow ->
         val mode = transcodeModes[transcodeModeIndex]
         val rate = if (!enableTranscode || choice?.copiesVideo == true) choice?.fileRate ?: 0 else mode.rate
         val speed = slow.ratio?.let { (it * rate).toLong() }?.takeIf { it > 0 }
         val size = Bandwidth.smaller(transcodeModeIndex, rate, speed)
         if (size != null && !switching) {
-            Bandwidth.remember(path, size, speed)
+            Bandwidth.remember(path, size, speed, slow.played)
+            if (mode.rate <= 0) fullMode = transcodeModeIndex
             switching = true
             chooseTranscode(size)
             android.widget.Toast.makeText(context, "Slow connection. Switching to ${transcodeModes[size].name}.",

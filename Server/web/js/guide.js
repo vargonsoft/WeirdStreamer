@@ -511,7 +511,7 @@ async function playGuideItem(now, request) {
     guide.slowSize = !guide.quality && adjustsBandwidth('guide') ? startingSize(TRANSCODE_MODES, rate) : null;
     const size = () => TRANSCODE_MODES.find(m => m.id === guide.quality && m.rate) || guide.slowSize;
     updateGuideQuality(true);
-    const original = !size() && codecs && !originalProblem(codecs) && (!track || browserPlaysAudio(track));
+    const original = () => !size() && codecs && !originalProblem(codecs) && (!track || browserPlaysAudio(track));
     guideVideo.muted = guide.muted;
     guide.fileStart = 0; // where the player's time 0 is in the file (a stream's start)
     // The server's stream from where the channel is: its video copied where the browser plays it, else
@@ -533,7 +533,7 @@ async function playGuideItem(now, request) {
     };
     // What the browser can't play (a file it can't open, such as a QuickTime .mov in Firefox, or a stream
     // it can't decode) goes on through the server: the stream, then a full transcode, as the player does.
-    let step = original ? 'original' : !size() && browserVideo(codecs) ? 'copy' : 'full';
+    let step = 'full';
     // The connection can't keep up (not worth changing for an item about to end): a smaller size from where the channel is
     guide.onSlow = (slow) => {
         if (request !== guide.request || guide.quality || !adjustsBandwidth('guide') || now.end - serverNow() < 20000) return;
@@ -541,12 +541,21 @@ async function playGuideItem(now, request) {
         const speed = slow.ratio ? slow.ratio * takes : 0;
         const smaller = smallerSize(TRANSCODE_MODES, guide.slowSize ? guide.slowSize.id : 'original', takes, speed);
         if (!smaller) return;
-        rememberSlowConnection(smaller, speed);
+        rememberSlowConnection(smaller, speed, slow.played);
         guide.slowSize = smaller;
         step = 'full';
         updateGuideQuality(true);
         showGuideNote(`Slow connection. Switching to ${smaller.name}.`);
         playStream(true);
+    };
+    // What plays when a slow connection made it smaller, and going back up from where the channel is
+    guide.smaller = () => request === guide.request && !guide.quality && guide.slowSize && adjustsBandwidth('guide')
+        ? { current: guide.slowSize.id, full: 'original', rate, left: now.end - serverNow() } : null;
+    guide.onFaster = (mode) => {
+        guide.slowSize = mode.rate ? mode : null;
+        updateGuideQuality(true);
+        showGuideNote(`Faster connection. Switching to ${mode.name}.`);
+        play();
     };
     guideVideo.onerror = () => {
         if (request !== guide.request || !guideVideo.getAttribute('src')) return;
@@ -563,15 +572,20 @@ async function playGuideItem(now, request) {
         step = step === 'original' && browserVideo(codecs) ? 'copy' : 'full';
         playStream(step === 'full');
     };
-    if (original) {
+    const play = () => {
+        step = original() ? 'original' : !size() && browserVideo(codecs) ? 'copy' : 'full';
+        if (step !== 'original') {
+            playStream(step === 'full');
+            return;
+        }
+        guide.fileStart = 0;
         guideVideo.src = api.getStreamUrl(now.path);
         guideVideo.addEventListener('loadedmetadata', () => {
             if (request === guide.request && step === 'original') guideVideo.currentTime = offset();
         }, { once: true });
         playGuideVideo();
-    } else {
-        playStream(step === 'full');
-    }
+    };
+    play();
 }
 
 // ---- Music channels (docs/MUSIC.md): a music library's albums, drawn as a screen of what's playing ----
@@ -581,7 +595,7 @@ async function playGuideItem(now, request) {
 async function playGuideTrack(now, request) {
     const offset = () => Math.max((now.offset || 0) + (serverNow() - now.server_time) / 1000, 0);
     const track = { ...(now.track || {}), path: now.path };
-    guide.onSlow = null;
+    guide.onSlow = guide.smaller = null;
     updateGuideQuality(false);
     window.pauseMusicPlayer && window.pauseMusicPlayer(); // the music player's track stops for the channel's
     guideVideo.muted = guide.muted;
@@ -696,7 +710,7 @@ function showGuideNote(text) {
 }
 
 function stopGuideVideo() {
-    guide.onSlow = null;
+    guide.onSlow = guide.smaller = null;
     updateGuideQuality(false);
     guideVideo.pause();
     guideVideo.removeAttribute('src');
@@ -1283,7 +1297,8 @@ function setupGuide() {
         guide.quality = e.target.value;
         playGuideNow();
     };
-    watchBandwidth(guideVideo, (slow) => guide.onSlow && guide.onSlow(slow));
+    watchBandwidth(guideVideo, (slow) => guide.onSlow && guide.onSlow(slow),
+        () => guide.smaller && guide.smaller(), (mode) => guide.onFaster(mode));
     document.getElementById('guide-fullscreen').innerHTML = iconSvg('fullscreen');
     document.getElementById('guide-fullscreen').onclick = guideFullscreen;
     // A click on the picture (or a bumper's card) goes full screen and back.

@@ -451,7 +451,9 @@ func (s *Streamer) transcodeAndServe(w http.ResponseWriter, r *http.Request, fil
 	}
 	// HDR is tone mapped to SDR (after the scaling, which makes it cheaper): see tonemap.go.
 	var video *VideoCodec
+	var copiedAAC []string
 	if c, err := ProbeCodecs(filePath); err == nil {
+		copiedAAC = tracks.copiedAAC(c)
 		video = c.Video
 	}
 	toneMapped := hdrFilter(video)
@@ -500,6 +502,7 @@ func (s *Streamer) transcodeAndServe(w http.ResponseWriter, r *http.Request, fil
 	audio, audioInfo := tracks.audioArgs(false)
 	args = append(args, "-pix_fmt", "yuv420p") // 8-bit 4:2:0, which every hardware H.264 decoder plays
 	args = append(args, audio...)
+	args = append(args, copiedAAC...)
 	args = append(args,
 		"-movflags", tracks.movFlags(),
 		"-f", "mp4",

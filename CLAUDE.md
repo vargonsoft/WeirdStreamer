@@ -391,6 +391,8 @@ destination that isn't connected, or a failed install, makes it exit non-zero.
     for `MediaSource.isTypeSupported` / `canPlayType`, codecs no browser decodes (MPEG-4 Part 2,
     MPEG-2, VC-1…) are known, and so are containers browsers don't open (MPEG-TS, AVI, WMV…),
     whose H.264 Compatibility (Auto) copies into MP4.
+  - Copied AAC goes through `aac_adtstoasc` (`copiedAAC`): without it ffmpeg stops at the first packet of an MPEG-TS
+    file's AAC.
   - A copied video starts at the keyframe ffmpeg's seek lands on (`-noaccurate_seek`, so the audio
     starts there too instead of after seconds of silence). `GET /api/media/seekpoint` (ffprobe's
     seek, which lands on the same keyframe) tells the player that start, for its offset. A jump
@@ -1002,7 +1004,13 @@ destination that isn't connected, or a failed install, makes it exit non-zero.
     under 80% of that speed, from the same place (`smallerSize` / `Bandwidth.smaller`), only when well under what
     plays now; with no speed known, 720p, then a size down at a time.
   - For 30 minutes what's opened next from that server (video or Guide program) starts as a size that fits
-    (`startingSize` / `startSize`); then the original is tried again. Nothing steps up while playing.
+    (`startingSize` / `startSize`); then the original is tried again.
+  - Going back up: while a stream made smaller by itself plays, with 15 s arrived ahead (on the web also after 30 s
+    without a stop, since Chrome shows only seconds of a stream as arrived) and a minute left, the connection is measured
+    by reading `GET /api/media/speed` (16 MB of random bytes, `handlers/speed.go`) for up to 5 s. First a minute after going
+    down if the stream had played 5 minutes, else 3 minutes; again every 2 minutes; a good result is confirmed 15 s later.
+    It goes back to what played before (`full`) if that's under 65% of the speed, else to the largest size that fits.
+    Going down again within 10 minutes of going up doubles the wait, up to 30 minutes.
   - A mode picked by hand turns it off for that video. Not for downloads, SMB files or music channels. It can't tell a
     slow connection from a server too slow to keep up.
   - The Guide has a Quality choice (Automatic, Original, the sizes), for every channel until the Guide closes: the TV's

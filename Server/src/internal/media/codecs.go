@@ -275,6 +275,15 @@ func (t TrackOptions) audioArgs(stereo bool) ([]string, string) {
 	return []string{"-c:a", "aac", "-b:a", "192k"}, "AAC 192 kb/s"
 }
 
+// copiedAAC is what ffmpeg needs besides -c:a copy for AAC: from an MPEG-TS file each packet carries an ADTS header,
+// which a fragmented MP4 can't take (ffmpeg stops at the first; AAC without one passes unchanged).
+func (t TrackOptions) copiedAAC(c *Codecs) []string {
+	if t.AudioCodec != "copy" || c == nil || len(c.Audio) == 0 || c.Audio[t.audioIndex(c)].Codec != "aac" {
+		return nil
+	}
+	return []string{"-bsf:a", "aac_adtstoasc"}
+}
+
 // movFlags are the stream's MP4 flags. ffmpeg can only write the header of copied audio, AC-3 and
 // E-AC-3 once it has seen their first packets, which delay_moov lets it do.
 func (t TrackOptions) movFlags() string {
@@ -459,6 +468,7 @@ func (s *Streamer) transcodeAudioAndServe(w http.ResponseWriter, r *http.Request
 	audio, audioInfo := tracks.audioArgs(true) // browsers play surround as stereo anyway
 	args = append(args, "-c:v", "copy")
 	args = append(args, audio...)
+	args = append(args, tracks.copiedAAC(codecs)...)
 	args = append(args,
 		"-avoid_negative_ts", "make_zero",
 		"-movflags", tracks.movFlags(),

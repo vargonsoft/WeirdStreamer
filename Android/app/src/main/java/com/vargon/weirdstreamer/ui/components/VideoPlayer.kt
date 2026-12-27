@@ -100,6 +100,9 @@ fun VideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -> Uni
     var resumePending by remember(path) { mutableStateOf(startAtMs > 0) }
     var ended by remember(path) { mutableStateOf(false) }
 
+    // Where the original starts when it's gone back to from a transcode (its player is a new one)
+    var originalStartMs by remember(path) { mutableLongStateOf(0L) }
+
     // Track the start offset for transcoded streams (discs start their stream at the resume point)
     var transcodeStartOffset by remember(path) { mutableLongStateOf(if (isDisc && !isSmbSource) startAtMs else 0L) }
 
@@ -116,6 +119,7 @@ fun VideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -> Uni
     var originalByHand by remember(path) { mutableStateOf(false) } // plays as it is, even silent
     var modeByHand by remember(path) { mutableStateOf(false) } // a transcode mode picked: a slow connection doesn't change it
     var switching by remember(path) { mutableStateOf(false) }
+    var fullMode by remember(path) { mutableIntStateOf(if (isDisc || tooBigToDecode) 1 else 0) } // before a slow connection made it smaller
 
     fun transcodedUrl(startMs: Long): String {
         var url = path + (if (path.contains("?")) "&" else "?")
@@ -177,7 +181,8 @@ fun VideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -> Uni
             else subtitlesOffByDefault(trackSelectionParameters)
             val mediaItem = MediaItem.fromUri(videoUrl)
             // A direct stream seeks to the resume point; a transcoded one starts there.
-            if (resumePending && currentTranscodeMode.isOriginal) setMediaItem(mediaItem, startAtMs) else setMediaItem(mediaItem)
+            val startMs = if (resumePending) startAtMs else originalStartMs
+            if (currentTranscodeMode.isOriginal && startMs > 0) setMediaItem(mediaItem, startMs) else setMediaItem(mediaItem)
             resumePending = false
             prepare()
             playWhenReady = !startHold
@@ -312,6 +317,13 @@ fun VideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -> Uni
     var isSeekingSlider by remember { mutableStateOf(false) }
     var playbackPosition by remember(path) { mutableLongStateOf(startAtMs) }
 
+    /** Back to the original file, from where the player is. */
+    fun playOriginal() {
+        choice?.clear()
+        originalStartMs = playbackPosition
+        selectedTranscodeModeIndex = 0
+    }
+
     /** Starts [plan] at [atMs] in mode [index]: all at once, for one new stream. */
     suspend fun startPlan(plan: StreamChoice.Plan?, index: Int, atMs: Long) {
         val begins = if (plan?.copiesVideo == true) choice?.startOf(atMs) ?: atMs else atMs
@@ -342,7 +354,7 @@ fun VideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -> Uni
         // a connection too slow for the file a while ago: a size that fits
         val size = if (viewModel.adjustBandwidth.videos) Bandwidth.startSize(path, c.fileRate) else null
         when {
-            size != null -> chooseTranscode(size, if (playbackPosition > 0) playbackPosition else startAtMs, track = saved)
+            size != null -> { if (saved >= 0 && !c.originalPlays(context, saved)) fullMode = 1; chooseTranscode(size, if (playbackPosition > 0) playbackPosition else startAtMs, track = saved) }
             tooBigToDecode -> chooseTranscode(1, startAtMs, track = saved)
             saved < 0 -> {}
             c.originalPlays(context, saved) -> c.chooseForOriginal(saved)
@@ -446,8 +458,24 @@ fun VideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -> Uni
         }
     }
 
-    // A connection that can't keep up: on from here in a size that fits, unless the mode was picked by hand.
-    WatchBandwidth(exoPlayer, viewModel.adjustBandwidth.videos && !isSmbSource && !modeByHand) { slow ->
+    // A connection that can't keep up: on from here in a size that fits, unless the mode was picked by hand; and back
+    // up once it can.
+    WatchBandwidth(exoPlayer, viewModel.adjustBandwidth.videos && !isSmbSource && !modeByHand, smaller = {
+        if (currentTranscodeMode.rate <= 0 || switching) null
+        else Smaller(path, selectedTranscodeModeIndex, if (burnIn >= 0) maxOf(fullMode, 1) else fullMode, choice?.fileRate ?: 0,
+            (fullDuration - playbackPosition).takeIf { fullDuration > 0 })
+    }, onFaster = { mode ->
+        if (!switching) {
+            if (transcodeModes[mode].isOriginal) {
+                playOriginal()
+            } else {
+                switching = true
+                chooseTranscode(mode, playbackPosition)
+            }
+            android.widget.Toast.makeText(context, "Faster connection. Switching to ${transcodeModes[mode].name}.",
+                android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }) { slow ->
         val rate = when {
             currentTranscodeMode.isOriginal || copiesVideo -> choice?.fileRate ?: 0
             else -> currentTranscodeMode.rate
@@ -455,7 +483,8 @@ fun VideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -> Uni
         val speed = slow.ratio?.let { (it * rate).toLong() }?.takeIf { it > 0 }
         val size = Bandwidth.smaller(selectedTranscodeModeIndex, rate, speed)
         if (size != null && !switching) {
-            Bandwidth.remember(path, size, speed)
+            Bandwidth.remember(path, size, speed, slow.played)
+            if (currentTranscodeMode.rate <= 0) fullMode = selectedTranscodeModeIndex
             switching = true
             chooseTranscode(size, playbackPosition)
             android.widget.Toast.makeText(context, "Slow connection. Switching to ${transcodeModes[size].name}.",
@@ -1101,7 +1130,7 @@ fun VideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -> Uni
         )
 
         SpeedDialog(show = showSpeedDialog, currentSpeedIndex = currentSpeedIndex, speedIntervals = speedIntervals, onDismiss = { showSpeedDialog = false }, onSpeedSelected = { idx, speed -> exoPlayer.playbackParameters = PlaybackParameters(speed); speedFeedback = speed; currentSpeedIndex = idx; showSpeedDialog = false })
-        TranscodeDialog(show = showTranscodeDialog, selectedModeIndex = selectedTranscodeModeIndex, transcodeModes = transcodeModes, status = choice?.status(currentTranscodeMode), onDismiss = { showTranscodeDialog = false }, onModeSelected = { idx -> modeByHand = true; if (selectedTranscodeModeIndex != idx && !((isDisc || tooBigToDecode) && transcodeModes[idx].isOriginal)) { if (transcodeModes[idx].isOriginal) { originalByHand = true; choice?.clear(); transcodeStartOffset = playbackPosition; selectedTranscodeModeIndex = idx } else chooseTranscode(idx, playbackPosition) }; showTranscodeDialog = false })
+        TranscodeDialog(show = showTranscodeDialog, selectedModeIndex = selectedTranscodeModeIndex, transcodeModes = transcodeModes, status = choice?.status(currentTranscodeMode), onDismiss = { showTranscodeDialog = false }, onModeSelected = { idx -> modeByHand = true; if (selectedTranscodeModeIndex != idx && !((isDisc || tooBigToDecode) && transcodeModes[idx].isOriginal)) { if (transcodeModes[idx].isOriginal) { originalByHand = true; playOriginal() } else chooseTranscode(idx, playbackPosition) }; showTranscodeDialog = false })
         choice?.let { c ->
             AudioDialog(show = showAudioDialog, labels = audioLabels(c.audioTracks),
                 selected = c.audioTracks.indexOfFirst { it.index == c.shownTrack },

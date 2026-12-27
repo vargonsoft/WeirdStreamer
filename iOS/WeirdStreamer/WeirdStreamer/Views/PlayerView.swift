@@ -85,6 +85,7 @@ final class PlaybackModel {
     @ObservationIgnored private var videoFailed = false
     @ObservationIgnored private var modeByHand = false // a transcode mode picked: a slow connection doesn't change it
     @ObservationIgnored private var slowTask: Task<Void, Never>?
+    @ObservationIgnored private var fullMode = 0 // the mode before a slow connection made it smaller
     /// What a slow connection just changed, to say over the picture.
     var slowNote: String?
     @ObservationIgnored private var timeToken: Any?
@@ -187,6 +188,7 @@ final class PlaybackModel {
         // A connection too slow for the file a while ago: a size that fits.
         if model.adjustBandwidth.forVideos,
            let size = Bandwidth.startSize(server: client.baseURL.absoluteString, rate: codecs?.bitrate ?? 0) {
+            fullMode = modeIndex
             modeIndex = size
         }
         await open(at: request.startAt)
@@ -215,26 +217,52 @@ final class PlaybackModel {
         return true
     }
 
-    /// A connection that can't keep up: on from here in a size that fits, unless the mode was picked by hand.
+    /// A connection that can't keep up: on from here in a size that fits, unless the mode was picked by hand; and
+    /// back up once it can.
     private func watchBandwidth() {
         slowTask?.cancel()
         slowTask = Task { [weak self] in
             var watch = SlowWatch()
+            let rise = RiseWatch()
+            defer { rise.stop() }
             while !Task.isCancelled {
                 try? await Task.sleep(for: .milliseconds(500))
                 guard let self, !Task.isCancelled else { return }
-                guard let model = self.model, model.adjustBandwidth.forVideos, !self.modeByHand,
-                      let slow = watch.tick(self.player) else { continue }
+                guard let model = self.model, model.adjustBandwidth.forVideos, !self.modeByHand else { continue }
+                guard let slow = watch.tick(self.player) else {
+                    if let client = model.client {
+                        rise.tick(self.player, client: client, relay: self.relay, smaller: { [weak self] in self?.smallerStream() },
+                                  faster: { [weak self] in self?.goFaster($0) })
+                    }
+                    continue
+                }
                 let server = model.client?.baseURL.absoluteString ?? ""
                 let rate = self.mode.isOriginal || self.copiesVideo ? self.codecs?.bitrate ?? 0 : self.mode.rate
                 let speed = slow.ratio.flatMap { rate > 0 ? $0 * rate : nil }
                 guard let size = Bandwidth.smaller(than: self.modeIndex, rate: rate, speed: speed) else { continue }
-                Bandwidth.remember(server: server, size: size, speed: speed)
+                Bandwidth.remember(server: server, size: size, speed: speed, played: slow.played)
+                if self.mode.rate <= 0 { self.fullMode = self.modeIndex }
                 self.modeIndex = size
                 self.slowNote = "Slow connection. Switching to \(TranscodeMode.all[size].name)."
                 await self.open(at: self.position)
             }
         }
+    }
+
+    /// What plays when a slow connection made it smaller, for going back up; nil when it didn't.
+    private func smallerStream() -> Smaller? {
+        guard mode.rate > 0, !modeByHand else { return nil }
+        // The original can't play another audio track or burned-in subtitles chosen meanwhile
+        let full = isDisc || !originalPlays() ? max(fullMode, 1) : fullMode
+        return Smaller(current: modeIndex, full: full, rate: codecs?.bitrate ?? 0, left: duration > 0 ? duration - position : .infinity)
+    }
+
+    /// The connection is fast enough again: on from here in mode `index`.
+    private func goFaster(_ index: Int) {
+        modeIndex = index
+        slowNote = "Faster connection. Switching to \(TranscodeMode.all[index].name)."
+        let at = position
+        Task { await open(at: at) }
     }
 
     private func defaultAudio() -> AudioTrackInfo? {

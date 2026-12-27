@@ -963,6 +963,7 @@ async function playVideo(item, forceTranscode = false, startAt = 0, fromFolder =
         // a connection too slow for the file a while ago: a size that fits
         const size = !forceTranscode && adjustsBandwidth('videos') && startingSize(TRANSCODE_MODES, p.codecs.bitrate || 0);
         if (size) {
+            p.full = p.mode;
             p.mode = size.id;
             p.slow = true;
         }
@@ -1507,12 +1508,13 @@ function onSlowConnection(slow) {
     const speed = slow.ratio ? slow.ratio * rate : 0;
     const size = smallerSize(TRANSCODE_MODES, current, rate, speed);
     if (!size) return;
-    rememberSlowConnection(size, speed);
+    rememberSlowConnection(size, speed, slow.played);
     const at = videoPlayer.currentTime > 0 ? playerPosition() : d ? d.offset : p.start;
     if (d) {
         d.size = size.id;
         loadDiscStream(at);
     } else {
+        if (!mode.rate) p.full = p.mode;
         p.mode = size.id;
         p.slow = true;
         p.audioStep = 0;
@@ -1520,6 +1522,36 @@ function onSlowConnection(slow) {
         loadFileStream(at);
     }
     showPlayerNote(`Slow connection. Switching to ${size.name}.`);
+}
+
+// What plays when a slow connection made it smaller, for going back up (watchBandwidth); null when it didn't.
+function smallerStream() {
+    if (!adjustsBandwidth('videos')) return null;
+    const p = player, d = disc && disc.info ? disc : null;
+    const duration = playerDuration();
+    const left = duration ? (duration - playerPosition()) * 1000 : Infinity;
+    if (d) return d.size ? { current: d.size, full: 'auto', rate: 0, left } : null;
+    if (!p || p.byHand || !p.slow || !p.full) return null;
+    return { current: p.mode, full: p.full, rate: (p.codecs && p.codecs.bitrate) || 0, left };
+}
+
+// The connection is fast enough again: on from here in mode.
+function onFasterConnection(mode) {
+    const at = playerPosition();
+    if (disc && disc.info) {
+        disc.size = mode.rate ? mode.id : null;
+        loadDiscStream(at);
+    } else {
+        const p = player;
+        p.mode = mode.id;
+        p.slow = !!mode.rate;
+        p.audioStep = 0;
+        if (!mode.rate) chooseCompatibility(p); // an audio track or subtitles chosen meanwhile may need the server
+        renderFileControls();
+        loadFileStream(at);
+    }
+    const now = player && !disc ? TRANSCODE_MODES.find(m => m.id === player.mode) : mode;
+    showPlayerNote(`Faster connection. Switching to ${now.name}.`);
 }
 
 // Moves playback to t seconds into the file (the disc title): within what has arrived, the
@@ -3095,7 +3127,7 @@ function setupPlayerControls() {
         e.preventDefault();
     });
     const on = (id, handler) => document.getElementById(id).addEventListener('change', (e) => handler(e.target.value));
-    watchBandwidth(videoPlayer, onSlowConnection);
+    watchBandwidth(videoPlayer, onSlowConnection, smallerStream, onFasterConnection);
     on('player-stream', (mode) => changeFileStream(p => {
         p.mode = mode;
         p.byHand = true; // a slow connection doesn't change it
