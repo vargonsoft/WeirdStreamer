@@ -123,7 +123,7 @@ fun PhoneVideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -
     var discAudio by remember { mutableIntStateOf(0) }
     var discSubtitle by remember { mutableIntStateOf(-1) }
     var showDiscSheet by remember { mutableStateOf(false) }
-    var discRestartAt by remember { mutableStateOf<Long?>(null) } // a new title starts at 0, not where the last was
+    var restartAt by remember { mutableStateOf<Long?>(null) } // a new title starts at 0, not where the last was
     val discQuery = if (isDisc) "&title=$discTitle&angle=$discAngle&audio=$discAudio" else ""
 
     var showControls by remember { mutableStateOf(true) }
@@ -218,12 +218,12 @@ fun PhoneVideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -
         }
     }
 
-    fun transcodedUrl(startMs: Long): String {
+    /** The stream from [startMs]: as it's playing, or in another [mode] as [plan] says. */
+    fun transcodedUrl(startMs: Long, mode: TranscodeMode = transcodeModes[transcodeModeIndex], plan: StreamChoice.Plan? = null): String {
         val base = path.substringBefore("?") + "?path=" + path.substringAfter("path=").substringBefore("&") + "&auto-transcode=0"
-        val mode = transcodeModes[transcodeModeIndex]
-        val video = "&" + (choice?.videoQuery(mode) ?: ("transcode=1" + transcodeQuery(mode)))
-        val audio = choice?.audio?.query ?: if (stereoAudio) "&channels=2" else ""
-        return base + video + choice?.trackQuery().orEmpty() + "&start=${StreamChoice.streamStart(startMs)}$discQuery" +
+        val video = "&" + (choice?.videoQuery(mode, plan?.copiesVideo ?: choice.copiesVideo) ?: ("transcode=1" + transcodeQuery(mode)))
+        val audio = (if (plan != null) plan.audio else choice?.audio)?.query ?: if (stereoAudio) "&channels=2" else ""
+        return base + video + choice?.trackQuery(plan?.track ?: choice.audioTrack).orEmpty() + "&start=${StreamChoice.streamStart(startMs)}$discQuery" +
             (if (burnIn >= 0) "&subtitle=$burnIn" else "") + audio
     }
 
@@ -355,39 +355,23 @@ fun PhoneVideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -
         }
     }
 
-    val exoPlayer = remember(path) {
-        ExoPlayer.Builder(context)
-            .apply {
-                if (isLocal) {
-                    setMediaSourceFactory(androidx.media3.exoplayer.source.DefaultMediaSourceFactory(context))
-                } else if (isSmbSource) {
-                    setMediaSourceFactory(
-                        androidx.media3.exoplayer.source.DefaultMediaSourceFactory(context)
-                            .setDataSourceFactory(
-                                SmbDataSourceFactory(
-                                    viewModel.credentialManager,
-                                    viewModel.baseContext
-                                )
-                            )
-                    )
-                } else {
-                    val okHttpClient = WeirdStreamerApplication.getOkHttpClient()
-                    val okHttpDataSourceFactory = OkHttpDataSource.Factory(okHttpClient)
-                        .setUserAgent("WeirdStreamer/1.0")
-                    setMediaSourceFactory(
-                        androidx.media3.exoplayer.source.DefaultMediaSourceFactory(context)
-                            .setServerStreams(okHttpDataSourceFactory)
-                    )
-                }
-            }
+    val streams = remember(path) {
+        val sources = androidx.media3.exoplayer.source.DefaultMediaSourceFactory(context).apply {
+            if (isSmbSource) setDataSourceFactory(SmbDataSourceFactory(viewModel.credentialManager, viewModel.baseContext))
+            else if (!isLocal) setServerStreams(OkHttpDataSource.Factory(WeirdStreamerApplication.getOkHttpClient()).setUserAgent("WeirdStreamer/1.0"))
+        }
+        SeamlessStreams(ExoPlayer.Builder(context)
+            .setMediaSourceFactory(sources)
             .build()
             .apply {
                 // The server's subtitles are drawn over the video, so the stream's own stay off.
                 trackSelectionParameters = if (serverSubs != null) trackSelectionParameters.buildUpon()
                     .setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_TEXT, true).build()
                 else subtitlesOffByDefault(trackSelectionParameters)
-            }
+            }, sources)
     }
+    val exoPlayer = streams.player
+    var tookOver by remember(path) { mutableStateOf(false) } // the size changed without a break: nothing to start
 
     // The original plays the chosen audio track itself, once the player has the file's tracks.
     var audioAppliedFor by remember { mutableStateOf<Pair<Any?, Int>?>(null) }
@@ -418,8 +402,9 @@ fun PhoneVideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -
 
     // Handle MediaItem updates when path or transcode mode changes
     LaunchedEffect(path, enableTranscode, transcodeModeIndex, discQuery, burnIn, stereoAudio, choice?.copiesVideo, choice?.audio, streamAudioTrack) {
+        if (tookOver) { tookOver = false; return@LaunchedEffect } // the player is already there
         // Capture current position if available
-        val currentPos = discRestartAt?.also { discRestartAt = null } ?: if (exoPlayer.mediaItemCount > 0) {
+        val currentPos = restartAt?.also { restartAt = null } ?: if (exoPlayer.mediaItemCount > 0) {
             if (transcodeStartOffset > 0) exoPlayer.currentPosition + transcodeStartOffset else exoPlayer.currentPosition
         } else {
             playbackPosition
@@ -433,13 +418,12 @@ fun PhoneVideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -
             path
         }
 
-        val mediaItem = MediaItem.fromUri(url)
         // If enabling transcode, the start position is handled by the URL 'start' param
         // If disabling transcode, we need to seek the player to the previous absolute position
         if (!isSmbSource && !enableTranscode && currentPos > 0) {
-            exoPlayer.setMediaItem(mediaItem, currentPos)
+            streams.play(url, currentPos)
         } else {
-            exoPlayer.setMediaItem(mediaItem)
+            streams.play(url)
         }
         
         exoPlayer.playbackParameters = PlaybackParameters(speedIntervals[currentSpeedIndex])
@@ -453,13 +437,51 @@ fun PhoneVideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -
         seekJob?.cancel()
         seekJob = scope.launch {
             transcodeStartOffset = if (choice?.copiesVideo == true) choice.startOf(at) else at
-            exoPlayer.setMediaItem(MediaItem.fromUri(transcodedUrl(at)))
+            streams.play(transcodedUrl(at))
             exoPlayer.prepare()
         }
     }
 
+    /** Plays mode [index] from here at once, with the break that takes. */
+    fun switchNow(index: Int) {
+        if (transcodeModes[index].isOriginal) { choice?.clear(); chooseTranscodeMode(index) }
+        else { switching = true; chooseTranscode(index) }
+    }
+
+    fun sayChanged(up: Boolean, mode: Int) =
+        android.widget.Toast.makeText(context, "${if (up) "Faster" else "Slow"} connection. Switching to ${transcodeModes[mode].name}.",
+            android.widget.Toast.LENGTH_SHORT).show()
+
+    /** Goes to mode [index] because of the connection: without a break when it can be done, else at once. */
+    fun goTo(index: Int, up: Boolean) {
+        scope.launch {
+            val mayCopy = (serverSubs?.burnIn ?: -1) < 0 && !tooBigToDecode
+            if (streams.goOver(context, choice, index, up, mayCopy, if (enableTranscode) transcodeStartOffset else 0) { plan, ask ->
+                    if (plan == null) path else transcodedUrl(ask, transcodeModes[index], plan) }) return@launch
+            if (switching) return@launch
+            switchNow(index)
+            sayChanged(up, index)
+        }
+    }
+
+    /** The stream queued has taken over: what the player's position and the menus go by. */
+    fun tookOver(switch: StreamSwitch) {
+        val track = choice?.audioTrack ?: -1
+        tookOver = true
+        if (switch.plan != null) choice?.apply(switch.plan) else choice?.clear()
+        transcodeStartOffset = if (switch.plan == null) 0 else switch.beginsMs
+        chooseTranscodeMode(switch.mode)
+        sayChanged(switch.up, switch.mode)
+        // another audio track was chosen meanwhile
+        if (switch.plan != null && switch.plan.track != track) chooseTranscode(switch.mode, track = track)
+    }
+
     DisposableEffect(exoPlayer) {
         val listener = object : Player.Listener {
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) streams.switched()?.let { tookOver(it) }
+            }
+
             override fun onIsPlayingChanged(isPlayingChanged: Boolean) {
                 isPlaying = isPlayingChanged
             }
@@ -474,6 +496,7 @@ fun PhoneVideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -
                     android.widget.Toast.makeText(context, reason, android.widget.Toast.LENGTH_LONG).show()
                     return
                 }
+                streams.pending?.let { switchNow(it.mode); return } // it couldn't take over: played by itself
                 if (enableTranscode && !isSmbSource && !isLocal && streamGone(error)) {
                     resumeLostStream()
                     return
@@ -568,18 +591,13 @@ fun PhoneVideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -
         else Smaller(path, transcodeModeIndex, if (burnIn >= 0) maxOf(fullMode, 1) else fullMode, choice?.fileRate ?: 0,
             (fullDuration - playbackPosition).takeIf { fullDuration > 0 })
     }, onFaster = { mode ->
-        if (!switching) {
-            if (transcodeModes[mode].isOriginal) {
-                choice?.clear()
-                chooseTranscodeMode(mode)
-            } else {
-                switching = true
-                chooseTranscode(mode)
-            }
-            android.widget.Toast.makeText(context, "Faster connection. Switching to ${transcodeModes[mode].name}.",
-                android.widget.Toast.LENGTH_SHORT).show()
+        if (!switching) goTo(mode, up = true)
+    }, streams = streams) { slow ->
+        val coming = streams.pending
+        if (coming != null) { // it stopped before the new size could take over: that size from here, or this one again
+            if (!switching) { if (coming.up) resumeLostStream() else switchNow(coming.mode) }
+            return@WatchBandwidth
         }
-    }) { slow ->
         val mode = transcodeModes[transcodeModeIndex]
         val rate = if (!enableTranscode || choice?.copiesVideo == true) choice?.fileRate ?: 0 else mode.rate
         val speed = slow.ratio?.let { (it * rate).toLong() }?.takeIf { it > 0 }
@@ -587,10 +605,7 @@ fun PhoneVideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -
         if (size != null && !switching) {
             Bandwidth.remember(path, size, speed, slow.played)
             if (mode.rate <= 0) fullMode = transcodeModeIndex
-            switching = true
-            chooseTranscode(size)
-            android.widget.Toast.makeText(context, "Slow connection. Switching to ${transcodeModes[size].name}.",
-                android.widget.Toast.LENGTH_SHORT).show()
+            goTo(size, up = false)
         }
     }
 
@@ -598,7 +613,7 @@ fun PhoneVideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -
         if (!isSmbSource && enableTranscode) {
             fun play(askMs: Long, beginsMs: Long) {
                 transcodeStartOffset = beginsMs
-                exoPlayer.setMediaItem(MediaItem.fromUri(transcodedUrl(askMs)))
+                streams.play(transcodedUrl(askMs))
                 exoPlayer.prepare()
                 exoPlayer.playWhenReady = true
             }
@@ -610,7 +625,13 @@ fun PhoneVideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -
             }
             else play(targetPos, targetPos)
         } else {
-            exoPlayer.seekTo(targetPos)
+            val coming = streams.pending
+            if (coming == null || coming.up) streams.seekTo(targetPos)
+            else if (!switching) { // about to give way to a smaller stream: that one from there
+                restartAt = targetPos
+                switchNow(coming.mode)
+                sayChanged(false, coming.mode)
+            }
         }
     }
 
@@ -1097,7 +1118,7 @@ fun PhoneVideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -
                             lastInteractionTime = System.currentTimeMillis()
                             exoPlayer.pause()
                             // Approx 1 frame back at 24fps
-                            exoPlayer.seekTo((exoPlayer.currentPosition - 40L).coerceAtLeast(0L))
+                            streams.seekTo((exoPlayer.currentPosition - 40L).coerceAtLeast(0L))
                         }) {
                             Icon(
                                 Icons.Default.SkipPrevious,
@@ -1110,7 +1131,7 @@ fun PhoneVideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -
                             lastInteractionTime = System.currentTimeMillis()
                             exoPlayer.pause()
                             // Approx 1 frame forward at 24fps
-                            exoPlayer.seekTo(exoPlayer.currentPosition + 40L)
+                            streams.seekTo(exoPlayer.currentPosition + 40L)
                         }) {
                             Icon(
                                 Icons.Default.SkipNext,
@@ -1345,7 +1366,7 @@ fun PhoneVideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -
                 showDiscSheet = false
                 if (n != discInfo?.title(discTitle)?.number) {
                     discInfo?.title(n)?.let { fullDuration = (it.duration * 1000).toLong(); duration = fullDuration }
-                    discRestartAt = 0L
+                    restartAt = 0L
                     discAngle = 1; discAudio = 0; discSubtitle = -1
                     serverSubs?.select(-1)
                     discTitle = n

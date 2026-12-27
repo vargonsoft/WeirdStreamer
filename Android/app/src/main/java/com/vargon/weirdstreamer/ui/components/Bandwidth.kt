@@ -166,7 +166,8 @@ class SlowWatch {
      *  stream had played, in milliseconds. */
     class Slow(val ratio: Double?, val played: Long)
 
-    private var played = 0L
+    var played = 0L
+        private set
 
     private var key: Any? = null
     private var lastAt = 0L
@@ -217,20 +218,49 @@ class SlowWatch {
     }
 }
 
+/**
+ * Sees a connection that can't keep up before the video stops: what's arrived ahead runs down while more is loading.
+ * For players that can change size without a break (SeamlessStreams), which takes some video in hand.
+ */
+class DrainWatch {
+    private class At(val time: Long, val buffered: Long)
+    private var key: Any? = null
+    private val seen = ArrayDeque<At>()
+
+    /** As [SlowWatch.tick]; [loading]: the player is reading more. Returns the seconds of video that arrive each second once
+     *  what's in hand would run out within 40 seconds and is down to 25. */
+    fun tick(now: Long, stream: Any?, loading: Boolean, pos: Long, buffered: Long): Double? {
+        if (stream != key || !loading || seen.isNotEmpty() && buffered < seen.last().buffered) seen.clear() // another, full, or a jump
+        key = stream
+        if (!loading) return null
+        seen.addLast(At(now, buffered))
+        while (seen.size > 2 && now - seen[1].time >= 8_000) seen.removeFirst()
+        val span = now - seen.first().time
+        val ahead = buffered - pos
+        if (span < 8_000 || ahead > 25_000) return null
+        val ratio = (buffered - seen.first().buffered).toDouble() / span
+        if (ratio >= 0.9 || ahead / (1 - ratio) > 40_000) return null
+        seen.clear()
+        return ratio
+    }
+}
+
 /** What a stream made smaller by itself could go back up to: its size [current] and the mode before it, [full] (places
  *  in transcodeModes), the file's bits a second (0: not known) and how much is left to play (null: not known). */
 class Smaller(val url: String, val current: Int, val full: Int, val fileRate: Long, val left: Long?)
 
-/** Has [onSlow] called when [player] can't keep up with what it plays, while [on]; and, while what plays is a
+/** Has [onSlow] called when [player] can't keep up with what it plays, while [on] (with [streams], which can change
+ *  size without a break, already when it's about to); and, while what plays is a
  *  [smaller] stream (null: it isn't), [onFaster] with the mode to go up to once the connection allows it. */
 @Composable
-fun WatchBandwidth(player: Player, on: Boolean, smaller: () -> Smaller?, onFaster: (Int) -> Unit, onSlow: (SlowWatch.Slow) -> Unit) {
+fun WatchBandwidth(player: Player, on: Boolean, smaller: () -> Smaller?, onFaster: (Int) -> Unit, streams: SeamlessStreams? = null, onSlow: (SlowWatch.Slow) -> Unit) {
     val slowNow by rememberUpdatedState(onSlow)
     val smallerNow by rememberUpdatedState(smaller)
     val fasterNow by rememberUpdatedState(onFaster)
     LaunchedEffect(player, on) {
         if (!on) return@LaunchedEffect
         val watch = SlowWatch()
+        val drain = DrainWatch()
         var measuring: Job? = null
         while (true) {
             delay(500)
@@ -241,6 +271,12 @@ fun WatchBandwidth(player: Player, on: Boolean, smaller: () -> Smaller?, onFaste
             val slow = watch.tick(SystemClock.elapsedRealtime(), player.currentMediaItem, wanted, state == Player.STATE_BUFFERING,
                 player.currentPosition, player.bufferedPosition)
             if (slow != null) { measuring?.cancel(); slowNow(slow); continue }
+            if (streams?.pending != null) continue // on its way to another size
+            if (streams != null && wanted && state == Player.STATE_READY) {
+                val ratio = drain.tick(SystemClock.elapsedRealtime(), player.currentMediaItem, player.isLoading,
+                    player.currentPosition, player.bufferedPosition)
+                if (ratio != null) { measuring?.cancel(); slowNow(SlowWatch.Slow(ratio, watch.played)); continue }
+            }
             if (!wanted || state != Player.STATE_READY || measuring?.isActive == true) continue
             if (player.bufferedPosition - player.currentPosition < Bandwidth.SPARE_MS) continue
             val small = smallerNow() ?: continue

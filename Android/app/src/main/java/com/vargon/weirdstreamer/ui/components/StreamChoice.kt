@@ -162,6 +162,10 @@ class StreamChoice(private val api: ApiService, private val encodedPath: String)
     /** The whole file's bits a second, once the server has said (0: unknown). */
     val fileRate: Long get() = codecs?.bitrate ?: 0
 
+    /** Whether the original can take over partway without a break (SeamlessStreams): its container leads the player
+     *  straight to a keyframe, and it starts with the audio track wanted by itself. */
+    fun originalJoins(): Boolean = SwitchPoint.indexed(codecs?.container) && (audioTrack < 0 || track() === defaultTrack())
+
     /** Asks the server for the file's tracks (once). */
     suspend fun load() { codecs() }
 
@@ -220,14 +224,14 @@ class StreamChoice(private val api: ApiService, private val encodedPath: String)
     fun clear() = apply(Plan(false, null, emptyList(), audioTrack))
 
     /** The stream's audio track parameter (audio=N), after the video's. */
-    fun trackQuery(): String = if (audioTrack >= 0) "&audio=$audioTrack" else ""
+    fun trackQuery(track: Int = audioTrack): String = if (track >= 0) "&audio=$track" else ""
 
     /** Stops copying, for burned-in subtitles: the stream restarts with a new plan. */
     fun stopCopying() { copiesVideo = false }
 
     /** The URL parameters for the stream's video, after the mode's own. */
-    fun videoQuery(mode: TranscodeMode): String =
-        if (copiesVideo) "transcode=audio" else "transcode=1" + transcodeQuery(mode)
+    fun videoQuery(mode: TranscodeMode, copies: Boolean = copiesVideo): String =
+        if (copies) "transcode=audio" else "transcode=1" + transcodeQuery(mode)
 
     /** What the stream does, for the Transcode menu and the toast when it changes by itself. */
     fun status(mode: TranscodeMode): String? {
@@ -262,12 +266,16 @@ class StreamChoice(private val api: ApiService, private val encodedPath: String)
     suspend fun jump(fromMs: Long, targetMs: Long): Pair<Long, Long> {
         val begins = startOf(targetMs)
         if (targetMs <= fromMs || begins > fromMs) return targetMs to begins
+        return startAfter(targetMs)?.takeIf { it.second > fromMs } ?: (targetMs to begins)
+    }
+
+    /** The keyframe after [ms]: where to ask a stream to start for it, and where it is. */
+    suspend fun startAfter(ms: Long): Pair<Long, Long>? {
         val next = withContext(Dispatchers.IO) {
-            runCatching { api.getSeekPoint(encodedPath, streamStart(targetMs), next = 1).body() }.getOrNull()
-        } ?: return targetMs to begins
-        val ask = next.ask?.toDoubleOrNull()?.let { Math.round(it * 1000) } ?: return targetMs to begins
-        val nextBegins = (next.start * 1000).toLong()
-        return if (nextBegins > fromMs) ask to nextBegins else targetMs to begins
+            runCatching { api.getSeekPoint(encodedPath, streamStart(ms), next = 1).body() }.getOrNull()
+        } ?: return null
+        val ask = next.ask?.toDoubleOrNull()?.let { Math.round(it * 1000) } ?: return null
+        return ask to (next.start * 1000).toLong()
     }
 
     companion object {

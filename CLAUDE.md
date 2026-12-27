@@ -1011,6 +1011,15 @@ destination that isn't connected, or a failed install, makes it exit non-zero.
     down if the stream had played 5 minutes, else 3 minutes; again every 2 minutes; a good result is confirmed 15 s later.
     It goes back to what played before (`full`) if that's under 65% of the speed, else to the largest size that fits.
     Going down again within 10 minutes of going up doubles the wait, up to 30 minutes.
+  - The TV's and phone's players change size without a break (`SeamlessStreams.kt`; not the Guide, discs, the web or the
+    iPhone, which start the new stream in the old one's place): the stream playing is given an end some seconds ahead
+    (`EndableSource`, a `ClippingMediaPeriod` whose end moves) and the new one, starting there, is the playlist's next item,
+    loaded meanwhile and decoded by the same player. Going down starts before the video stops (`DrainWatch`: what's
+    arrived is down to 25 s and runs out within 40) and joins at the end of what's arrived; going up joins 15 s ahead,
+    the original or a copied video at a keyframe (`SwitchPoint`; MP4 and Matroska only). What can't be done so (under
+    5 s in hand, another audio track than the default in the original) goes on as before, with a break. The player and
+    its listeners outlive a change of size, so they read the mode when used; seeks go through `SeamlessStreams.seekTo`
+    or `seekOriginal`, since the stream playing may have been given an end.
   - A mode picked by hand turns it off for that video. Not for downloads, SMB files or music channels. It can't tell a
     slow connection from a server too slow to keep up.
   - The Guide has a Quality choice (Automatic, Original, the sizes), for every channel until the Guide closes: the TV's
