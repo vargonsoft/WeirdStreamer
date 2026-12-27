@@ -545,7 +545,7 @@ async function playGuideItem(now, request) {
         guide.slowSize = smaller;
         step = 'full';
         updateGuideQuality(true);
-        showGuideNote(`Slow connection. Switching to ${smaller.name}.`);
+        showGuideNote(sizeNote(false, smaller, codecs && codecs.video));
         playStream(true);
     };
     // What plays when a slow connection made it smaller, and going back up from where the channel is
@@ -554,7 +554,7 @@ async function playGuideItem(now, request) {
     guide.onFaster = (mode) => {
         guide.slowSize = mode.rate ? mode : null;
         updateGuideQuality(true);
-        showGuideNote(`Faster connection. Switching to ${mode.name}.`);
+        showGuideNote(sizeNote(true, mode, codecs && codecs.video));
         play();
     };
     guideVideo.onerror = () => {

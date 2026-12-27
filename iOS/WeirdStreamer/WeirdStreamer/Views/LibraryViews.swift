@@ -50,7 +50,7 @@ struct LibraryScreen: View {
                                                        placeholder: listing.libraryType == "tv" ? "tv" : "theatermasks",
                                                        progress: f.playback?.fraction(fallbackDuration: f.duration) ?? 0,
                                                        watched: f.playback?.watched == true) {
-                                                if playable { model.playLibraryFile(f) }
+                                                model.openUnmatched(f)
                                             }
                                             .contextMenu {
                                                 if model.canFixMatches {

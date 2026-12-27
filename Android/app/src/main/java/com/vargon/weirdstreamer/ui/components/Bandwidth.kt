@@ -72,6 +72,15 @@ object Bandwidth {
         return sizes.firstOrNull { transcodeModes[current].rate > 0 || transcodeModes[it].name != "1080p" }
     }
 
+    /** What a change of size says: the size's name, but a video smaller than that keeps its own size at another
+     *  bitrate (a cropped film counts by its width). */
+    fun note(up: Boolean, mode: Int, video: com.vargon.weirdstreamer.api.models.VideoCodec?): String {
+        val m = transcodeModes[mode]
+        val own = if (video == null) 0 else maxOf(video.height, video.width * 9 / 16)
+        val to = if (m.rate > 0 && own > 0 && own < (m.resolution?.toIntOrNull() ?: 0)) "a ${if (up) "higher" else "lower"} bitrate" else m.name
+        return "${if (up) "Faster" else "Slow"} connection. Switching to $to."
+    }
+
     /** What size [current] can go back up to with [speed]: [full] (the mode before it was made smaller) when the
      *  file's [rate] (0: not known) fits, else the largest size that does; null when none is larger. */
     fun larger(current: Int, full: Int, rate: Long, speed: Long): Int? {

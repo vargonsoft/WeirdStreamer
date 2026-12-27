@@ -817,6 +817,10 @@ destination that isn't connected, or a failed install, makes it exit non-zero.
   collections → TMDB collections → list; `isCollectionsView`, `openCollection`; Back goes from a title to its collection, then the
   collections): phone `PhoneCollectionsScreen`/`PhoneCollectionScreen`, TV `TvCollectionsScreen`/
   `TvCollectionScreen`, iPhone `CollectionsScreen`/`CollectionScreen`. Missing films are dimmed and open nothing.
+- **An unmatched show's tile** (Library view, TV libraries) opens the folder its files are in (`LibraryFile.dir`, a
+  client path, `commonFolder`; loose in the library itself there's none, and it plays the first). In the apps Library
+  view covers a whole library, so that folder is an exception (`openUnmatched`, `inUnmatchedFolder`); Back goes to the
+  posters.
 - **Fixing TMDB matches** (admins, movie and TV libraries; `handlers/match.go`, `/api/media/match…`): the web's Fix
   dialog (`openMatchDialog`) and the apps' (Android `MatchModel.kt` with `PhoneMatchSheet.kt` and `TvMatchDialog.kt`,
   iPhone `MatchSheet.swift`) show the current match, search TMDB (Movies or TV shows where the library allows
@@ -1032,6 +1036,8 @@ destination that isn't connected, or a failed install, makes it exit non-zero.
     its listeners outlive a change of size, so they read the mode when used; seeks go through `SeamlessStreams.seekTo`
     or `seekOriginal`, since the stream playing may have been given an end. In the Guide (`GuideModel.goTo`, `tookOver`) a
     change near a program's end is left to the next one, and one without a break keeps the delay earlier stops caused.
+  - The notice names the size (`sizeNote`, `Bandwidth.note`), but for a video smaller than it (the codecs report's
+    `width` and `height`) says "a lower bitrate" or "a higher bitrate".
   - A mode picked by hand turns it off for that video. Not for downloads, SMB files or music channels. It can't tell a
     slow connection from a server too slow to keep up.
   - The Guide has a Quality choice (Automatic, Original, the sizes), for every channel until the Guide closes: the TV's

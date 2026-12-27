@@ -279,6 +279,7 @@ data class LibraryFile(
     @SerializedName("thumbnail_url") val thumbnailUrl: String? = null,
     @SerializedName("format") val format: String? = null, // "4K · HEVC · Dolby Vision · TrueHD Atmos 7.1"
     @SerializedName("count") val count: Int? = null,
+    @SerializedName("dir") val dir: String? = null, // an unmatched show's folder (null: loose in the library)
     // The movie a TV-library file that isn't an episode was matched to by hand
     @SerializedName("match") val match: FileMatch? = null,
     @SerializedName("playback") val playback: Playback? = null
@@ -703,6 +704,8 @@ data class VideoCodec(
     @SerializedName("codec") val codec: String = "",
     @SerializedName("profile") val profile: String? = null,
     @SerializedName("pix_fmt") val pixFmt: String? = null,
+    @SerializedName("width") val width: Int = 0,
+    @SerializedName("height") val height: Int = 0,
     // Frames per second when constant, else 0 (the players match the display to it, DisplayMatch)
     @SerializedName("frame_rate") val frameRate: Double = 0.0,
 )

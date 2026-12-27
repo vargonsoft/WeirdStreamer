@@ -28,6 +28,14 @@ function adjustsBandwidth(where) {
     return setting === 'both' || setting === where;
 }
 
+// What a change of size says: the size's name, but a video smaller than that keeps its own size at another bitrate.
+// video: the codecs report's (a cropped film counts by its width).
+function sizeNote(up, mode, video) {
+    const own = video ? Math.max(video.height || 0, (video.width || 0) * 9 / 16) : 0;
+    const to = mode.rate && own && own < Number(mode.resolution) ? `a ${up ? 'higher' : 'lower'} bitrate` : mode.name;
+    return `${up ? 'Faster' : 'Slow'} connection. Switching to ${to}.`;
+}
+
 // The size (an entry of modes) to go down to from mode current (its id), for a connection of speed bits a second
 // (null: not known). rate is what the stream now takes (0: not known): only a size well under it helps. null: none.
 function smallerSize(modes, current, rate, speed) {

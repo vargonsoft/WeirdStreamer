@@ -332,7 +332,12 @@ fun LibraryScreen(viewModel: MediaViewModel, toolbarFocusRequester: FocusRequest
                                 .then(if ("file:${f.path}" == returnTo?.titleKey) Modifier.focusRequester(lastRequester) else Modifier),
                             // Holding OK: Fix (admins)
                             onHold = if (viewModel.canFixMatches) ({ viewModel.openMatch(f.path, false, f.name) }) else null,
-                            onClick = { if (playable) viewModel.playLibraryFile(f, listOf(f)) }
+                            onClick = {
+                                // Back from a show's folder: the posters as they were, on this one
+                                if (f.dir != null) viewModel.libraryReturn = LibraryReturn(listing.libraryId, "file:${f.path}",
+                                    gridState.firstVisibleItemIndex, gridState.firstVisibleItemScrollOffset)
+                                viewModel.openUnmatched(f)
+                            }
                         )
                     }
                 }

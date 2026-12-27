@@ -213,7 +213,7 @@ class GuideModel(
     }
 
     private fun sayChanged(mode: Int, up: Boolean) =
-        android.widget.Toast.makeText(context, "${if (up) "Faster" else "Slow"} connection. Switching to ${transcodeModes[mode].name}.",
+        android.widget.Toast.makeText(context, Bandwidth.note(up, mode, codecs?.takeIf { codecsPath == now?.path }?.video),
             android.widget.Toast.LENGTH_SHORT).show()
 
     /** What plays when a slow connection made it smaller, for going back up; null when it didn't. */

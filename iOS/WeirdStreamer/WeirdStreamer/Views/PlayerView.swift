@@ -253,7 +253,7 @@ final class PlaybackModel {
                 Bandwidth.remember(server: server, size: size, speed: speed, played: slow.played)
                 if self.mode.rate <= 0 { self.fullMode = self.modeIndex }
                 self.modeIndex = size
-                self.slowNote = "Slow connection. Switching to \(TranscodeMode.all[size].name)."
+                self.slowNote = Bandwidth.note(up: false, mode: size, video: self.codecs?.video)
                 await self.open(at: self.position)
             }
         }
@@ -270,7 +270,7 @@ final class PlaybackModel {
     /// The connection is fast enough again: on from here in mode `index`.
     private func goFaster(_ index: Int) {
         modeIndex = index
-        slowNote = "Faster connection. Switching to \(TranscodeMode.all[index].name)."
+        slowNote = Bandwidth.note(up: true, mode: index, video: codecs?.video)
         let at = position
         Task { await open(at: at) }
     }

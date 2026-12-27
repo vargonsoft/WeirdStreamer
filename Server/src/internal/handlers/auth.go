@@ -48,7 +48,7 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 		respondLocked(w, locked.Wait)
 		return
 	case errors.Is(err, auth.ErrInvalidCredentials):
-		respondError(w, http.StatusUnauthorized, err.Error())
+		respondError(w, http.StatusUnauthorized, "Wrong username or password.")
 		return
 	case err != nil:
 		respondError(w, http.StatusInternalServerError, "Failed to sign in")

@@ -65,6 +65,15 @@ enum Bandwidth {
         return smaller(than: 0, rate: rate, speed: known.speed)
     }
 
+    /// What a change of size says: the size's name, but a video smaller than that keeps its own size at another
+    /// bitrate (a cropped film counts by its width).
+    static func note(up: Bool, mode index: Int, video: VideoCodec?) -> String {
+        let mode = TranscodeMode.all[index]
+        let own = max(video?.height ?? 0, (video?.width ?? 0) * 9 / 16)
+        let smaller = mode.rate > 0 && own > 0 && own < Int(mode.resolution ?? "") ?? 0
+        return "\(up ? "Faster" : "Slow") connection. Switching to \(smaller ? "a \(up ? "higher" : "lower") bitrate" : mode.name)."
+    }
+
     /// What size `current` can go back up to with `speed`: `full` (the mode before it was made smaller) when the
     /// file's `rate` (0: not known) fits, else the largest size that does; nil when none is larger.
     static func larger(than current: Int, full: Int, rate: Double, speed: Double) -> Int? {

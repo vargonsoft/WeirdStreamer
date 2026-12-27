@@ -74,6 +74,32 @@ func (s *Service) matchedTitles(lib config.MediaPath, idx *libraryIndex) (map[ti
 	return byTitle, unmatched
 }
 
+// commonFolder is the innermost folder that holds all of files, as a client path; "" when only their library does.
+func commonFolder(files []string) string {
+	var common []string
+	for i, file := range files {
+		client, ok := config.ClientPath(file)
+		if !ok {
+			return ""
+		}
+		parts := strings.Split(client, "/")
+		parts = parts[:len(parts)-1]
+		if i == 0 {
+			common = parts
+			continue
+		}
+		n := 0
+		for n < len(common) && n < len(parts) && common[n] == parts[n] {
+			n++
+		}
+		common = common[:n]
+	}
+	if len(common) < 2 {
+		return ""
+	}
+	return strings.Join(common, "/")
+}
+
 // Library lists a movie or TV library's titles, sorted by title, and its unmatched files.
 func (s *Service) Library(ctx context.Context, lib config.MediaPath, info FileInfo) (*models.LibraryListing, error) {
 	idx, err := s.libraryIndexFor(ctx, lib)
@@ -133,7 +159,7 @@ func (s *Service) Library(ctx context.Context, lib config.MediaPath, info FileIn
 			} else if ref, ok := ResolveFile(lib, files[0]); ok {
 				f.Name = ref.Title
 			}
-			f.Count = len(files)
+			f.Count, f.Dir = len(files), commonFolder(files)
 			listing.Unmatched = append(listing.Unmatched, f)
 			continue
 		}

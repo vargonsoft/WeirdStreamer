@@ -68,6 +68,18 @@ struct BandwidthTests {
         return nil
     }
 
+    @Test func whatAChangeSays() throws {
+        let hd = try #require(TranscodeMode.all.firstIndex { $0.name == "1080p" })
+        func note(_ w: Int, _ h: Int, up: Bool = false, mode: Int? = nil) -> String {
+            Bandwidth.note(up: up, mode: mode ?? hd, video: VideoCodec(codec: "h264", profile: nil, pixFmt: nil, width: w, height: h))
+        }
+        #expect(note(1280, 720) == "Slow connection. Switching to a lower bitrate.")
+        #expect(note(1280, 720, up: true) == "Faster connection. Switching to a higher bitrate.")
+        #expect(note(1920, 800) == "Slow connection. Switching to 1080p.") // cropped
+        #expect(note(1280, 720, up: true, mode: 0) == "Faster connection. Switching to Original.")
+        #expect(Bandwidth.note(up: false, mode: hd, video: nil) == "Slow connection. Switching to 1080p.")
+    }
+
     @Test func whenItsTooSlow() {
         #expect(run(600) { (false, $0, $0 + 5) } == nil)
         #expect(run(600) { ($0 < 4, max(0, $0 - 4), $0) } == nil) // slow to start, then fine

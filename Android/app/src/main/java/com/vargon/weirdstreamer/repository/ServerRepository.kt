@@ -422,7 +422,7 @@ class ServerRepository(
                     ?: runCatching { org.json.JSONObject(response.errorBody()?.string() ?: "").optInt("retry_after") }.getOrNull()
                     ?: 0
                 Result.failure(Exception("Too many failed attempts. Try again ${retryWait(seconds)}."))
-            } else Result.failure(Exception("Login failed"))
+            } else Result.failure(Exception(if (response.code() == 401) "Wrong username or password." else "Login failed"))
         } catch (e: Exception) {
             Result.failure(e)
         }

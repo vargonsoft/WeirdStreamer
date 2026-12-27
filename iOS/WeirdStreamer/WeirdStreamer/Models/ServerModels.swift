@@ -188,6 +188,7 @@ struct LibraryFile: Decodable, Hashable {
     let thumbnailUrl: String?
     var format: String? = nil   // "4K · HEVC · Dolby Vision · TrueHD Atmos 7.1"
     let count: Int?           // a folder of several files (unmatched): not playable as one
+    var dir: String? = nil    // that folder (nil: loose in the library)
     let match: FileMatch?
     let playback: Playback?
 
@@ -448,6 +449,8 @@ struct VideoCodec: Decodable {
     let codec: String?
     let profile: String?
     let pixFmt: String?
+    var width: Int? = nil
+    var height: Int? = nil
 }
 
 struct AudioTrackInfo: Decodable {

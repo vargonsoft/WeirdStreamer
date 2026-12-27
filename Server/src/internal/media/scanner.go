@@ -538,7 +538,7 @@ func (s *Scanner) cleanupOrphanedThumbnails() error {
 		}
 
 		// Delete if not in valid set
-		if !validThumbnails[relPath] {
+		if !validThumbnails[filepath.ToSlash(relPath)] { // as in the URLs, on Windows too
 			if err := os.Remove(path); err != nil {
 				log.Printf("Warning: failed to delete orphaned thumbnail %s: %v\n", relPath, err)
 			} else {

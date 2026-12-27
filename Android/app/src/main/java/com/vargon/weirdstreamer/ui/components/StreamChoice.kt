@@ -159,6 +159,9 @@ class StreamChoice(private val api: ApiService, private val encodedPath: String)
     /** The audio track in the account's audio language, if the file has one (the server's pick), else -1. */
     val preferredTrack: Int get() = codecs?.preferredAudio ?: -1
 
+    /** The file's video, once the server has said. */
+    val video: com.vargon.weirdstreamer.api.models.VideoCodec? get() = codecs?.video
+
     /** The whole file's bits a second, once the server has said (0: unknown). */
     val fileRate: Long get() = codecs?.bitrate ?: 0
 

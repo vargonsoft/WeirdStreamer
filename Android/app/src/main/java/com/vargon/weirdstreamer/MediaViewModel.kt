@@ -344,7 +344,7 @@ class MediaViewModel(application: Application) : AndroidViewModel(application) {
     /** Whether the current library is shown as titles (Library view) rather than folders. */
     val isLibraryView: Boolean
         get() {
-            if (libraryType == null) return false
+            if (libraryType == null || inUnmatchedFolder) return false
             val key = libraryModeKey
             return libraryModeMap[key] ?: libraryModeCache.getOrPut(key) { credentialManager.isLibraryMode(key) }
         }
@@ -524,6 +524,7 @@ class MediaViewModel(application: Application) : AndroidViewModel(application) {
             }
             !isGridView -> setGridView(true)
             libraryType != null -> {
+                unmatchedFolder = null
                 setLibraryMode(true)
                 loadLibrary()
             }
@@ -1464,6 +1465,22 @@ class MediaViewModel(application: Application) : AndroidViewModel(application) {
     private val openedFrom = mutableMapOf<String, String>()
 
     /** Opens a folder of the listing shown. */
+    /** An unmatched tile: plays the file, or opens the folder of a show's files (loose in the library, plays the first). */
+    fun openUnmatched(f: LibraryFile) {
+        val source = currentSource
+        if (f.dir != null && source != null) {
+            unmatchedFolder = f.dir
+            openedFrom[f.dir] = currentPath // Back: the posters
+            currentPathDisplayName = f.name
+            loadPath(source, f.dir)
+        } else playLibraryFile(f, listOf(f))
+    }
+
+    // An unmatched show's folder opened from Library view: a folder, though its library shows posters.
+    private var unmatchedFolder by mutableStateOf<String?>(null)
+    private val inUnmatchedFolder: Boolean
+        get() = unmatchedFolder?.let { currentPath == it || currentPath.startsWith("$it/") } == true
+
     fun openFolder(source: MediaSource, path: String) {
         if (currentPath.isNotEmpty() && !path.startsWith("$currentPath/")) openedFrom[path] = currentPath
         else openedFrom.remove(path)

@@ -171,7 +171,7 @@ fun PhoneLibraryScreen(viewModel: MediaViewModel) {
                             watched = f.playback?.watched == true,
                             // Long press: Fix (admins)
                             onLongClick = if (viewModel.canFixMatches) ({ viewModel.openMatch(f.path, false, f.name) }) else null
-                        ) { if (playable) viewModel.playLibraryFile(f, listOf(f)) }
+                        ) { viewModel.openUnmatched(f) }
                     }
                 }
             }

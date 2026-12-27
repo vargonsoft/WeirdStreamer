@@ -43,6 +43,8 @@ type VideoCodec struct {
 	Profile string `json:"profile,omitempty"`
 	Level   int    `json:"level,omitempty"` // as ffprobe gives it: 51 for H.264 5.1, 153 for HEVC 5.1
 	PixFmt  string `json:"pix_fmt,omitempty"`
+	Width   int    `json:"width,omitempty"`
+	Height  int    `json:"height,omitempty"`
 	// ffprobe's color_transfer: smpte2084 (PQ) and arib-std-b67 (HLG) are HDR (HDR, tonemap.go).
 	ColorTransfer  string `json:"color_transfer,omitempty"`
 	ColorSpace     string `json:"color_space,omitempty"`     // the matrix: bt2020nc, bt709…
@@ -114,7 +116,7 @@ func isFont(mimetype, name string) bool {
 // ProbeCodecs reads the codecs of a file's first video stream and of all its audio streams.
 func ProbeCodecs(path string) (*Codecs, error) {
 	out, err := exec.Command("ffprobe", "-v", "error",
-		"-show_entries", "format=format_name,duration,bit_rate:stream=codec_type,codec_name,profile,level,pix_fmt,color_transfer,color_space,color_primaries,r_frame_rate,avg_frame_rate,channels:stream_tags=language,title,filename,mimetype:stream_disposition=default,forced,attached_pic:stream_side_data=dv_profile",
+		"-show_entries", "format=format_name,duration,bit_rate:stream=codec_type,codec_name,profile,level,pix_fmt,width,height,color_transfer,color_space,color_primaries,r_frame_rate,avg_frame_rate,channels:stream_tags=language,title,filename,mimetype:stream_disposition=default,forced,attached_pic:stream_side_data=dv_profile",
 		"-of", "json", path).Output()
 	if err != nil {
 		return nil, err
@@ -131,6 +133,8 @@ func ProbeCodecs(path string) (*Codecs, error) {
 			Profile   string `json:"profile"`
 			Level     int    `json:"level"`
 			PixFmt    string `json:"pix_fmt"`
+			Width     int    `json:"width"`
+			Height    int    `json:"height"`
 			Transfer  string `json:"color_transfer"`
 			Matrix    string `json:"color_space"`
 			Primaries string `json:"color_primaries"`
@@ -157,7 +161,7 @@ func ProbeCodecs(path string) (*Codecs, error) {
 		case "video":
 			if c.Video == nil && s.Disposition["attached_pic"] == 0 { // not cover art
 				c.Video = &VideoCodec{Codec: s.CodecName, Profile: s.Profile, Level: max(s.Level, 0), PixFmt: s.PixFmt,
-					ColorTransfer: s.Transfer, ColorSpace: s.Matrix, ColorPrimaries: s.Primaries,
+					Width: s.Width, Height: s.Height, ColorTransfer: s.Transfer, ColorSpace: s.Matrix, ColorPrimaries: s.Primaries,
 					FrameRate: constantRate(s.Rate, s.AvgRate)}
 				for _, d := range s.SideData {
 					if d.DVProfile > 0 {

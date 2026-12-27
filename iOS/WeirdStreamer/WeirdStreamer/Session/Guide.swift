@@ -74,6 +74,7 @@ final class GuideModel {
     /// What the item takes of the connection, in bits a second; 0 not known.
     @ObservationIgnored private var streamRate = 0.0
     @ObservationIgnored private var fileRate = 0.0 // the item's file's, the same way
+    @ObservationIgnored private var fileVideo: VideoCodec? // the file's video, for what a change of size says
     private var size: Int { quality ?? slowSize }
 
     var qualityName: String {
@@ -101,7 +102,7 @@ final class GuideModel {
         guard let smaller = Bandwidth.smaller(than: slowSize, rate: streamRate, speed: speed) else { return }
         Bandwidth.remember(server: client.baseURL.absoluteString, size: smaller, speed: speed, played: slow.played)
         slowSize = smaller
-        showOsd("Slow connection. Switching to \(TranscodeMode.all[smaller].name).", nil)
+        showOsd(Bandwidth.note(up: false, mode: smaller, video: fileVideo), nil)
         Task { await play(n, path: path, transcode: false) }
     }
 
@@ -116,7 +117,7 @@ final class GuideModel {
         guard let n = now, let path = n.path else { return }
         slowSize = index
         fellBack = false
-        showOsd("Faster connection. Switching to \(TranscodeMode.all[index].name).", nil)
+        showOsd(Bandwidth.note(up: true, mode: index, video: fileVideo), nil)
         Task { await play(n, path: path, transcode: false) }
     }
 
@@ -319,6 +320,7 @@ final class GuideModel {
         stopItem()
         streamKey = key
         fileRate = codecs?.bitrate ?? 0
+        fileVideo = codecs?.video
         streamRate = mode.rate > 0 ? mode.rate : codecs?.bitrate ?? 0
         let whole = transcode || mode.rate > 0 // all of it transcoded
         // where the server said it is in the file, plus the time since

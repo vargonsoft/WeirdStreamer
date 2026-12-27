@@ -472,7 +472,7 @@ fun VideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -> Uni
     }
 
     fun sayChanged(up: Boolean, mode: Int) =
-        android.widget.Toast.makeText(context, "${if (up) "Faster" else "Slow"} connection. Switching to ${transcodeModes[mode].name}.",
+        android.widget.Toast.makeText(context, Bandwidth.note(up, mode, choice?.video),
             android.widget.Toast.LENGTH_SHORT).show()
 
     /** Goes to mode [index] because of the connection: without a break when it can be done, else at once. */

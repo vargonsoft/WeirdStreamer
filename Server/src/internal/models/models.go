@@ -239,6 +239,8 @@ type LibraryFile struct {
 	ThumbnailURL string  `json:"thumbnail_url,omitempty"`
 	Format       string  `json:"format,omitempty"` // "4K · HEVC · Dolby Vision · TrueHD Atmos 7.1"
 	Count        int     `json:"count,omitempty"`  // unmatched TV shows: how many files
+	// Dir is the folder all of an unmatched show's files are in, as a client path; "" when that's the library itself.
+	Dir string `json:"dir,omitempty"`
 	// Match is the movie a TV library file that isn't an episode was matched to by hand.
 	Match    *ItemMetadata `json:"match,omitempty"`
 	Playback *Playback     `json:"playback,omitempty"`

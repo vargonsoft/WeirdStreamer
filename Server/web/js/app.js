@@ -1526,7 +1526,7 @@ function onSlowConnection(slow) {
         renderFileControls();
         loadFileStream(at);
     }
-    showPlayerNote(`Slow connection. Switching to ${size.name}.`);
+    showPlayerNote(sizeNote(false, size, !d && p.codecs && p.codecs.video));
 }
 
 // What plays when a slow connection made it smaller, for going back up (watchBandwidth); null when it didn't.
@@ -1556,7 +1556,7 @@ function onFasterConnection(mode) {
         loadFileStream(at);
     }
     const now = player && !disc ? TRANSCODE_MODES.find(m => m.id === player.mode) : mode;
-    showPlayerNote(`Faster connection. Switching to ${now.name}.`);
+    showPlayerNote(sizeNote(true, now, player && !disc && player.codecs && player.codecs.video));
 }
 
 // Moves playback to t seconds into the file (the disc title): at once within what has arrived. Anywhere else the
@@ -6097,7 +6097,12 @@ function createUnmatchedCard(f) {
     card.appendChild(poster);
     card.appendChild(title);
     card.appendChild(meta);
-    card.onclick = () => (f.count ? null : handleMediaClick(item));
+    // A show's files: their folder (loose in the library itself, the first of them)
+    card.onclick = () => {
+        if (!f.dir) return handleMediaClick(item);
+        state.currentPath = f.dir;
+        loadMedia();
+    };
     return card;
 }
 

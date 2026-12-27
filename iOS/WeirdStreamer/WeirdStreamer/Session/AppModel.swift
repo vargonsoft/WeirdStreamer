@@ -318,6 +318,8 @@ final class AppModel {
             pinResetFor = nil
             authRequest = nil
             open(request.address, username: username, token: reply.token)
+        } catch ServerError.unauthorized {
+            authError = "Wrong username or password."
         } catch {
             authError = error.localizedDescription
         }
@@ -587,6 +589,18 @@ final class AppModel {
         loadPath(folder, displayName: displayName)
     }
 
+    /// An unmatched tile: plays the file, or opens the folder of a show's files (loose in the library, plays the first).
+    func openUnmatched(_ f: LibraryFile) {
+        guard let dir = f.dir else { playLibraryFile(f); return }
+        unmatchedFolder = dir
+        openedFrom[dir] = path // Back: the posters
+        loadPath(dir, displayName: f.name)
+    }
+
+    /// An unmatched show's folder opened from Library view: a folder, though its library shows posters.
+    private var unmatchedFolder: String?
+    private var inUnmatchedFolder: Bool { unmatchedFolder.map { path == $0 || path.hasPrefix($0 + "/") } ?? false }
+
     /// Back: closes a title page, then leaves Library view for the libraries, else goes up.
     func navigateBack() {
         if openTitle != nil { openTitle = nil; return }
@@ -607,7 +621,7 @@ final class AppModel {
 
     var isLibraryView: Bool {
         _ = settingsVersion
-        guard libraryType != nil, let lib = currentLibraryId, let address = currentAddress else { return false }
+        guard libraryType != nil, !inUnmatchedFolder, let lib = currentLibraryId, let address = currentAddress else { return false }
         return setting("library_mode_\(address)|\(lib)") != "false"
     }
 
@@ -659,6 +673,7 @@ final class AppModel {
         } else if !isGridView {
             setSetting(gridKey, "true")
         } else if libraryType != nil {
+            unmatchedFolder = nil
             setSetting(libraryKey, "true")
             loadLibrary()
         } else {
