@@ -86,7 +86,8 @@ fun PhoneGuideScreen(viewModel: MediaViewModel) {
     val scope = rememberCoroutineScope()
     val model = remember { GuideModel(repo, viewModel.guideOpen?.ifEmpty { null }, context.applicationContext, scope,
         { viewModel.guideMarksWatched }, { viewModel.adjustBandwidth.guide }) }
-    val player = remember { guideExoPlayer(context) }
+    val streams = remember { guideStreams(context).also { model.streams = it } }
+    val player = streams.player
     LaunchedEffect(Unit) { model.start() }
     DisposableEffect(Unit) {
         onDispose {
@@ -112,7 +113,7 @@ fun PhoneGuideScreen(viewModel: MediaViewModel) {
             if (controls) { kotlinx.coroutines.delay(4000); controls = false }
         }
         Box(Modifier.fillMaxSize().background(Color.Black)) {
-            GuidePlayer(model, player, Modifier.fillMaxSize()
+            GuidePlayer(model, streams, Modifier.fillMaxSize()
                 .pointerInput(Unit) { detectTapGestures { controls = !controls; touched = System.currentTimeMillis() } }
                 .pointerInput(Unit) {
                     var dragged = 0f
@@ -180,7 +181,7 @@ fun PhoneGuideScreen(viewModel: MediaViewModel) {
             )
         }
         Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f)) {
-            GuidePlayer(model, player, Modifier.fillMaxSize().clickable { model.showFullscreen(true) })
+            GuidePlayer(model, streams, Modifier.fillMaxSize().clickable { model.showFullscreen(true) })
             Row(Modifier.align(Alignment.BottomEnd).padding(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 MuteButton(model)
                 RoundButton({ model.showFullscreen(true) }) {

@@ -84,7 +84,8 @@ fun TvGuideScreen(viewModel: MediaViewModel) {
     val scope = rememberCoroutineScope()
     val model = remember { GuideModel(repo, viewModel.guideOpen?.ifEmpty { null }, context.applicationContext, scope,
         { viewModel.guideMarksWatched }, { viewModel.adjustBandwidth.guide }) }
-    val player = remember { guideExoPlayer(context) }
+    val streams = remember { guideStreams(context).also { model.streams = it } }
+    val player = streams.player
     LaunchedEffect(Unit) { model.start() }
     DisposableEffect(Unit) {
         onDispose {
@@ -119,7 +120,7 @@ fun TvGuideScreen(viewModel: MediaViewModel) {
     }
 
     if (model.fullscreen) {
-        TvGuideFullScreen(viewModel, model, player, keys)
+        TvGuideFullScreen(viewModel, model, streams, keys)
         return
     }
     // Back: to the tuned channel's program on now; from there to the channel tuned in the grid before (once, so
@@ -142,7 +143,7 @@ fun TvGuideScreen(viewModel: MediaViewModel) {
     Column(keys.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(horizontal = 32.dp, vertical = 20.dp)) {
         Row(Modifier.fillMaxWidth().fillMaxHeight(0.44f), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
             var playerFocused by remember { mutableStateOf(false) }
-            GuidePlayer(model, player, Modifier.fillMaxHeight().aspectRatio(16f / 9f)
+            GuidePlayer(model, streams, Modifier.fillMaxHeight().aspectRatio(16f / 9f)
                 .clip(RoundedCornerShape(8.dp))
                 .focusRequester(playerFocus)
                 .onFocusChanged { playerFocused = it.isFocused; if (it.isFocused) focusOnTuned = true }
@@ -187,7 +188,8 @@ private fun guideMenuButtons(model: GuideModel): List<Int> = buildList {
 /** Full screen: the channel, with its banner (Right) and its menu (OK). */
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
-private fun TvGuideFullScreen(viewModel: MediaViewModel, model: GuideModel, player: androidx.media3.exoplayer.ExoPlayer, keys: Modifier) {
+private fun TvGuideFullScreen(viewModel: MediaViewModel, model: GuideModel, streams: SeamlessStreams, keys: Modifier) {
+    val player = streams.player
     val scope = rememberCoroutineScope()
     var menuOpen by remember { mutableStateOf(false) }
     var menuFocus by remember { mutableIntStateOf(JUMP_TO_ORIGINAL) }
@@ -249,7 +251,7 @@ private fun TvGuideFullScreen(viewModel: MediaViewModel, model: GuideModel, play
     }
     val focus = remember { FocusRequester() }
     Box(Modifier.fillMaxSize().then(if (model.zoomMode) Modifier.border(2.dp, Color.White) else Modifier)) {
-        GuidePlayer(model, player, keys.fillMaxSize().focusRequester(focus).focusable()
+        GuidePlayer(model, streams, keys.fillMaxSize().focusRequester(focus).focusable()
             .onKeyEvent { e ->
                 if (e.type != KeyEventType.KeyDown) return@onKeyEvent false
                 val banner = model.banner

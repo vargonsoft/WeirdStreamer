@@ -356,20 +356,23 @@ fun PhoneVideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -
     }
 
     val streams = remember(path) {
-        val sources = androidx.media3.exoplayer.source.DefaultMediaSourceFactory(context).apply {
+        val sources = androidx.media3.exoplayer.source.DefaultMediaSourceFactory(context, KeepingExtractors()).apply {
             if (isSmbSource) setDataSourceFactory(SmbDataSourceFactory(viewModel.credentialManager, viewModel.baseContext))
             else if (!isLocal) setServerStreams(OkHttpDataSource.Factory(WeirdStreamerApplication.getOkHttpClient()).setUserAgent("WeirdStreamer/1.0"))
         }
         SeamlessStreams(ExoPlayer.Builder(context)
             .setMediaSourceFactory(sources)
+            .setLoadControl(androidx.media3.exoplayer.DefaultLoadControl.Builder().setBackBuffer(KEPT_MS, true).build())
             .build()
             .apply {
                 // The server's subtitles are drawn over the video, so the stream's own stay off.
                 trackSelectionParameters = if (serverSubs != null) trackSelectionParameters.buildUpon()
                     .setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_TEXT, true).build()
                 else subtitlesOffByDefault(trackSelectionParameters)
-            }, sources)
+            }, sources, keeps = true)
     }
+    val skipper = remember(path) { Skipper(scope) }
+    DisposableEffect(skipper) { onDispose { skipper.cancel() } }
     val exoPlayer = streams.player
     var tookOver by remember(path) { mutableStateOf(false) } // the size changed without a break: nothing to start
 
@@ -404,7 +407,7 @@ fun PhoneVideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -
     LaunchedEffect(path, enableTranscode, transcodeModeIndex, discQuery, burnIn, stereoAudio, choice?.copiesVideo, choice?.audio, streamAudioTrack) {
         if (tookOver) { tookOver = false; return@LaunchedEffect } // the player is already there
         // Capture current position if available
-        val currentPos = restartAt?.also { restartAt = null } ?: if (exoPlayer.mediaItemCount > 0) {
+        val currentPos = restartAt?.also { restartAt = null } ?: skipper.hold?.target ?: if (exoPlayer.mediaItemCount > 0) {
             if (transcodeStartOffset > 0) exoPlayer.currentPosition + transcodeStartOffset else exoPlayer.currentPosition
         } else {
             playbackPosition
@@ -428,7 +431,7 @@ fun PhoneVideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -
         
         exoPlayer.playbackParameters = PlaybackParameters(speedIntervals[currentSpeedIndex])
         exoPlayer.prepare()
-        exoPlayer.play()
+        exoPlayer.playWhenReady = skipper.hold?.plays != false
     }
 
     /** Starts the server's stream again where the player is: the server no longer has the rest of this one. */
@@ -548,7 +551,7 @@ fun PhoneVideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -
                         ended = true
                         viewModel.reportPlayback(path, playbackPosition, paused = true, ended = true, discTitle = discInfo.progressTitle(discTitle))
                     }
-                    viewModel.playNextAfterEnd(path, replay = { exoPlayer.seekTo(0); exoPlayer.play() }, close = { onBack(path) })
+                    viewModel.playNextAfterEnd(path, replay = { skipper.seek(0); skipper.play(true) }, close = { onBack(path) })
                 }
                 if (state == Player.STATE_READY) {
                     val currentDuration = exoPlayer.duration
@@ -577,7 +580,7 @@ fun PhoneVideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -
             exoPlayer.removeListener(listener)
             // Where the user stopped, so it resumes from there (the end was already reported).
             if (!isSmbSource && !ended && exoPlayer.mediaItemCount > 0) {
-                val position = if (enableTranscode) exoPlayer.currentPosition + transcodeStartOffset else exoPlayer.currentPosition
+                val position = skipper.hold?.target ?: if (enableTranscode) exoPlayer.currentPosition + transcodeStartOffset else exoPlayer.currentPosition
                 viewModel.reportPlayback(path, position, paused = true, discTitle = discInfo.progressTitle(discTitle))
             }
             exoPlayer.release()
@@ -609,30 +612,32 @@ fun PhoneVideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -
         }
     }
 
-    fun seekPlayer(targetPos: Long) {
+    skipper.streams = streams
+    skipper.offset = { if (!isSmbSource && enableTranscode) transcodeStartOffset else 0 }
+    skipper.moved = { playbackPosition = it }
+    skipper.busy = { switching }
+    skipper.failed = { playbackFailed }
+    skipper.restart = { at, target ->
+        val coming = streams.pending
         if (!isSmbSource && enableTranscode) {
-            fun play(askMs: Long, beginsMs: Long) {
-                transcodeStartOffset = beginsMs
-                streams.play(transcodedUrl(askMs))
-                exoPlayer.prepare()
-                exoPlayer.playWhenReady = true
-            }
             seekJob?.cancel()
-            val from = playbackPosition
-            if (choice?.copiesVideo == true) seekJob = scope.launch {
-                val (ask, begins) = choice.jump(from, targetPos)
-                play(ask, begins)
-            }
-            else play(targetPos, targetPos)
-        } else {
-            val coming = streams.pending
-            if (coming == null || coming.up) streams.seekTo(targetPos)
-            else if (!switching) { // about to give way to a smaller stream: that one from there
-                restartAt = targetPos
-                switchNow(coming.mode)
-                sayChanged(false, coming.mode)
-            }
+            val (ask, begins) = choice?.takeIf { it.copiesVideo }?.jump(at, target) ?: (target to target)
+            transcodeStartOffset = begins
+            streams.play(transcodedUrl(ask))
+            exoPlayer.prepare()
+        } else if (coming == null || coming.up) streams.seekTo(target)
+        else if (!switching) { // about to give way to a smaller stream: that one from there
+            restartAt = target
+            switchNow(coming.mode)
+            sayChanged(false, coming.mode)
         }
+    }
+    fun seekPlayer(targetPos: Long) = skipper.seek(targetPos)
+
+    /** Play or pause; while a skip is on its way, for when it's there. */
+    fun togglePlay(resume: () -> Unit) {
+        val h = skipper.hold
+        if (h != null) skipper.play(!h.plays) else if (exoPlayer.isPlaying) exoPlayer.pause() else resume()
     }
 
     // Swipes' indicator (below), also shown by resume()
@@ -653,7 +658,7 @@ fun PhoneVideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -
                 swipeReleased++
             }
         }
-        exoPlayer.play()
+        if (!skipper.play(true)) exoPlayer.play()
     }
 
     // Skip Intro / Skip Credits (SkipSegments.kt): the intro to its end, the credits to the next video (to
@@ -671,7 +676,7 @@ fun PhoneVideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -
     LaunchedEffect(exoPlayer) {
         while (true) {
             // Only update position from player if it has a media item loaded and is in a valid state
-            if (exoPlayer.mediaItemCount > 0 && (exoPlayer.playbackState == Player.STATE_READY || exoPlayer.playbackState == Player.STATE_BUFFERING)) {
+            if (skipper.hold == null && exoPlayer.mediaItemCount > 0 && (exoPlayer.playbackState == Player.STATE_READY || exoPlayer.playbackState == Player.STATE_BUFFERING)) {
                 playbackPosition = if (enableTranscode) {
                     exoPlayer.currentPosition + transcodeStartOffset
                 } else {
@@ -705,7 +710,7 @@ fun PhoneVideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -
     val inPip = viewModel.inPictureInPicture
     PhonePip.Track(activity, playing = isPlaying && !playbackFailed,
         aspect = (currentAspectRatio ?: videoAspectRatio).let { if ((rotation / 90f).toInt() % 2 != 0) 1f / it else it },
-        onPlayPause = { if (exoPlayer.isPlaying) exoPlayer.pause() else resume() })
+        onPlayPause = { togglePlay { resume() } })
 
     // The picture's transform (rotation, the aspect's stretch, pinch-zoom), for the video and the
     // ASS subtitles placed on it.
@@ -855,7 +860,8 @@ fun PhoneVideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -
                 contentAlignment = Alignment.Center
             ) {
                 PlayerVideoView(exoPlayer, rotated = rotation % 360f != 0f, frameRate = choice?.frameRate ?: 0.0,
-                    matchDisplay = viewModel.matchDisplay, modifier = Modifier.fillMaxSize().graphicsLayer(videoTransform))
+                    matchDisplay = viewModel.matchDisplay, modifier = Modifier.fillMaxSize().graphicsLayer(videoTransform),
+                    keepPicture = skipper.hold != null)
                 // ASS subtitles are placed on the picture: drawn here, moved with it.
                 serverSubs?.takeIf { it.styled }?.let { subs ->
                     AssSubtitle(subs, position = subtitlePosition, videoAspect = videoShape,
@@ -871,6 +877,9 @@ fun PhoneVideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -
         // Loading Spinner
         if (playbackFailed) {
             PlaybackFailedMessage(Modifier.align(Alignment.Center), failureReason)
+        } else if (skipper.hold != null) {
+            skipper.hold?.let { SkipHoldOverlay(it, trickplayInfo.takeIf { !inPip }, 200.dp, if (inPip) 12.sp else 24.sp, Color.White,
+                aside = showControls && !inPip) }
         } else if (isBuffering) {
             CircularProgressIndicator(
                 modifier = Modifier.align(Alignment.Center),
@@ -1075,7 +1084,7 @@ fun PhoneVideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -
                     ) {
                         IconButton(onClick = { 
                             lastInteractionTime = System.currentTimeMillis()
-                            seekPlayer((playbackPosition - 10000).coerceAtLeast(0)) 
+                            seekPlayer((skipper.position() - 10000).coerceAtLeast(0)) 
                         }) {
                             Icon(
                                 Icons.Default.Replay10,
@@ -1086,10 +1095,10 @@ fun PhoneVideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -
                         }
                         IconButton(onClick = { 
                             lastInteractionTime = System.currentTimeMillis()
-                            if (isPlaying) exoPlayer.pause() else resume()
+                            togglePlay { resume() }
                         }) {
                             Icon(
-                                if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                if (skipper.hold?.plays ?: isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
                                 contentDescription = "Play/Pause",
                                 tint = Color.White,
                                 modifier = Modifier.size(64.dp)
@@ -1097,7 +1106,7 @@ fun PhoneVideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -
                         }
                         IconButton(onClick = { 
                             lastInteractionTime = System.currentTimeMillis()
-                            seekPlayer((playbackPosition + 30000).coerceAtMost(duration)) 
+                            seekPlayer((skipper.position() + 30000).coerceAtMost(duration)) 
                         }) {
                             Icon(
                                 Icons.Default.Forward30,
@@ -1118,7 +1127,7 @@ fun PhoneVideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -
                             lastInteractionTime = System.currentTimeMillis()
                             exoPlayer.pause()
                             // Approx 1 frame back at 24fps
-                            streams.seekTo((exoPlayer.currentPosition - 40L).coerceAtLeast(0L))
+                            seekPlayer((skipper.position() - 40L).coerceAtLeast(0L))
                         }) {
                             Icon(
                                 Icons.Default.SkipPrevious,
@@ -1131,7 +1140,7 @@ fun PhoneVideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -
                             lastInteractionTime = System.currentTimeMillis()
                             exoPlayer.pause()
                             // Approx 1 frame forward at 24fps
-                            streams.seekTo(exoPlayer.currentPosition + 40L)
+                            seekPlayer(skipper.position() + 40L)
                         }) {
                             Icon(
                                 Icons.Default.SkipNext,

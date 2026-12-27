@@ -48,7 +48,8 @@ import kotlinx.coroutines.delay
  */
 @OptIn(UnstableApi::class)
 @Composable
-fun PlayerVideoView(player: Player, rotated: Boolean, frameRate: Double, matchDisplay: Boolean, modifier: Modifier = Modifier) {
+fun PlayerVideoView(player: Player, rotated: Boolean, frameRate: Double, matchDisplay: Boolean, modifier: Modifier = Modifier,
+                    keepPicture: Boolean = false) { // the last picture stays while another stream loads
     var shown by remember { mutableStateOf(rotated) }
     val context = LocalContext.current
     val matching = DisplayMatch.FRAME_RATE && matchDisplay
@@ -113,6 +114,7 @@ fun PlayerVideoView(player: Player, rotated: Boolean, frameRate: Double, matchDi
             },
             // A new player (another transcode mode) gets the view.
             update = { view ->
+                view.setKeepContentOnPlayerReset(keepPicture)
                 view.player = player
                 frameRateRequest(view)?.rate = if (shown) null else requestedRate
             },

@@ -25,11 +25,13 @@ import androidx.media3.exoplayer.upstream.Allocator
 /** A stream to go over to: transcodeModes' [mode] as [plan] says (null: the original), asked to start at [askMs] and
  *  beginning at [beginsMs] of the file (they differ when it starts at a keyframe). */
 @OptIn(UnstableApi::class)
-class StreamSwitch(val up: Boolean, val mode: Int, val plan: StreamChoice.Plan?, val url: String, val askMs: Long, val beginsMs: Long)
+class StreamSwitch(val up: Boolean, val mode: Int, val plan: StreamChoice.Plan?, val url: String, val askMs: Long, val beginsMs: Long,
+                   val original: Boolean = plan == null, val guide: GuideStream? = null) // guide: the Guide's, which has no plan
 
-/** A player's streams of one video: [play] starts one, [queue] has the next follow it without a break. */
+/** A player's streams of one video: [play] starts one, [queue] has the next follow it without a break. [keeps]: the player
+ *  keeps what it played for a while (KeepingPeriod), so [holds] can tell what a skip needn't ask the server for. */
 @OptIn(UnstableApi::class)
-class SeamlessStreams(val player: ExoPlayer, private val sources: MediaSource.Factory) {
+class SeamlessStreams(val player: ExoPlayer, private val sources: MediaSource.Factory, private val keeps: Boolean = false) {
     private var current: EndableSource? = null
     private var next: EndableSource? = null
 
@@ -37,11 +39,23 @@ class SeamlessStreams(val player: ExoPlayer, private val sources: MediaSource.Fa
     var pending: StreamSwitch? = null
         private set
 
-    /** Plays [url] from [startMs] in place of what the player has. */
-    fun play(url: String, startMs: Long = 0) {
+    private fun item(url: String, id: String) =
+        MediaItem.Builder().setUri(url).apply { if (id.isNotEmpty()) setMediaId(id) }.build()
+
+    /** Has the player hold nothing. */
+    fun stop() {
         pending = null
         next = null
-        val source = EndableSource(sources.createMediaSource(MediaItem.fromUri(url)), 0)
+        current = null
+        player.stop()
+        player.clearMediaItems()
+    }
+
+    /** Plays [url] from [startMs] in place of what the player has, as the media item [id] (the Guide's). */
+    fun play(url: String, startMs: Long = 0, id: String = "") {
+        pending = null
+        next = null
+        val source = EndableSource(sources.createMediaSource(item(url, id)), 0, keeps)
         current = source
         player.setMediaSource(source, startMs)
     }
@@ -55,21 +69,30 @@ class SeamlessStreams(val player: ExoPlayer, private val sources: MediaSource.Fa
      */
     suspend fun goOver(context: android.content.Context, choice: StreamChoice?, mode: Int, up: Boolean, mayCopy: Boolean, offsetMs: Long,
                        url: (StreamChoice.Plan?, Long) -> String): Boolean {
-        if (pending != null || finding) return true
         val c = choice ?: return false
+        return goOver(offsetMs) { position, buffered ->
+            val original = transcodeModes[mode].isOriginal
+            if (original && !c.originalJoins()) return@goOver null
+            val plan = if (original) null else c.plan(context, transcodeModes[mode], mayCopy)
+            val (ask, begins) = (if (up) SwitchPoint.up(c, position(), original || plan?.copiesVideo == true)
+                else SwitchPoint.down(position(), buffered())?.let { it to it }) ?: return@goOver null
+            StreamSwitch(up, mode, plan, url(plan, ask), ask, begins)
+        }
+    }
+
+    /** Has the stream that [find] gives take over; it's told where the player is and up to where video has arrived (the
+     *  file's times), and gives null when there's none. */
+    suspend fun goOver(offsetMs: Long, find: suspend (position: () -> Long, buffered: () -> Long) -> StreamSwitch?): Boolean {
+        if (pending != null || finding) return true
         if (player.playbackState != androidx.media3.common.Player.STATE_READY) return false
         finding = true
         try {
             val playing = current
-            val original = transcodeModes[mode].isOriginal
-            if (original && !c.originalJoins()) return false
-            val plan = if (original) null else c.plan(context, transcodeModes[mode], mayCopy)
-            fun position() = player.currentPosition + offsetMs
-            val point = if (up) SwitchPoint.up(c, position(), original || plan?.copiesVideo == true)
-                else SwitchPoint.down(position(), player.bufferedPosition + offsetMs)?.let { it to it }
+            val position = { player.currentPosition + offsetMs }
+            val switch = find(position) { player.bufferedPosition + offsetMs }
             // finding it took a moment: the player may have moved on
-            if (point == null || current !== playing || point.second - position() < SwitchPoint.LOAD_MS - 1_000) return false
-            queue(StreamSwitch(up, mode, plan, url(plan, point.first), point.first, point.second), point.second - offsetMs)
+            if (switch == null || current !== playing || switch.beginsMs - position() < SwitchPoint.LOAD_MS - 1_000) return false
+            queue(switch, switch.beginsMs - offsetMs)
             return true
         } finally {
             finding = false
@@ -81,8 +104,8 @@ class SeamlessStreams(val player: ExoPlayer, private val sources: MediaSource.Fa
         val playing = current ?: return
         Log.i("SeamlessStreams", "To ${transcodeModes[switch.mode].name} at ${switch.beginsMs} ms, playing ${endMs - player.currentPosition} ms before it")
         // an original keeps the file's time and starts partway; a millisecond on, to be past its keyframe's own time
-        val startUs = if (switch.plan == null) (switch.beginsMs + 1) * 1000 else 0
-        val source = EndableSource(sources.createMediaSource(MediaItem.fromUri(switch.url)), startUs)
+        val startUs = if (switch.original) (switch.beginsMs + 1) * 1000 else 0
+        val source = EndableSource(sources.createMediaSource(item(switch.url, switch.guide?.key.orEmpty())), startUs, keeps)
         pending = switch
         next = source
         player.addMediaSource(source)
@@ -100,20 +123,33 @@ class SeamlessStreams(val player: ExoPlayer, private val sources: MediaSource.Fa
         return switch
     }
 
-    /** Seeks in an original; one that was given an end is opened again without it. */
+    /** Whether the player has [ms] of the stream playing: a seek there needs nothing from the server. */
+    fun holds(ms: Long): Boolean {
+        val state = player.playbackState
+        if (state != androidx.media3.common.Player.STATE_READY && state != androidx.media3.common.Player.STATE_BUFFERING) return false
+        val from = current?.keptFromMs() ?: return false
+        return ms >= from && ms <= player.bufferedPosition - 1_000
+    }
+
+    /** Seeks in the stream playing; an original that was given an end is opened again without it, unless the player has
+     *  the place. */
     fun seekTo(ms: Long) {
         val uri = player.currentMediaItem?.localConfiguration?.uri
-        if (pending != null && uri != null) play(uri.toString(), ms) else player.seekTo(ms)
+        if (pending != null && !holds(ms) && uri != null) play(uri.toString(), ms) else player.seekTo(ms)
     }
 }
 
 /** A stream that can be given an end while it plays ([endAt], on the player's own thread), and that begins at
  *  [startUs] when the player comes to it from the one before. */
 @OptIn(UnstableApi::class)
-private class EndableSource(source: MediaSource, private val startUs: Long) : WrappingMediaSource(source) {
+private class EndableSource(source: MediaSource, private val startUs: Long, private val keeps: Boolean) : WrappingMediaSource(source) {
     private val periods = mutableListOf<ClippingMediaPeriod>()
     private var endUs = C.TIME_END_OF_SOURCE
     private var known: Timeline? = null
+    @Volatile private var keeping: KeepingPeriod? = null
+
+    /** The earliest time of it the player still has, null when it doesn't tell. */
+    fun keptFromMs(): Long? = keeping?.let { it.fromUs / 1000 + if (it.trimmed) 300 else 0 } // it moves on as it plays
 
     fun endAt(us: Long) {
         endUs = us
@@ -132,25 +168,30 @@ private class EndableSource(source: MediaSource, private val startUs: Long) : Wr
     }
 
     override fun createPeriod(id: MediaSource.MediaPeriodId, allocator: Allocator, startPositionUs: Long): MediaPeriod =
-        ClippingMediaPeriod(super.createPeriod(id, allocator, startPositionUs), false, 0, endUs).also { periods.add(it) }
+        super.createPeriod(id, allocator, startPositionUs).let { if (keeps) KeepingPeriod(it, allocator).also { k -> keeping = k } else it }
+            .let { ClippingMediaPeriod(it, false, 0, endUs) }.also { periods.add(it) }
 
     override fun releasePeriod(mediaPeriod: MediaPeriod) {
         val period = mediaPeriod as ClippingMediaPeriod
         periods.remove(period)
-        super.releasePeriod(period.mediaPeriod)
+        val inner = period.mediaPeriod
+        if (inner === keeping) keeping = null
+        super.releasePeriod((inner as? KeepingPeriod)?.inner ?: inner)
     }
 
     private class Bounded(timeline: Timeline, private val startUs: Long, private val endUs: Long) : ForwardingTimeline(timeline) {
+        private fun length(us: Long) = if (endUs != C.TIME_END_OF_SOURCE) endUs else if (us >= NO_LENGTH_US) C.TIME_UNSET else us
+
         override fun getWindow(windowIndex: Int, window: Window, defaultPositionProjectionUs: Long): Window {
             super.getWindow(windowIndex, window, defaultPositionProjectionUs)
             if (startUs > 0) window.defaultPositionUs = startUs
-            if (endUs != C.TIME_END_OF_SOURCE) window.durationUs = endUs
+            window.durationUs = length(window.durationUs)
             return window
         }
 
         override fun getPeriod(periodIndex: Int, period: Period, setIds: Boolean): Period {
             super.getPeriod(periodIndex, period, setIds)
-            if (endUs != C.TIME_END_OF_SOURCE) period.durationUs = endUs
+            period.durationUs = length(period.durationUs)
             return period
         }
     }

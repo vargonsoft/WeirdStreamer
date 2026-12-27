@@ -161,18 +161,19 @@ fun VideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -> Uni
 
     val streams = remember(playerKey) {
         val loadControl = DefaultLoadControl.Builder()
-            .setBufferDurationsMs(50_000, 120_000, 5_000, 10_000)
+            .setBufferDurationsMs(50_000, 120_000, 2_000, 10_000)
+            .setBackBuffer(KEPT_MS, true)
             .build()
 
         val sources = if (isSmbSource) {
-            DefaultMediaSourceFactory(context)
+            DefaultMediaSourceFactory(context, KeepingExtractors())
                 .setDataSourceFactory(SmbDataSourceFactory(viewModel.credentialManager, viewModel.baseContext))
         } else {
             val okHttpClient = WeirdStreamerApplication.getOkHttpClient()
             val okHttpDataSourceFactory = OkHttpDataSource.Factory(okHttpClient).setUserAgent("WeirdStreamer/1.0")
-            DefaultMediaSourceFactory(context).setServerStreams(okHttpDataSourceFactory)
+            DefaultMediaSourceFactory(context, KeepingExtractors()).setServerStreams(okHttpDataSourceFactory)
         }
-        val made = SeamlessStreams(ExoPlayer.Builder(context).setLoadControl(loadControl).setMediaSourceFactory(sources).build(), sources)
+        val made = SeamlessStreams(ExoPlayer.Builder(context).setLoadControl(loadControl).setMediaSourceFactory(sources).build(), sources, keeps = true)
 
         made.player.apply {
             // The server's subtitles are drawn over the video, so the stream's own stay off.
@@ -189,6 +190,9 @@ fun VideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -> Uni
         made
     }
     val exoPlayer = streams.player
+
+    val skipper = remember(path) { Skipper(scope) }
+    DisposableEffect(skipper) { onDispose { skipper.cancel() } }
 
     var isPlaying by remember { mutableStateOf(true) }
     var isPaused by remember { mutableStateOf(false) }
@@ -704,7 +708,7 @@ fun VideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -> Uni
                         ended = true
                         viewModel.reportPlayback(path, playbackPosition, paused = true, ended = true, discTitle = discInfo.progressTitle(discTitle))
                     }
-                    viewModel.playNextAfterEnd(path, replay = { exoPlayer.seekTo(0); exoPlayer.play() }, close = { onBack(path) })
+                    viewModel.playNextAfterEnd(path, replay = { skipper.seek(0); skipper.play(true) }, close = { onBack(path) })
                 }
                 isBuffering = state == Player.STATE_BUFFERING || state == Player.STATE_IDLE
                 val videoSize = exoPlayer.videoSize
@@ -756,7 +760,7 @@ fun VideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -> Uni
 
     LaunchedEffect(exoPlayer, transcodeStartOffset) {
         while (true) {
-            playbackPosition = if (!currentTranscodeMode.isOriginal) exoPlayer.currentPosition + transcodeStartOffset
+            playbackPosition = skipper.hold?.target ?: if (!currentTranscodeMode.isOriginal) exoPlayer.currentPosition + transcodeStartOffset
                                else exoPlayer.currentPosition
             delay(500)
         }
@@ -846,22 +850,28 @@ fun VideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -> Uni
         sayChanged(false, coming.mode)
     }
 
+    skipper.streams = streams
+    skipper.offset = { if (!isSmbSource && !currentTranscodeMode.isOriginal) transcodeStartOffset else 0 }
+    skipper.moved = { playbackPosition = it }
+    skipper.busy = { switching }
+    skipper.failed = { playbackFailed }
+    skipper.restart = { at, target ->
+        if (!isSmbSource && !currentTranscodeMode.isOriginal) {
+            restartJob?.cancel()
+            val (ask, begins) = choice?.takeIf { it.copiesVideo }?.jump(at, target) ?: (target to target)
+            transcodeStartOffset = begins
+            streams.play(transcodedUrl(ask))
+            exoPlayer.prepare()
+        } else seekOriginal(target)
+    }
+
     fun performSkip(amount: Int, showControlsAfter: Boolean, useAbsoluteAmount: Boolean = false) {
         if (amount == 0 && !useAbsoluteAmount) { skipFeedback = null; return }
         val currentDuration = if (streams.pending != null) C.TIME_UNSET else exoPlayer.duration // not the end it was given
-        val maxPos = if (currentDuration == C.TIME_UNSET) Long.MAX_VALUE else currentDuration
-
-        if (!isSmbSource && !currentTranscodeMode.isOriginal) {
-            val actual = if (useAbsoluteAmount) basePlaybackPositionBeforeSkip else (exoPlayer.currentPosition + transcodeStartOffset)
-            val finalTarget = (actual + amount * 1000).coerceIn(0L, if (currentDuration == C.TIME_UNSET) Long.MAX_VALUE else currentDuration + transcodeStartOffset)
-            restartStream(finalTarget)
-            skipFeedback = amount to (amount > 0)
-        } else {
-            val start = if (useAbsoluteAmount) basePlaybackPositionBeforeSkip else exoPlayer.currentPosition
-            val newPos = (start + amount * 1000).coerceIn(0L, maxPos)
-            seekOriginal(newPos)
-            skipFeedback = amount to (amount > 0)
-        }
+        val end = if (fullDuration > 0) fullDuration else if (currentDuration != C.TIME_UNSET) currentDuration + skipper.offset() else Long.MAX_VALUE
+        val from = if (useAbsoluteAmount) basePlaybackPositionBeforeSkip else skipper.position()
+        skipper.seek((from + amount * 1000L).coerceIn(0L, end), from)
+        skipFeedback = amount to (amount > 0)
         if (showControlsAfter) updateInteraction()
     }
 
@@ -879,28 +889,25 @@ fun VideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -> Uni
             val back = minOf(RESUME_REWIND_S, at / 1000).toInt()
             if (back > 0) performSkip(-back, false)
         }
-        exoPlayer.play(); isPaused = false
+        if (!skipper.play(true)) exoPlayer.play()
+        isPaused = false
+    }
+
+    /** Play or pause; while a skip is on its way, for when it's there. */
+    fun togglePlay() {
+        val h = skipper.hold
+        if (h != null) { skipper.play(!h.plays); isPaused = h.plays }
+        else if (isPlaying) { exoPlayer.pause(); isPaused = true } else resume()
     }
 
     fun seekToTrickplayTarget(target: Long) {
-        if (!isSmbSource && !currentTranscodeMode.isOriginal) {
-            restartStream(target)
-        } else {
-            seekOriginal(target)
-            exoPlayer.play()
-        }
+        skipper.seek(target)
         updateInteraction()
     }
 
     // Skip Intro / Skip Credits (SkipSegments.kt): the intro to its end, the credits to the next video (to
     // their end when a scene follows them).
-    fun seekAbsolute(target: Long) {
-        if (!isSmbSource && !currentTranscodeMode.isOriginal) {
-            restartStream(target)
-        } else {
-            seekOriginal(target)
-        }
-    }
+    fun seekAbsolute(target: Long) = skipper.seek(target)
     val doSkip: (SkipPrompt, com.vargon.weirdstreamer.api.models.MediaSegments) -> Unit = { prompt, segments ->
         // the intro, or credits with a scene after them (a film's mid-credits scene): on to their end
         if (!prompt.credits || prompt.segment.sceneAfter) seekAbsolute((prompt.segment.end * 1000).toLong())
@@ -958,11 +965,11 @@ fun VideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -> Uni
                     when (event.key) {
                         Key.MediaPlayPause -> {
                             updateInteraction()
-                            if (isPlaying) { exoPlayer.pause(); isPaused = true } else resume()
+                            togglePlay()
                             true
                         }
-                        Key.MediaPlay -> { updateInteraction(); if (!isPlaying) resume(); true }
-                        Key.MediaPause -> { updateInteraction(); if (isPlaying) { exoPlayer.pause(); isPaused = true }; true }
+                        Key.MediaPlay -> { updateInteraction(); if (skipper.play(true)) isPaused = false else if (!isPlaying) resume(); true }
+                        Key.MediaPause -> { updateInteraction(); if (skipper.play(false)) isPaused = true else if (isPlaying) { exoPlayer.pause(); isPaused = true }; true }
                         Key.MediaFastForward -> { performSkip(30, true); true }
                         Key.MediaRewind -> { performSkip(-30, true); true }
                         Key.MediaNext -> {
@@ -1038,7 +1045,7 @@ fun VideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -> Uni
                                 true
                             } else {
                                 if (showControls) updateInteraction()
-                                if (isPlaying) { exoPlayer.pause(); isPaused = true } else resume()
+                                togglePlay()
                                 true
                             }
                             }
@@ -1055,13 +1062,13 @@ fun VideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -> Uni
                                 }
                                 true
                             }
-                            else if (!isPlaying && isPaused) { streams.seekTo((exoPlayer.currentPosition - 40L).coerceAtLeast(0L)); frameFeedback = false to System.currentTimeMillis(); updateInteraction(); true }
+                            else if (!isPlaying && isPaused && skipper.hold == null) { skipper.seek((skipper.position() - 40L).coerceAtLeast(0L)); frameFeedback = false to System.currentTimeMillis(); updateInteraction(); true }
                             else if (showControls) { updateInteraction(); performSkip(-30, true); true }
                             else {
                                 val now = System.currentTimeMillis(); val dir = -1
                                 val within = (now - lastSkipTime) <= 1000 && lastSkipDirection == dir && skipReversalStep == 0
                                 val opp = (now - lastSkipTime) <= SKIP_REVERSAL_WINDOW_MS && lastSkipDirection == 1 && skipReversalStep == 0
-                                if (!within && !opp) basePlaybackPositionBeforeSkip = if (!currentTranscodeMode.isOriginal && !isSmbSource) exoPlayer.currentPosition + transcodeStartOffset else exoPlayer.currentPosition
+                                if (!within && !opp) basePlaybackPositionBeforeSkip = skipper.position()
                                 var amount: Int
                                 if (opp) {
                                     skipReversalStep++
@@ -1084,13 +1091,13 @@ fun VideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -> Uni
                                 }
                                 true
                             }
-                            else if (!isPlaying && isPaused) { streams.seekTo(exoPlayer.currentPosition + 40L); frameFeedback = true to System.currentTimeMillis(); updateInteraction(); true }
+                            else if (!isPlaying && isPaused && skipper.hold == null) { skipper.seek(skipper.position() + 40L); frameFeedback = true to System.currentTimeMillis(); updateInteraction(); true }
                             else if (showControls) { updateInteraction(); performSkip(30, true); true }
                             else {
                                 val now = System.currentTimeMillis(); val dir = 1
                                 val within = (now - lastSkipTime) <= 1000 && lastSkipDirection == dir && skipReversalStep == 0
                                 val opp = (now - lastSkipTime) <= SKIP_REVERSAL_WINDOW_MS && lastSkipDirection == -1 && skipReversalStep == 0
-                                if (!within && !opp) basePlaybackPositionBeforeSkip = if (!currentTranscodeMode.isOriginal && !isSmbSource) exoPlayer.currentPosition + transcodeStartOffset else exoPlayer.currentPosition
+                                if (!within && !opp) basePlaybackPositionBeforeSkip = skipper.position()
                                 var amount: Int
                                 if (opp) {
                                     skipReversalStep++
@@ -1120,7 +1127,8 @@ fun VideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -> Uni
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Box(modifier = Modifier.then(if (currentAspectRatio != null) Modifier.aspectRatio(currentAspectRatio!!) else Modifier.fillMaxSize()), contentAlignment = Alignment.Center) {
                 PlayerVideoView(exoPlayer, rotated = rotation % 360f != 0f, frameRate = choice?.frameRate ?: 0.0,
-                    matchDisplay = viewModel.matchDisplay, modifier = Modifier.fillMaxSize().graphicsLayer(videoTransform))
+                    matchDisplay = viewModel.matchDisplay, modifier = Modifier.fillMaxSize().graphicsLayer(videoTransform),
+                    keepPicture = skipper.hold != null)
                 // ASS subtitles are placed on the picture: drawn here, moved with it (zoom, fill, rotation).
                 serverSubs?.takeIf { it.styled }?.let { subs ->
                     AssSubtitle(subs, position = subtitlePosition, videoAspect = videoShape,
@@ -1130,6 +1138,7 @@ fun VideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -> Uni
         }
 
         if (playbackFailed) PlaybackFailedMessage(Modifier.align(Alignment.Center), failureReason)
+        else if (skipper.hold != null) skipper.hold?.let { SkipHoldOverlay(it, trickplayInfo, 320.dp, 40.sp, WeirdStreamerTheme.spec.spinnerColor.takeOrElse { MaterialTheme.colorScheme.primary }) }
         else if (isBuffering) CircularProgressIndicator(modifier = Modifier.align(Alignment.Center), color = WeirdStreamerTheme.spec.spinnerColor.takeOrElse { MaterialTheme.colorScheme.primary })
 
         FilenameOverlay(show = showControls, filename = filename, title = playerTitle, modifier = Modifier.align(Alignment.TopStart))
@@ -1137,7 +1146,7 @@ fun VideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -> Uni
             TvSkipButton(prompt, Modifier.align(Alignment.BottomEnd)
                 .padding(end = 56.dp, bottom = if (showControls || showZoomToolbar) 210.dp else 64.dp))
         }
-        SkipFeedbackOverlay(feedback = skipFeedback)
+        SkipFeedbackOverlay(feedback = skipFeedback.takeIf { skipper.hold == null })
         SpeedFeedbackOverlay(speed = speedFeedback)
         SubtitleOverlay(serverSubs, position = subtitlePosition, fontSize = 26.sp,
             bottomPadding = if (showControls || showZoomToolbar) 190.dp else 48.dp, videoAspect = videoShape, drawsStyled = false)

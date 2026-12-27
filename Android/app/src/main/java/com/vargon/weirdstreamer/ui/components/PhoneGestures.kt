@@ -167,7 +167,7 @@ fun Context.setMediaVolume(level: Float): Float {
 fun seekGestureText(deltaMs: Long, targetMs: Long): String =
     (if (deltaMs < 0) "−" else "+") + clockText(abs(deltaMs)) + " / " + clockText(targetMs)
 
-private fun clockText(ms: Long): String {
+fun clockText(ms: Long): String {
     val s = ms / 1000
     return if (s >= 3600) String.format(Locale.US, "%d:%02d:%02d", s / 3600, (s % 3600) / 60, s % 60)
     else String.format(Locale.US, "%d:%02d", s / 60, s % 60)

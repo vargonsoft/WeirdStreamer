@@ -987,6 +987,13 @@ destination that isn't connected, or a failed install, makes it exit non-zero.
   `ServerClient.swift` (also the HLS relay's and downloads' sessions, and `OriginalLoader.swift`: AVPlayer
   checks certificates itself, so an HTTPS original or Live Photo clip has a `wsoriginal://` URL
   whose byte ranges the app fetches through TrustPolicy).
+- **Skipping** (TV and phone, `Skipper.kt`): every skip (arrows, rewind keys, buttons, swipe, seek bar, preview frames, Skip
+  Intro, frame steps) goes through `Skipper.seek`. A place the player still has (`SeamlessStreams.holds`) is there at
+  once, in a converted stream too. Any other pauses the video with the press, dims the picture and shows the preview
+  frame, amount and time (`SkipHoldOverlay`), and asks the server once, half a second after the last press; a paused video
+  stays paused. While one is on its way (`skipper.hold`) the position is its target, and play or pause is for when it's
+  there. `KeepingPeriod` keeps the last minute played (40 MB at most, within ExoPlayer's usual total) and knows from
+  where; `KeepingExtractors` makes a converted stream (no index, no length) seekable, or ExoPlayer seeks in none of it.
 - **Rewind when resuming** (Settings, off by default; TV, phone, iPhone and web): unpausing goes back up
   to 5 seconds first (`resume()` in `VideoPlayer.kt` and `PhoneVideoPlayer.kt`, `togglePlay(rewinding:)`
   on the iPhone, `resumePlayback()` in `app.js`), shown as a manual skip back is: the TV's "-5", the
@@ -1011,7 +1018,7 @@ destination that isn't connected, or a failed install, makes it exit non-zero.
     down if the stream had played 5 minutes, else 3 minutes; again every 2 minutes; a good result is confirmed 15 s later.
     It goes back to what played before (`full`) if that's under 65% of the speed, else to the largest size that fits.
     Going down again within 10 minutes of going up doubles the wait, up to 30 minutes.
-  - The TV's and phone's players change size without a break (`SeamlessStreams.kt`; not the Guide, discs, the web or the
+  - The TV's and phone's players and Guide change size without a break (`SeamlessStreams.kt`; not discs, the web or the
     iPhone, which start the new stream in the old one's place): the stream playing is given an end some seconds ahead
     (`EndableSource`, a `ClippingMediaPeriod` whose end moves) and the new one, starting there, is the playlist's next item,
     loaded meanwhile and decoded by the same player. Going down starts before the video stops (`DrainWatch`: what's
@@ -1019,7 +1026,8 @@ destination that isn't connected, or a failed install, makes it exit non-zero.
     the original or a copied video at a keyframe (`SwitchPoint`; MP4 and Matroska only). What can't be done so (under
     5 s in hand, another audio track than the default in the original) goes on as before, with a break. The player and
     its listeners outlive a change of size, so they read the mode when used; seeks go through `SeamlessStreams.seekTo`
-    or `seekOriginal`, since the stream playing may have been given an end.
+    or `seekOriginal`, since the stream playing may have been given an end. In the Guide (`GuideModel.goTo`, `tookOver`) a
+    change near a program's end is left to the next one, and one without a break keeps the delay earlier stops caused.
   - A mode picked by hand turns it off for that video. Not for downloads, SMB files or music channels. It can't tell a
     slow connection from a server too slow to keep up.
   - The Guide has a Quality choice (Automatic, Original, the sizes), for every channel until the Guide closes: the TV's

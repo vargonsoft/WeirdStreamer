@@ -80,7 +80,8 @@ import java.util.Locale
 /** What the player plays: a file from [seekMs] (the original) or a stream from where the channel is. */
 data class GuideStream(val url: String, val seekMs: Long, val key: String, val fileStartMs: Long = 0, // fileStartMs: where a stream starts in the file
                        val original: Boolean = false, val audioTrack: Int = -1, // an original plays audioTrack itself (the server's index, -1 its default)
-                       val rate: Long = 0) // the bits a second it takes, 0 not known
+                       val rate: Long = 0, // the bits a second it takes, 0 not known
+                       val copies: Boolean = false) // the file's video as it is: it starts at a keyframe
 
 /** How long the TV's full-screen channel banner stays without a key. */
 const val BANNER_MS = 6000L
@@ -137,19 +138,83 @@ class GuideModel(
         slowSize = Bandwidth.startSize(repo.streamUrlFor(path), codecsFor(path)?.bitrate ?: 0) ?: 0
     }
 
-    /** The connection can't keep up with what plays: a smaller size from where the channel is; its name, or null
-     *  when nothing changes (the quality was chosen, nothing smaller helps, or the item is about to end). */
-    fun tooSlow(slow: SlowWatch.Slow): String? {
-        val n = now ?: return null
-        val s = stream ?: return null
-        if (quality != null || !adjusts() || n.channel.kind == "music" || n.end - serverNow() < 20_000) return null
+    /** The Guide's player and its streams (GuidePlayer's), for changing size without a break. */
+    var streams: SeamlessStreams? = null
+    private var leaving: GuideStream? = null // the stream playing when the one queued behind it was asked for
+    private var turn = 0 // makes a stream's key new, for starting it although the player has it
+
+    /** The connection can't keep up with what plays: on in a smaller size, unless the quality was chosen, nothing
+     *  smaller helps, or the item is about to end. */
+    fun tooSlow(slow: SlowWatch.Slow) {
+        val coming = streams?.pending
+        if (coming != null) { // it stopped before the new size could take over: that size from here, or this one again
+            if (coming.up) restartStream() else switchNow(coming.mode, up = false)
+            return
+        }
+        val n = now ?: return
+        val s = stream ?: return
+        val left = n.end - serverNow()
+        if (quality != null || !adjusts() || n.channel.kind == "music" || left < 20_000) return
         val speed = slow.ratio?.let { (it * s.rate).toLong() }?.takeIf { it > 0 }
-        val smaller = Bandwidth.smaller(slowSize, s.rate, speed) ?: return null
+        val smaller = Bandwidth.smaller(slowSize, s.rate, speed) ?: return
         Bandwidth.remember(s.url, smaller, speed, slow.played)
-        slowSize = smaller
-        restartStream()
-        return transcodeModes[smaller].name
+        // still playing, and what's arrived lasts nearly to the item's end: only the next one starts smaller
+        val player = streams?.player
+        if (player?.playbackState == Player.STATE_READY && left < player.bufferedPosition - player.currentPosition + 10_000) return
+        goTo(smaller, up = false)
     }
+
+    /** Plays the item in size [mode] because of the connection: without a break when it can be done (as far behind the
+     *  channel as it is by then), else from where the channel is. */
+    private fun goTo(mode: Int, up: Boolean) {
+        val n = now ?: return
+        val before = stream ?: return
+        scope.launch {
+            fun same() = now === n && stream === before && quality == null
+            if (streams?.goOver(before.fileStartMs) { position, buffered ->
+                    switchFor(n, mode, up, position, buffered)?.takeIf { same() }?.also { leaving = before }
+                } == true) return@launch
+            if (same()) switchNow(mode, up)
+        }
+    }
+
+    /** The item in size [mode] as a stream that can take over from the one playing; null: none can. */
+    private suspend fun switchFor(n: GuideNow, mode: Int, up: Boolean, position: () -> Long, buffered: () -> Long): StreamSwitch? {
+        val path = n.path ?: return null
+        val whole = fellBack && !up
+        val kind = streamFor(n, path, whole, mode)
+        // (an original starts with its default audio track by itself)
+        if (kind.original && (!SwitchPoint.indexed(codecs?.container) ||
+                audioTrack >= 0 && audioTrack != (audioTracks.firstOrNull { it.isDefault } ?: audioTracks.firstOrNull())?.index)) return null
+        val (ask, begins) = (if (up) SwitchPoint.up(StreamChoice.forStream(kind.url), position(), kind.original || kind.copies)
+            else SwitchPoint.down(position(), buffered())?.let { it to it }) ?: return null
+        val s = streamFor(n, path, whole, mode, at = ask).let { if (it.original) it else it.copy(fileStartMs = begins) }
+        return StreamSwitch(up, mode, null, s.url, ask, begins, original = s.original, guide = s)
+    }
+
+    /** Size [mode] from where the channel is, with the break that takes. */
+    fun switchNow(mode: Int, up: Boolean) {
+        slowSize = mode
+        if (up) fellBack = false
+        restartStream()
+        sayChanged(mode, up)
+    }
+
+    /** The stream queued has taken over in the player. */
+    fun tookOver(switch: StreamSwitch) {
+        val s = switch.guide ?: return
+        val n = now ?: return
+        // another item or choice came meanwhile: that starts now
+        if (stream !== leaving || !s.key.startsWith("${n.channel.number}|${n.start}|")) return
+        slowSize = switch.mode
+        if (switch.up) fellBack = false
+        stream = s
+        sayChanged(switch.mode, switch.up)
+    }
+
+    private fun sayChanged(mode: Int, up: Boolean) =
+        android.widget.Toast.makeText(context, "${if (up) "Faster" else "Slow"} connection. Switching to ${transcodeModes[mode].name}.",
+            android.widget.Toast.LENGTH_SHORT).show()
 
     /** What plays when a slow connection made it smaller, for going back up; null when it didn't. */
     fun smallerStream(): Smaller? {
@@ -159,12 +224,8 @@ class GuideModel(
         return Smaller(s.url, slowSize, 0, codecs?.takeIf { codecsPath == n.path }?.bitrate ?: 0, n.end - serverNow())
     }
 
-    /** The connection is fast enough again: [mode] from where the channel is. */
-    fun faster(mode: Int) {
-        slowSize = mode
-        fellBack = false
-        restartStream()
-    }
+    /** The connection is fast enough again for [mode]. */
+    fun faster(mode: Int) = goTo(mode, up = true)
 
     var data by mutableStateOf<GuideListings?>(null)
         private set
@@ -479,7 +540,7 @@ class GuideModel(
                 stopMusic()
                 newItem(n)
                 startSize(n)
-                stream = n.path?.takeIf { n.kind != "bumper" }?.let { streamFor(n, it, transcode = false) }
+                play(n.path?.takeIf { n.kind != "bumper" }?.let { streamFor(n, it, transcode = false) })
             }
             scheduleVoiceOver(n)
             delay((n.end - serverNow()).coerceAtLeast(0) + 50)
@@ -519,10 +580,11 @@ class GuideModel(
 
     /** How the item plays: the file itself, seeked, where this device plays it (and the audio track chosen); else the
      *  server's stream from where the channel is (the video copied when it can be, the audio as it plays), with the
-     *  chosen audio track and a picture subtitle burned in. */
-    private suspend fun streamFor(n: GuideNow, path: String, transcode: Boolean): GuideStream {
+     *  chosen audio track and a picture subtitle burned in. In size [size]; [at]: from there in the file instead, to
+     *  follow what plays. */
+    private suspend fun streamFor(n: GuideNow, path: String, transcode: Boolean, size: Int = this.size, at: Long? = null): GuideStream {
         // where the server said it is in the file, plus the time since
-        val offset = ((n.offset * 1000).toLong() + serverNow() - n.serverTime).coerceAtLeast(0)
+        val offset = at ?: ((n.offset * 1000).toLong() + serverNow() - n.serverTime).coerceAtLeast(0)
         if (n.channel.kind == "music") {
             // a music channel's track: as the music player plays it (the original, else converted from here)
             val t = n.track ?: com.vargon.weirdstreamer.api.models.MusicTrack(path = path)
@@ -534,11 +596,12 @@ class GuideModel(
                 fileStartMs = if (offset > 1000) offset else 0)
         }
         val codecs = codecsFor(path)
+        if (streams?.pending != null) turn++ // what plays was given an end: started anew even if it stays the same
         val burnIn = subtitles?.burnIn ?: -1
         val mode = transcodeModes[size]
         val whole = transcode || mode.rate > 0 // all of it transcoded
         if (!whole && burnIn < 0 && codecs != null && OfflinePlayback.of(context, codecs, 0, 0, audioTrack).plays) {
-            return GuideStream(repo.streamUrlFor(path), offset, "${n.channel.number}|${n.start}|original", original = true, audioTrack = audioTrack,
+            return GuideStream(repo.streamUrlFor(path), offset, "${n.channel.number}|${n.start}|original|$turn", original = true, audioTrack = audioTrack,
                 rate = codecs.bitrate)
         }
         val video = codecs?.video
@@ -554,9 +617,9 @@ class GuideModel(
             if (!copy) append(transcodeQuery(mode))
             if (start > 1000) append("&start=" + String.format(Locale.US, "%.2f", start / 1000.0))
         }
-        val key = "${n.channel.number}|${n.start}|$transcode|$audioTrack|$burnIn|$size"
+        val key = "${n.channel.number}|${n.start}|$transcode|$audioTrack|$burnIn|$size|$turn"
         return GuideStream(repo.streamUrlFor(path, query), 0, key, fileStartMs = if (start > 1000) start else 0,
-            rate = if (copy) codecs?.bitrate ?: 0 else mode.rate)
+            rate = if (copy) codecs?.bitrate ?: 0 else mode.rate, copies = copy)
     }
 
     /** The audio tracks of the item playing, for the menu's Audio (more than one). */
@@ -573,7 +636,7 @@ class GuideModel(
         if (index == shownAudioTrack && audioTrack >= 0) return
         audioTrack = index
         subtitles?.useForcedLanguage(audioTracks.firstOrNull { it.index == index }?.language)
-        scope.launch { stream = streamFor(n, path, transcode = fellBack) }
+        scope.launch { play(streamFor(n, path, transcode = fellBack)) }
     }
 
     /** Shows subtitle track [index] (a place in the subtitles' tracks; -1 none). Drawn over the picture, so only a
@@ -590,10 +653,20 @@ class GuideModel(
         if (burnedBefore >= 0) restartStream()
     }
 
+    /** Has the player play [s]. A copied video begins at the keyframe before where it was asked to: where that is, for the
+     *  position in the file (subtitles, voice-overs, a change of size), comes a moment after. */
+    private fun play(s: GuideStream?) {
+        stream = s
+        if (s?.copies == true) scope.launch {
+            val begins = StreamChoice.forStream(s.url)?.startOf(s.fileStartMs) ?: return@launch
+            if (stream === s) stream = s.copy(fileStartMs = begins)
+        }
+    }
+
     private fun restartStream() {
         val n = now ?: return
         val path = n.path ?: return
-        scope.launch { stream = streamFor(n, path, transcode = fellBack) }
+        scope.launch { play(streamFor(n, path, transcode = fellBack)) }
     }
 
     /** The player failed on what it was given: a full transcode from where the channel is, once. Or the stream is
@@ -604,7 +677,7 @@ class GuideModel(
         if (gone && stream?.original == false) { restartStream(); return }
         if (fellBack) return
         fellBack = true
-        scope.launch { stream = streamFor(n, path, transcode = true) }
+        scope.launch { play(streamFor(n, path, transcode = true)) }
     }
 
     /** The program's voice-over when the player reaches its place in the file (the player's own
@@ -768,19 +841,20 @@ val GUIDE_ASPECTS = listOf<Pair<String, Float?>>("Original" to null, "16:9" to 1
 
 @OptIn(UnstableApi::class)
 @Composable
-fun GuidePlayer(model: GuideModel, player: ExoPlayer, modifier: Modifier = Modifier,
+fun GuidePlayer(model: GuideModel, streams: SeamlessStreams, modifier: Modifier = Modifier,
                 /** Full screen: the picture as the TV menu sets it (aspect, fill, zoom, rotation), and the subtitles at this size. */
                 fullScreen: Boolean = false, subtitleSize: TextUnit = 26.sp) {
     val stream = model.stream
+    val player = streams.player
     LaunchedEffect(stream?.key, stream?.url) {
         if (stream == null) {
-            player.stop()
-            player.clearMediaItems()
+            streams.stop()
             return@LaunchedEffect
         }
-        // Going full screen (or back) places this anew with the same player: what it already plays goes on.
+        // Going full screen (or back) places this anew with the same player: what it already plays goes on, as does a
+        // stream that took over by itself.
         if (player.currentMediaItem?.mediaId == stream.key && player.playbackState != Player.STATE_IDLE) return@LaunchedEffect
-        player.setMediaItem(MediaItem.Builder().setUri(stream.url).setMediaId(stream.key).build(), stream.seekMs)
+        streams.play(stream.url, stream.seekMs, stream.key)
         player.prepare()
         player.playWhenReady = true
     }
@@ -834,7 +908,14 @@ fun GuidePlayer(model: GuideModel, player: ExoPlayer, modifier: Modifier = Modif
     DisposableEffect(player) {
         val listener = object : Player.Listener {
             override fun onTracksChanged(tracks: androidx.media3.common.Tracks) = applyAudio()
-            override fun onPlayerError(error: PlaybackException) = model.playerFailed(streamGone(error))
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) streams.switched()?.let { model.tookOver(it) }
+            }
+            override fun onPlayerError(error: PlaybackException) {
+                val coming = streams.pending
+                if (coming != null) model.switchNow(coming.mode, coming.up) // it couldn't take over: played by itself
+                else model.playerFailed(streamGone(error))
+            }
             // Live TV doesn't pause: a pause from outside (a headset's button) mutes instead.
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
                 if (!playWhenReady && model.stream != null && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST) {
@@ -846,14 +927,8 @@ fun GuidePlayer(model: GuideModel, player: ExoPlayer, modifier: Modifier = Modif
         player.addListener(listener)
         onDispose { player.removeListener(listener) }
     }
-    val context = LocalContext.current
-    WatchBandwidth(player, stream != null, smaller = { model.smallerStream() }, onFaster = { mode ->
-        model.faster(mode)
-        android.widget.Toast.makeText(context, "Faster connection. Switching to ${transcodeModes[mode].name}.", android.widget.Toast.LENGTH_SHORT).show()
-    }) { slow ->
-        model.tooSlow(slow)?.let { size ->
-            android.widget.Toast.makeText(context, "Slow connection. Switching to $size.", android.widget.Toast.LENGTH_SHORT).show()
-        }
+    WatchBandwidth(player, stream != null, smaller = { model.smallerStream() }, onFaster = { model.faster(it) }, streams = streams) {
+        model.tooSlow(it)
     }
     val now = model.now
     // A channel of its own: the Guide channel's picture on top with every channel's listings below;
@@ -984,13 +1059,15 @@ fun GuideText(text: String, modifier: Modifier = Modifier, fontSize: TextUnit = 
 
 /** The Guide's ExoPlayer, signed in to the server. */
 @OptIn(UnstableApi::class)
-fun guideExoPlayer(context: Context): ExoPlayer =
-    ExoPlayer.Builder(context)
-        .setMediaSourceFactory(
-            androidx.media3.exoplayer.source.DefaultMediaSourceFactory(context)
-                .setServerStreams(OkHttpDataSource.Factory(WeirdStreamerApplication.getOkHttpClient()).setUserAgent("WeirdStreamer/1.0"))
-        )
-        .build()
+fun guideExoPlayer(context: Context): ExoPlayer = guideStreams(context).player
+
+/** The same with its streams, which can change size without a break. */
+@OptIn(UnstableApi::class)
+fun guideStreams(context: Context): SeamlessStreams {
+    val sources = androidx.media3.exoplayer.source.DefaultMediaSourceFactory(context)
+        .setServerStreams(OkHttpDataSource.Factory(WeirdStreamerApplication.getOkHttpClient()).setUserAgent("WeirdStreamer/1.0"))
+    return SeamlessStreams(ExoPlayer.Builder(context).setMediaSourceFactory(sources).build(), sources)
+}
 
 /** A program's time slot, its rating and genres, for the details ("8:00 – 8:30 PM · TV-PG · Comedy"). */
 fun guideFacts(context: Context, c: GuideChannel, l: GuideListing): String = listOfNotNull(
