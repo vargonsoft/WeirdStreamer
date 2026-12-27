@@ -7,21 +7,24 @@ import UniformTypeIdentifiers
 /// the asset gets a made-up scheme, and AVPlayer asks this loader for each piece of the file it
 /// wants: the loader fetches that byte range from the server over the app's session (with the
 /// sign-in token) and hands it back. Nothing listens on a port. Plain-HTTP servers have no
-/// certificate to check: AVPlayer reads those itself.
+/// certificate to check, but are read the same way: a loader can also stop reading (`halt`), which
+/// AVPlayer can't be told to.
 final class OriginalLoader: NSObject, AVAssetResourceLoaderDelegate, @unchecked Sendable {
-    static let scheme = "wsoriginal"
+    /// The made-up schemes, and the servers' they stand for.
+    static let schemes = ["wsoriginal": "https", "wsoriginalhttp": "http"]
 
     private let token: String?
     private var tasks: [ObjectIdentifier: URLSessionDataTask] = [:] // on OriginalFetcher's queue
+    private var halted = false // the same
 
     private init(token: String?) {
         self.token = token
     }
 
-    /// The asset for a server URL (`client.streamURL`). An HTTPS one is read through a loader,
-    /// which the asset keeps for as long as it lives.
+    /// The asset for a server URL (`client.streamURL`), read through a loader, which the asset keeps for
+    /// as long as it lives.
     static func asset(for url: URL, token: String?) -> AVURLAsset {
-        guard url.scheme?.lowercased() == "https",
+        guard let scheme = schemes.first(where: { $0.value == url.scheme?.lowercased() })?.key,
               var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
             let headers = ["Authorization": "Bearer \(token ?? "")"]
             return AVURLAsset(url: url, options: ["AVURLAssetHTTPHeaderFieldsKey": headers])
@@ -35,13 +38,25 @@ final class OriginalLoader: NSObject, AVAssetResourceLoaderDelegate, @unchecked 
         return asset
     }
 
+    /// Reads no more of `asset`: it plays on with what has arrived, and waits after that.
+    static func halt(_ asset: AVAsset?) {
+        guard let asset, let loader = objc_getAssociatedObject(asset, &loaderKey) as? OriginalLoader else { return }
+        OriginalFetcher.shared.queue.async {
+            loader.halted = true
+            let running = loader.tasks.values
+            running.forEach { OriginalFetcher.shared.loads[$0.taskIdentifier] = nil; $0.cancel() } // their requests stay unanswered
+            loader.tasks = [:]
+        }
+    }
+
     func resourceLoader(_ resourceLoader: AVAssetResourceLoader,
                         shouldWaitForLoadingOfRequestedResource loadingRequest: AVAssetResourceLoadingRequest) -> Bool {
         guard let asked = loadingRequest.request.url,
               var parts = URLComponents(url: asked, resolvingAgainstBaseURL: false),
-              parts.scheme == Self.scheme else { return false }
-        parts.scheme = "https"
+              let scheme = parts.scheme.flatMap({ Self.schemes[$0] }) else { return false }
+        parts.scheme = scheme
         guard let url = parts.url else { return false }
+        if halted { return true }
 
         // The bytes AVPlayer wants; a request for the file's type and length alone asks for two.
         var start: Int64 = 0

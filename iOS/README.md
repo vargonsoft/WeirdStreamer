@@ -220,7 +220,8 @@ certificate is refused with a message to remove the server and add it again. Tha
 own requests, transcodes (the relay's session), downloads, and originals and Live Photo clips:
 AVPlayer checks a certificate itself, so those are given a made-up `wsoriginal://` address and
 `OriginalLoader` fetches each byte range AVPlayer asks for through the app's session. Plain-HTTP
-servers need none of this, and nothing has to be installed on the phone.
+servers' originals go through it too (`wsoriginalhttp://`), so that the app can stop reading one it's
+leaving. Nothing has to be installed on the phone.
 
 ## Not yet included
 

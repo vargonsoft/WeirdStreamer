@@ -2895,6 +2895,17 @@ header h1 {
     accent-color: var(--primary-color);
 }
 
+/* The other video a change of size loads in (SeamlessVideo), behind the one playing */
+.spare-video {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    z-index: -1;
+    pointer-events: none;
+}
+
 #video-player:not([controls]) {
     cursor: pointer;
 }

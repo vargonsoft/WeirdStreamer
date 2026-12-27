@@ -4,7 +4,9 @@
 // what's on now: there's no seeking and no pause (pausing mutes it). Uses app.js's helpers.
 
 const guideScreen = document.getElementById('guide-screen');
-const guideVideo = document.getElementById('guide-video');
+let guideVideo = document.getElementById('guide-video');
+// Changes of size without a break (bandwidth.js): another <video> takes over as guideVideo
+const seamlessGuide = new SeamlessVideo(guideVideo, (video) => { guideVideo = video; });
 
 const guide = {
     lib: '',          // a library's own Guide, or '' for the home screen's
@@ -122,6 +124,7 @@ function stopGuidePlayback() {
     guide.timer = null;
     guide.now = null;
     guide.channel = null;
+    seamlessGuide.drop();
     guideVideo.pause();
     guideVideo.removeAttribute('src');
     guideVideo.load();
@@ -511,29 +514,52 @@ async function playGuideItem(now, request) {
     guide.slowSize = !guide.quality && adjustsBandwidth('guide') ? startingSize(TRANSCODE_MODES, rate) : null;
     const size = () => TRANSCODE_MODES.find(m => m.id === guide.quality && m.rate) || guide.slowSize;
     updateGuideQuality(true);
-    const original = () => !size() && codecs && !originalProblem(codecs) && (!track || browserPlaysAudio(track));
+    // How the item plays in size small (null: none)
+    const plays = (small) => original(small) ? 'original' : !small && browserVideo(codecs) ? 'copy' : 'full';
+    const original = (small) => !small && codecs && !originalProblem(codecs) && (!track || browserPlaysAudio(track));
     guideVideo.muted = guide.muted;
     guide.fileStart = 0; // where the player's time 0 is in the file (a stream's start)
     // The server's stream from where the channel is: its video copied where the browser plays it, else
     // transcoded; the audio kept where the browser plays it. full: all of it transcoded (H.264, stereo AAC).
-    const playStream = (full) => {
-        const small = size();
+    const streamUrl = (full, small, start) => {
         const copy = !full && !small && browserVideo(codecs);
         let url = api.getStreamUrl(now.path, copy ? 'audio' : true);
         if (small) url += `&bitrate=${small.bitrate}&resolution=${small.resolution}`;
         url += !full && !small && track && KEPT_AUDIO.includes(track.codec) && browserPlaysAudio(track) ? '&audiocodec=copy' : '&audiocodec=aac&channels=2';
+        return start > 0 ? `${url}&start=${start.toFixed(2)}` : url;
+    };
+    const playStream = (full) => {
+        seamlessGuide.drop();
         const start = offset();
-        guide.fileStart = 0;
-        if (start > 1) {
-            url += `&start=${start.toFixed(2)}`;
-            guide.fileStart = start;
-        }
-        guideVideo.src = url;
+        guide.fileStart = start > 1 ? start : 0;
+        guideVideo.src = streamUrl(full, size(), guide.fileStart);
         playGuideVideo();
     };
     // What the browser can't play (a file it can't open, such as a QuickTime .mov in Firefox, or a stream
     // it can't decode) goes on through the server: the stream, then a full transcode, as the player does.
     let step = 'full';
+    // Has the item go on in size small (null: as it plays without one) without a break, as far behind the channel as it is
+    // by then; false when that can't be done.
+    const goOver = async (up, small) => {
+        const as = small ? 'full' : plays(null), from = () => guide.fileStart + guideVideo.currentTime;
+        return await seamlessGuide.goOver(async () => {
+            let end = 0;
+            for (let i = 0; i < guideVideo.buffered.length; i++) end = Math.max(end, guideVideo.buffered.end(i));
+            const join = up ? await joinUp(now.path, from(), as === 'copy') : joinDown(from(), guide.fileStart + end);
+            if (!join || request !== guide.request || guide.quality) return null;
+            return {
+                url: as === 'original' ? api.getStreamUrl(now.path) : streamUrl(as === 'full', small, join.start),
+                at: join.begins - guide.fileStart, seek: as === 'original' ? join.begins : 0,
+                took: () => {
+                    guide.fileStart = as === 'original' ? 0 : join.begins;
+                    guide.slowSize = small;
+                    step = as;
+                    updateGuideQuality(true);
+                    showGuideNote(sizeNote(up, small || TRANSCODE_MODES[0], codecs && codecs.video));
+                },
+            };
+        });
+    };
     // The connection can't keep up (not worth changing for an item about to end): a smaller size from where the channel is
     guide.onSlow = (slow) => {
         if (request !== guide.request || guide.quality || !adjustsBandwidth('guide') || now.end - serverNow() < 20000) return;
@@ -542,6 +568,10 @@ async function playGuideItem(now, request) {
         const smaller = smallerSize(TRANSCODE_MODES, guide.slowSize ? guide.slowSize.id : 'original', takes, speed);
         if (!smaller) return;
         rememberSlowConnection(smaller, speed, slow.played);
+        if (slow.early) { // it still plays: with a break only if it does stop
+            goOver(false, smaller);
+            return;
+        }
         guide.slowSize = smaller;
         step = 'full';
         updateGuideQuality(true);
@@ -551,7 +581,8 @@ async function playGuideItem(now, request) {
     // What plays when a slow connection made it smaller, and going back up from where the channel is
     guide.smaller = () => request === guide.request && !guide.quality && guide.slowSize && adjustsBandwidth('guide')
         ? { current: guide.slowSize.id, full: 'original', rate, left: now.end - serverNow() } : null;
-    guide.onFaster = (mode) => {
+    guide.onFaster = async (mode) => {
+        if (await goOver(true, mode.rate ? mode : null) || request !== guide.request || guide.quality) return;
         guide.slowSize = mode.rate ? mode : null;
         updateGuideQuality(true);
         showGuideNote(sizeNote(true, mode, codecs && codecs.video));
@@ -573,11 +604,12 @@ async function playGuideItem(now, request) {
         playStream(step === 'full');
     };
     const play = () => {
-        step = original() ? 'original' : !size() && browserVideo(codecs) ? 'copy' : 'full';
+        step = plays(size());
         if (step !== 'original') {
             playStream(step === 'full');
             return;
         }
+        seamlessGuide.drop();
         guide.fileStart = 0;
         guideVideo.src = api.getStreamUrl(now.path);
         guideVideo.addEventListener('loadedmetadata', () => {
@@ -596,6 +628,7 @@ async function playGuideTrack(now, request) {
     const offset = () => Math.max((now.offset || 0) + (serverNow() - now.server_time) / 1000, 0);
     const track = { ...(now.track || {}), path: now.path };
     guide.onSlow = guide.smaller = null;
+    seamlessGuide.drop();
     updateGuideQuality(false);
     window.pauseMusicPlayer && window.pauseMusicPlayer(); // the music player's track stops for the channel's
     guideVideo.muted = guide.muted;
@@ -710,6 +743,7 @@ function showGuideNote(text) {
 }
 
 function stopGuideVideo() {
+    seamlessGuide.drop();
     guide.onSlow = guide.smaller = null;
     updateGuideQuality(false);
     guideVideo.pause();
@@ -1297,28 +1331,28 @@ function setupGuide() {
         guide.quality = e.target.value;
         playGuideNow();
     };
-    watchBandwidth(guideVideo, (slow) => guide.onSlow && guide.onSlow(slow),
+    watchBandwidth(seamlessGuide, (slow) => guide.onSlow && guide.onSlow(slow),
         () => guide.smaller && guide.smaller(), (mode) => guide.onFaster(mode));
     document.getElementById('guide-fullscreen').innerHTML = iconSvg('fullscreen');
     document.getElementById('guide-fullscreen').onclick = guideFullscreen;
     // A click on the picture (or a bumper's card) goes full screen and back.
-    guideVideo.addEventListener('click', guideFullscreen);
+    seamlessGuide.elements.forEach(v => v.addEventListener('click', guideFullscreen));
     document.getElementById('guide-card').addEventListener('click', guideFullscreen);
     document.getElementById('guide-tune').addEventListener('click', guideFullscreen);
     // A clip faded out (scheduleClipFade): what plays next fades in once its first frame is there, so the
     // last one's last frame doesn't flash back first.
-    guideVideo.addEventListener('loadeddata', () => {
-        if (guideVideo.style.opacity !== '0') return;
+    seamlessGuide.elements.forEach(v => v.addEventListener('loadeddata', () => {
+        if (v !== guideVideo || guideVideo.style.opacity !== '0') return;
         guideVideo.style.transition = `opacity ${CLIP_FADE_IN_MS}ms linear`;
         guideVideo.style.opacity = '1';
         guideVideo.volume = 1;
-    });
+    }));
     // Live TV doesn't pause: a pause (media keys, the browser's own controls) mutes instead.
-    guideVideo.addEventListener('pause', () => {
-        if (!guideScreen.classList.contains('active') || !guide.now || guideVideo.ended || !guideVideo.src) return;
+    seamlessGuide.elements.forEach(v => v.addEventListener('pause', () => {
+        if (v !== guideVideo || !guideScreen.classList.contains('active') || !guide.now || guideVideo.ended || !guideVideo.src) return;
         if (!guide.muted) toggleGuideMute();
         guideVideo.play().catch(() => {});
-    });
+    }));
     document.addEventListener('keydown', e => {
         if (!guideScreen.classList.contains('active') || e.target.closest('input, textarea, select')) return;
         if (e.key === ' ' || e.key === 'm') {

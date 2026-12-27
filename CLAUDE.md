@@ -989,7 +989,7 @@ destination that isn't connected, or a failed install, makes it exit non-zero.
   are checked as usual. Android: `api/ServerTrust.kt` (every OkHttp client goes through
   `ServerTrust.secure`; only the address check uses `probing`). iPhone: `TrustPolicy` in
   `ServerClient.swift` (also the HLS relay's and downloads' sessions, and `OriginalLoader.swift`: AVPlayer
-  checks certificates itself, so an HTTPS original or Live Photo clip has a `wsoriginal://` URL
+  checks certificates itself, so an original or Live Photo clip has a `wsoriginal://` URL (`wsoriginalhttp://` without HTTPS)
   whose byte ranges the app fetches through TrustPolicy).
 - **Skipping** (the same rule in every player; TV and phone, `Skipper.kt`): every skip (arrows, rewind keys, buttons, swipe, seek bar, preview frames, Skip
   Intro, frame steps) goes through `Skipper.seek`. A place the player still has (`SeamlessStreams.holds`) is there at
@@ -1026,8 +1026,7 @@ destination that isn't connected, or a failed install, makes it exit non-zero.
     down if the stream had played 5 minutes, else 3 minutes; again every 2 minutes; a good result is confirmed 15 s later.
     It goes back to what played before (`full`) if that's under 65% of the speed, else to the largest size that fits.
     Going down again within 10 minutes of going up doubles the wait, up to 30 minutes.
-  - The TV's and phone's players and Guide change size without a break (`SeamlessStreams.kt`; not discs, the web or the
-    iPhone, which start the new stream in the old one's place): the stream playing is given an end some seconds ahead
+  - The TV's and phone's players and Guide change size without a break (`SeamlessStreams.kt`; not discs): the stream playing is given an end some seconds ahead
     (`EndableSource`, a `ClippingMediaPeriod` whose end moves) and the new one, starting there, is the playlist's next item,
     loaded meanwhile and decoded by the same player. Going down starts before the video stops (`DrainWatch`: what's
     arrived is down to 25 s and runs out within 40) and joins at the end of what's arrived; going up joins 15 s ahead,
@@ -1036,6 +1035,17 @@ destination that isn't connected, or a failed install, makes it exit non-zero.
     its listeners outlive a change of size, so they read the mode when used; seeks go through `SeamlessStreams.seekTo`
     or `seekOriginal`, since the stream playing may have been given an end. In the Guide (`GuideModel.goTo`, `tookOver`) a
     change near a program's end is left to the next one, and one without a break keeps the delay earlier stops caused.
+  - The iPhone's player and Guide do the same by the same rules (`Session/SeamlessStreams.swift`: `JoinPoint`,
+    `DrainWatch`): an `AVQueuePlayer` whose playing item gets a `forwardPlaybackEndTime` where the new item, queued after
+    it, begins. The new item is sought to its start before it's ready (a relayed stream's playlist has `EXT-X-START`, or
+    AVPlayer starts at its newest part), and an original being left reads no more (`OriginalLoader.halt`), so the new one
+    gets the connection. Originals of servers without HTTPS go through `OriginalLoader` too, for that.
+  - The web's do it with a second `<video>` (`SeamlessVideo` in `bandwidth.js`) that loads the new stream paused, starts at
+    the join and takes the first one's place (its id, handlers and sound; `moveSubtitles` moves the subtitles), so
+    `videoPlayer` and `guideVideo` change: never keep a reference. Chrome shows only a few seconds of a converted stream as
+    arrived, so there a converted stream goes down with a break; an original going down, and anything going up, has none.
+  - A slow connection noticed early (`early`: the video still plays) never causes a break: if the change can't be
+    joined, it's made only once the video stops.
   - The notice names the size (`sizeNote`, `Bandwidth.note`), but for a video smaller than it (the codecs report's
     `width` and `height`) says "a lower bitrate" or "a higher bitrate".
   - A mode picked by hand turns it off for that video. Not for downloads, SMB files or music channels. It can't tell a

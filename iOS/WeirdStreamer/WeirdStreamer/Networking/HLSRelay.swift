@@ -17,6 +17,9 @@ final class HLSRelay: NSObject, URLSessionDataDelegate, @unchecked Sendable {
     private let folder: URL
     /// The video's length from where the stream starts, to time the last segment.
     private let expectedDuration: Double
+    /// A size for slow connections, whose keyframes the server puts at most 90 frames apart. The playlist's target
+    /// duration is also how long the player waits before it looks for more, which a slow one would wait out.
+    private let shortPieces: Bool
 
     private let lock = NSLock()
     private var buffer = Data()
@@ -38,6 +41,7 @@ final class HLSRelay: NSObject, URLSessionDataDelegate, @unchecked Sendable {
         self.source = source
         self.token = token
         self.expectedDuration = expectedDuration
+        shortPieces = source.query?.contains("resolution=") == true
         self.folder = HLSRelay.root.appendingPathComponent("hls-\(id)", isDirectory: true)
         super.init()
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -74,17 +78,34 @@ final class HLSRelay: NSObject, URLSessionDataDelegate, @unchecked Sendable {
 
     // MARK: What the player asks for
 
-    var hasSegments: Bool { lock.withLock { !segments.isEmpty || failure != nil || finished } }
+    /// How many pieces the first playlist waits for: a stream that's only next in line can wait for a second, so that it
+    /// doesn't run dry before the player looks for more.
+    var firstPieces = 1
+    var hasSegments: Bool { lock.withLock { segments.count >= firstPieces || failure != nil || finished } }
     var failed: Error? { lock.withLock { failure } }
+    /// The seconds of video that can be played so far.
+    var arrived: Double { lock.withLock { segments.reduce(0) { $0 + $1.duration } } }
+    var isFinished: Bool { lock.withLock { finished } }
+
+    /// Reads no more: what has arrived is all there will be.
+    func halt() {
+        lock.withLock {
+            if !finished { fragments.removeAll() } // the last one's length isn't known
+            finished = true
+        }
+        task?.cancel()
+    }
+
     /// Bytes received from the server so far.
     var received: Int { lock.withLock { receivedBytes } }
     private var receivedBytes = 0
 
     func playlist() -> String {
         lock.withLock {
-            let longest = segments.map(\.duration).max() ?? 10
-            var text = "#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-TARGETDURATION:\(max(10, Int(longest.rounded(.up))))\n"
+            let longest = segments.map(\.duration).max() ?? 0
+            var text = "#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-TARGETDURATION:\(max(shortPieces ? 4 : 10, Int(longest.rounded(.up))))\n"
             text += "#EXT-X-PLAYLIST-TYPE:EVENT\n#EXT-X-INDEPENDENT-SEGMENTS\n#EXT-X-MEDIA-SEQUENCE:0\n"
+            text += "#EXT-X-START:TIME-OFFSET=0,PRECISE=YES\n" // not at the newest part, as with live television
             text += "#EXT-X-MAP:URI=\"init.mp4\"\n"
             for (i, segment) in segments.enumerated() {
                 text += String(format: "#EXTINF:%.3f,\nseg%d.m4s\n", segment.duration, i)
@@ -121,6 +142,7 @@ final class HLSRelay: NSObject, URLSessionDataDelegate, @unchecked Sendable {
 
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
         lock.withLock {
+            guard !finished else { return } // halted
             receivedBytes += data.count
             buffer.append(data)
             parseBoxes()

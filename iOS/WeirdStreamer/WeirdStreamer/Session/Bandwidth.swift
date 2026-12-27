@@ -234,10 +234,13 @@ final class RiseWatch {
 /// Watches a player for a connection that can't keep up.
 struct SlowWatch {
     /// `ratio`: seconds of video that arrived each second while it waited, nil when none did. `played`: how many
-    /// seconds the stream had played.
-    struct Slow { let ratio: Double?, played: Double }
+    /// seconds the stream had played. `early`: it still plays, but is about to run out (DrainWatch).
+    struct Slow {
+        let ratio: Double?, played: Double
+        var early = false
+    }
 
-    private var played = 0.0
+    private(set) var played = 0.0
 
     private var key: AnyHashable?
     private var lastAt = 0.0

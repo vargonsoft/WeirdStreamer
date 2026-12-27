@@ -39,7 +39,9 @@ const directoryList = document.getElementById('directory-list');
 const breadcrumb = document.getElementById('breadcrumb');
 const playerModal = document.getElementById('player-modal');
 const imageModal = document.getElementById('image-modal');
-const videoPlayer = document.getElementById('video-player');
+let videoPlayer = document.getElementById('video-player');
+// Changes of size without a break: another <video> takes over as videoPlayer, with the subtitles
+const seamlessPlayer = new SeamlessVideo(videoPlayer, (video) => { videoPlayer = video; });
 const imageViewer = document.getElementById('image-viewer');
 const livePhotoVideo = document.getElementById('live-photo-video');
 const livePhotoButton = document.getElementById('live-photo-button');
@@ -1149,7 +1151,7 @@ function setupPictureControls() {
         rotateRight: document.getElementById('player-rotate-right'),
         shown: () => shownVideo(videoPlayer),
     });
-    videoPlayer.addEventListener('loadedmetadata', playerPicture.apply);
+    seamlessPlayer.elements.forEach(v => v.addEventListener('loadedmetadata', playerPicture.apply));
     photoPicture = pictureControls({
         stage: document.getElementById('image-stage'),
         picture: document.getElementById('image-picture'),
@@ -1420,6 +1422,7 @@ async function loadFileStream(start, from = null) {
 
 // Plays url in the player. seekOnLoad: where to seek once it's loaded (an original file).
 function attachStream(url, item, seekOnLoad = 0) {
+    seamlessPlayer.drop();
     document.getElementById('player-failed').hidden = true;
     videoPlayer.pause();
     videoPlayer.innerHTML = '';
@@ -1501,9 +1504,41 @@ async function onPlayerError() {
     loadFileStream(at);
 }
 
+// Has the video go on as change (applied to a copy of player, whose stream then takes over) without a break: a
+// little ahead of here. Returns false when that can't be done.
+async function goOverTo(p, up, change) {
+    const next = { ...p };
+    change(next);
+    const load = p.load, position = () => p.offset + videoPlayer.currentTime;
+    const went = await seamlessPlayer.goOver(async () => {
+        const original = playsOriginalFile(next);
+        let end = 0;
+        for (let i = 0; i < videoPlayer.buffered.length; i++) end = Math.max(end, videoPlayer.buffered.end(i));
+        const join = up ? await joinUp(p.item.path, position(), !original && copiesVideo(next)) : joinDown(position(), p.offset + end);
+        if (!join || player !== p || p.load !== load || skipHold) return null;
+        if (p.duration && p.duration - join.begins < 10) return null;
+        return {
+            url: fileStreamUrl(next, join.start), at: join.begins - p.offset, seek: original ? join.begins : 0,
+            took: () => {
+                const from = p.offset;
+                change(p);
+                p.offset = original ? 0 : join.begins;
+                p.start = join.start;
+                p.key = fileStreamUrl(p, 0);
+                moveSubtitles(from, p.offset);
+                renderFileControls();
+                updatePlayerPosition();
+                updatePlayerButtons();
+                showPlayerNote(sizeNote(up, TRANSCODE_MODES.find(m => m.id === p.mode), p.codecs && p.codecs.video));
+            },
+        };
+    });
+    return went || player !== p || p.load !== load;
+}
+
 // The connection can't keep up with what plays: on from here in a size that fits (bandwidth.js), unless the
 // mode was picked by hand.
-function onSlowConnection(slow) {
+async function onSlowConnection(slow) {
     if (!adjustsBandwidth('videos')) return;
     const p = player, d = disc && disc.info ? disc : null;
     if (!d && (!p || p.byHand)) return;
@@ -1513,16 +1548,25 @@ function onSlowConnection(slow) {
     const speed = slow.ratio ? slow.ratio * rate : 0;
     const size = smallerSize(TRANSCODE_MODES, current, rate, speed);
     if (!size) return;
+    if (slow.early && d) return; // a disc's stream changes with a break: only once it stops
     rememberSlowConnection(size, speed, slow.played);
+    const change = (p) => {
+        if (!mode.rate) p.full = p.mode;
+        p.mode = size.id;
+        p.slow = true;
+        p.audioStep = 0;
+    };
+    if (slow.early) {
+        // it still plays: changed later, with a break, only if it does stop
+        goOverTo(p, false, change);
+        return;
+    }
     const at = videoPlayer.currentTime > 0 ? playerPosition() : d ? d.offset : p.start;
     if (d) {
         d.size = size.id;
         loadDiscStream(at);
     } else {
-        if (!mode.rate) p.full = p.mode;
-        p.mode = size.id;
-        p.slow = true;
-        p.audioStep = 0;
+        change(p);
         renderFileControls();
         loadFileStream(at);
     }
@@ -1541,17 +1585,20 @@ function smallerStream() {
 }
 
 // The connection is fast enough again: on from here in mode.
-function onFasterConnection(mode) {
+async function onFasterConnection(mode) {
+    const change = (p) => {
+        p.mode = mode.id;
+        p.slow = !!mode.rate;
+        p.audioStep = 0;
+        if (!mode.rate) chooseCompatibility(p); // an audio track or subtitles chosen meanwhile may need the server
+    };
+    if (!disc && await goOverTo(player, true, change)) return;
     const at = playerPosition();
     if (disc && disc.info) {
         disc.size = mode.rate ? mode.id : null;
         loadDiscStream(at);
     } else {
-        const p = player;
-        p.mode = mode.id;
-        p.slow = !!mode.rate;
-        p.audioStep = 0;
-        if (!mode.rate) chooseCompatibility(p); // an audio track or subtitles chosen meanwhile may need the server
+        change(player);
         renderFileControls();
         loadFileStream(at);
     }
@@ -2080,6 +2127,28 @@ function subtitleTextTrack() {
         videoPlayer.subtitleTrack = videoPlayer.addTextTrack('subtitles', 'Subtitles');
     }
     return videoPlayer.subtitleTrack;
+}
+
+// Another stream took over (goOverTo) whose time 0 is at to in the file, not at from: the subtitles loaded go on over it.
+function moveSubtitles(from, to) {
+    const s = subs;
+    if (!s) return;
+    if (s.renderer) s.renderer.setVideo(videoPlayer);
+    if (!s.track) return;
+    const old = s.track, cues = [...(old.cues || [])];
+    s.track = subtitleTextTrack();
+    s.track.mode = old.mode;
+    s.offset = to;
+    old.oncuechange = null;
+    for (const cue of cues) {
+        old.removeCue(cue);
+        cue.startTime = Math.max(0, cue.startTime + from - to);
+        cue.endTime += from - to;
+        if (cue.endTime > 0) s.track.addCue(cue);
+    }
+    old.mode = 'disabled';
+    s.track.oncuechange = showCutoutCues;
+    showCutoutCues();
 }
 
 function stopSubtitles() {
@@ -2660,6 +2729,7 @@ async function markSegment(action) {
 // Stops what's playing and its subtitles, and leaves fullscreen.
 function resetPlayer() {
     videoPlayer.pause();
+    seamlessPlayer.drop();
     cancelSkip();
     disc = null;
     player = null;
@@ -3226,7 +3296,7 @@ function setupPlayerControls() {
         e.preventDefault();
     });
     const on = (id, handler) => document.getElementById(id).addEventListener('change', (e) => handler(e.target.value));
-    watchBandwidth(videoPlayer, onSlowConnection, smallerStream, onFasterConnection);
+    watchBandwidth(seamlessPlayer, onSlowConnection, smallerStream, onFasterConnection);
     on('player-stream', (mode) => changeFileStream(p => {
         p.mode = mode;
         p.byHand = true; // a slow connection doesn't change it

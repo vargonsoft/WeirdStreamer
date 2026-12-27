@@ -192,20 +192,23 @@ class SlowWatch {
 
 // Has onSlow called when video can't keep up with what it plays; and, while that's a stream made smaller by itself
 // (smaller() gives its size current and the mode before it, full (ids), the file's rate (0: not known) and the ms
-// left to play; null when it isn't), onFaster with the mode to go up to once the connection allows it.
-function watchBandwidth(video, onSlow, smaller, onFaster) {
+// left to play; null when it isn't), onFaster with the mode to go up to once the connection allows it. player is the
+// SeamlessVideo it plays in: onSlow is also called when the video is about to run out (its early).
+function watchBandwidth(player, onSlow, smaller, onFaster) {
     const watch = new SlowWatch();
+    const drain = new DrainWatch();
     let measuring = false;
     const measure = async (src, small) => {
         measuring = true;
         const speed = await measureConnection();
         measuring = false;
         const still = smaller();
-        if (video.getAttribute('src') !== src || !still || still.current !== small.current) return;
+        if (player.video.getAttribute('src') !== src || !still || still.current !== small.current) return;
         const mode = connectionMeasured(TRANSCODE_MODES, still.current, still.full, still.rate, speed);
         if (mode) onFaster(mode);
     };
     setInterval(() => {
+        const video = player.video;
         const src = video.getAttribute('src');
         const at = video.currentTime || 0;
         let end = at;
@@ -220,10 +223,187 @@ function watchBandwidth(video, onSlow, smaller, onFaster) {
             onSlow(slow);
             return;
         }
+        if (player.busy) return; // on its way to another size
+        if (wanted && !video.paused && video.readyState >= 3) {
+            const ratio = drain.tick(performance.now(), src, at * 1000, end * 1000);
+            if (ratio !== null) {
+                onSlow({ ratio, played: watch.played, early: true });
+                return;
+            }
+        }
         if (measuring || !wanted || video.readyState < 3) return;
         if ((end - at) * 1000 < BANDWIDTH_SPARE_MS && watch.smooth < BANDWIDTH_SMOOTH_MS) return;
         if (!slowConnection || Date.now() < slowConnection.tryAt) return;
         const small = smaller();
         if (small && small.left >= BANDWIDTH_WORTH_MS) measure(src, small);
     }, 500);
+}
+
+// Sees a connection that can't keep up before the video stops: what's arrived ahead runs down while more is coming.
+class DrainWatch {
+    constructor() { this.key = null; this.seen = []; this.grown = { end: 0, at: 0 }; }
+
+    // As SlowWatch.tick, while it plays. Returns the seconds of video that arrive each second once what's in hand
+    // would run out within 40 seconds and is down to 25; else null.
+    tick(now, key, pos, buffered) {
+        if (buffered !== this.grown.end) this.grown = { end: buffered, at: now };
+        const loading = now - this.grown.at < 5000; // a browser that has enough reads no more: nothing arrives for a while
+        const last = this.seen[this.seen.length - 1];
+        if (key !== this.key || !loading || (last && buffered < last.buffered)) this.seen = []; // another, full, or a jump
+        this.key = key;
+        if (!loading) return null;
+        this.seen.push({ at: now, buffered });
+        while (this.seen.length > 2 && now - this.seen[1].at >= 8000) this.seen.shift();
+        const span = now - this.seen[0].at, ahead = buffered - pos;
+        if (span < 8000 || ahead > 25000) return null;
+        const ratio = (buffered - this.seen[0].buffered) / span;
+        if (ratio >= 0.9 || ahead / (1 - ratio) > 40000) return null;
+        // As it is now, should it have been faster at first: the old stream takes its share until the new one plays
+        const late = this.seen.find(s => now - s.at <= 4000);
+        const latest = (buffered - late.buffered) / Math.max(now - late.at, 1);
+        this.seen = [];
+        return Math.min(ratio, latest);
+    }
+}
+
+// Where a stream can take over from one playing at pos (seconds into the file, as all of these).
+const JOIN_LOAD = 5; // the least the new stream gets to load in
+const JOIN_UP = 15; // going up needn't wait for the end of what's arrived
+const JOIN_LATEST = 45; // keyframes further apart than this: not worth waiting for
+
+// Going down from a stream with video up to arrived: near the end of that. null: too little.
+function joinDown(pos, arrived) {
+    const at = Math.min(arrived - 0.5, pos + JOIN_UP);
+    return at - pos >= JOIN_LOAD - 1 ? { start: at, begins: at } : null;
+}
+
+// Going up: where to ask for the stream of path and where it begins (a copied video starts only at a keyframe).
+async function joinUp(path, pos, copies) {
+    const at = pos + JOIN_UP;
+    if (!copies) return { start: at, begins: at };
+    try {
+        const { start: begins } = await api.getSeekPoint(path, at.toFixed(2));
+        if (begins - pos >= JOIN_LOAD + 3) return { start: at, begins };
+        const next = await api.getSeekPoint(path, at.toFixed(2), true);
+        const wait = next.start - pos;
+        return parseFloat(next.ask) > 0 && wait >= JOIN_LOAD + 3 && wait <= JOIN_LATEST
+            ? { start: parseFloat(next.ask), begins: next.start } : null;
+    } catch (error) {
+        return null;
+    }
+}
+
+// Changes what a <video> plays without a break: a second one beside it loads the new stream, paused, and takes its
+// place (its id, handlers and sound) when the first gets to where the new one begins. swapped is told the new
+// element; the page's code uses that from then on.
+class SeamlessVideo {
+    constructor(video, swapped) {
+        this.video = video;
+        this.swapped = swapped;
+        this.spare = document.createElement('video');
+        this.spare.className = 'spare-video';
+        this.spare.playsInline = true;
+        this.spare.disableRemotePlayback = video.disableRemotePlayback;
+        this.spare.preload = 'auto';
+        video.after(this.spare);
+        this.coming = null;
+        this.finding = false;
+    }
+
+    get elements() { return [this.video, this.spare]; }
+
+    // Whether a change is on its way.
+    get busy() { return this.finding || !!this.coming; }
+
+    // Has the stream that find() gives take over: { url, at (where the first one is then, in its own seconds), seek
+    // (where in the new one that is), took (called when it has) }, or null for none. False when it can't be done.
+    async goOver(find) {
+        const src = this.video.getAttribute('src');
+        if (this.busy || !src || this.video.readyState < 3 || document.pictureInPictureElement === this.video) return false;
+        this.finding = true;
+        let next = null;
+        try {
+            next = await find();
+        } finally {
+            this.finding = false;
+        }
+        // finding it took a moment: the player may have moved on
+        if (!next || this.video.getAttribute('src') !== src || next.at - this.video.currentTime < JOIN_LOAD - 2) return false;
+        this.coming = { ...next, src };
+        this.spare.onloadedmetadata = () => { if (next.seek > 0) this.spare.currentTime = next.seek; };
+        this.spare.onerror = () => this.drop();
+        this.spare.src = next.url;
+        this.watch();
+        return true;
+    }
+
+    // Forgets the stream that was to take over.
+    drop() {
+        clearTimeout(this.timer);
+        const was = this.coming;
+        this.coming = null;
+        if (was && was.held) this.video.playbackRate = was.rate;
+        this.spare.onloadedmetadata = this.spare.onerror = null;
+        if (!this.spare.hasAttribute('src')) return;
+        this.spare.pause();
+        this.spare.removeAttribute('src');
+        this.spare.load();
+    }
+
+    watch() {
+        clearTimeout(this.timer);
+        const c = this.coming, v = this.video;
+        if (!c) return;
+        const left = c.at - v.currentTime;
+        // something else plays, or a skip went past the place
+        if (v.getAttribute('src') !== c.src || (!c.held && left < -1)) { this.drop(); return; }
+        const ready = this.spare.readyState >= 3 && !this.spare.seeking;
+        if (left <= 0.03 && !v.paused && !v.seeking) {
+            if (ready) { this.take(); return; }
+            // not here yet: the picture waits for it, for a while
+            if (!c.held) {
+                c.held = performance.now();
+                c.rate = v.playbackRate;
+                v.playbackRate = 0;
+            } else if (performance.now() - c.held > 10000) {
+                this.drop();
+                return;
+            }
+        }
+        this.timer = setTimeout(() => this.watch(), v.paused || left > 0.5 ? 200 : Math.max(left * 1000 - 20, 5));
+    }
+
+    async take() {
+        const c = this.coming, old = this.video, next = this.spare;
+        next.muted = old.muted;
+        next.volume = old.volume;
+        next.playbackRate = c.held ? c.rate : old.playbackRate;
+        try {
+            await next.play();
+        } catch (error) {
+            this.drop();
+            return;
+        }
+        if (this.coming !== c || old.getAttribute('src') !== c.src) { this.drop(); return; }
+        this.coming = null;
+        next.onloadedmetadata = next.onerror = null;
+        for (const on of ['onplay', 'onpause', 'onended', 'onerror', 'onvolumechange', 'onclick', 'ondblclick', 'ontimeupdate', 'onseeking']) {
+            next[on] = old[on];
+            old[on] = null;
+        }
+        old.onloadedmetadata = null;
+        const paused = old.paused; // while it was starting
+        next.id = old.id;
+        old.removeAttribute('id');
+        next.className = old.className;
+        old.className = 'spare-video';
+        next.style.opacity = old.style.opacity = '';
+        this.video = next;
+        this.spare = old;
+        this.swapped(next, old);
+        c.took();
+        old.playbackRate = 1;
+        this.drop(); // the old stream's connection
+        if (paused) next.pause();
+    }
 }

@@ -80,6 +80,41 @@ struct BandwidthTests {
         #expect(Bandwidth.note(up: false, mode: hd, video: nil) == "Slow connection. Switching to 1080p.")
     }
 
+    @Test func whenItsAboutToRunShort() {
+        // (when, ratio) DrainWatch first says so, for video in hand `ahead(t)` seconds, playing in real time
+        func drain(loading: Bool = true, _ ahead: (Double) -> Double) -> (Double, Double)? {
+            var watch = DrainWatch()
+            for i in 0..<240 {
+                let t = Double(i) / 2
+                if let ratio = watch.tick(now: t, stream: 1, loading: loading, pos: t, arrived: t + ahead(t)) { return (t, ratio) }
+            }
+            return nil
+        }
+        #expect(drain { max(0, 30 - $0 * 0.5) }.map { abs($0.0 - 20) <= 1 && abs($0.1 - 0.5) < 0.05 } == true)
+        #expect(drain { _ in 12 } == nil)               // it keeps up
+        #expect(drain { 24 - $0 * 0.05 } == nil)        // hardly slower
+        #expect(drain(loading: false) { max(0, 30 - $0) } == nil) // it has all it asked for
+    }
+
+    @Test func theSpeedNowCounts() {
+        // 20 seconds in hand that grew until a moment ago, and now runs down by half a second each second
+        func ratio(evenly: Bool) -> Double? {
+            var watch = DrainWatch()
+            for i in 0..<60 {
+                let t = Double(i) / 2, ahead = t < 10 ? 10 + t * 0.4 : 14 - (t - 10) * 0.5
+                if let r = watch.tick(now: t, stream: 1, loading: true, pos: t, arrived: t + ahead, evenly: evenly) { return r }
+            }
+            return nil
+        }
+        #expect(ratio(evenly: true).map { $0 < 0.8 } == true)
+        #expect((ratio(evenly: true) ?? 1) < (ratio(evenly: false) ?? 0))
+    }
+
+    @Test func whereToJoin() {
+        #expect(JoinPoint.down(pos: 100, arrived: 112) == 112)
+        #expect(JoinPoint.down(pos: 100, arrived: 104) == nil) // too little in hand
+    }
+
     @Test func whenItsTooSlow() {
         #expect(run(600) { (false, $0, $0 + 5) } == nil)
         #expect(run(600) { ($0 < 4, max(0, $0 - 4), $0) } == nil) // slow to start, then fine
