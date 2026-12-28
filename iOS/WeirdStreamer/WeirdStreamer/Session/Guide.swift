@@ -102,17 +102,26 @@ final class GuideModel {
     /// to end, nor a quality chosen).
     private func tooSlow(_ slow: SlowWatch.Slow) {
         guard adjusts, quality == nil, hasQuality, let n = now, let path = n.path, n.end - serverNow() > 20_000 else { return }
-        let speed = slow.ratio.flatMap { streamRate > 0 ? $0 * streamRate : nil }
+        let speed = slow.speed(rate: streamRate)
         if let coming = streams.coming { // it stopped before the new size could take over: that size from here, or this one again
             if coming.up { again(n, path: path) } else { switchNow(coming.mode, up: false) }
             return
         }
-        guard !joining, let smaller = Bandwidth.smaller(than: slowSize, rate: streamRate, speed: speed) else { return }
+        guard !joining, let smaller = Bandwidth.smaller(than: slowSize, rate: streamRate, speed: speed, share: slow.share) else { return }
         Bandwidth.remember(server: client.baseURL.absoluteString, size: smaller, speed: speed, played: slow.played)
         // still playing, and what's arrived lasts nearly to the item's end: only the next one starts smaller
         let ahead = streams.arrived(relay) - player.currentTime().seconds
         if player.timeControlStatus == .playing, Double(n.end - serverNow()) / 1000 < ahead + 10 { return }
         goTo(smaller, up: false, onlySeamless: slow.early) // still playing: with a break only if it does stop
+    }
+
+    /// The connection is too slow for the size that's to take over as well: a smaller one instead, or after going up the
+    /// one that plays, from where what has arrived of it ends.
+    private func joinTooSlow(_ coming: StreamSwitch, speed: Double, played: Double) {
+        guard let size = coming.up ? slowSize : Bandwidth.smaller(than: coming.mode, rate: 0, speed: speed, share: Bandwidth.earlyShare) else { return }
+        streams.drop()
+        Bandwidth.remember(server: client.baseURL.absoluteString, size: size, speed: speed, played: played)
+        goTo(size, up: false, onlySeamless: true)
     }
 
     /// Size `mode` from where the channel is, with the break that takes.
@@ -139,7 +148,7 @@ final class GuideModel {
             let same = { self.now?.start == n.start && self.now?.channel.number == n.channel.number
                 && self.player.currentItem === playing && self.quality == nil }
             if let next = await nextStream(n, mode: mode, up: up) {
-                if same(), next.begins - filePosition >= JoinPoint.load - 1 {
+                if same(), next.begins - filePosition >= JoinPoint.margin(up: up) {
                     streams.queue(next, offset: fileStart, relay: relay)
                     return
                 }
@@ -248,20 +257,30 @@ final class GuideModel {
             }
             var watch = SlowWatch()
             var drain = DrainWatch()
-            let rise = RiseWatch()
+            var join = JoinWatch()
+            var arriving = ArrivalSpeed()
+            var last: AVPlayerItem?
+            let rise = RiseWatch(), check = RiseCheck()
             defer { rise.stop() }
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(1))
                 self.clock = self.serverNow()
-                if let slow = watch.tick(self.player) {
+                let time = ProcessInfo.processInfo.systemUptime
+                arriving.tick(time, self.player.currentItem, relay: self.relay)
+                let joined = last != nil && self.player.currentItem === last
+                last = self.streams.coming?.item
+                if let slow = watch.tick(self.player, joined: joined, speed: arriving.now) {
                     self.tooSlow(slow)
+                } else if let coming = self.streams.coming {
+                    let left = self.streams.untilNext
+                    if let speed = join.tick(time, coming, left: left) ?? check.tick(time, coming, left: left, client: self.client) { self.joinTooSlow(coming, speed: speed, played: watch.played) }
                 } else if self.streams.coming == nil && !self.joining {
                     if self.hasQuality, self.player.timeControlStatus == .playing,
-                       let ratio = drain.tick(now: ProcessInfo.processInfo.systemUptime,
+                       let ratio = drain.tick(now: time,
                                               stream: self.player.currentItem.map { AnyHashable(ObjectIdentifier($0)) },
                                               loading: self.streams.loading(self.relay), pos: self.player.currentTime().seconds,
                                               arrived: self.streams.arrived(self.relay), evenly: self.relay == nil) {
-                        self.tooSlow(SlowWatch.Slow(ratio: ratio, played: watch.played, early: true))
+                        self.tooSlow(SlowWatch.Slow(ratio: ratio, played: watch.played, speed: arriving.now, early: true))
                         continue
                     }
                     rise.tick(self.player, client: self.client, relay: self.relay, smaller: { [weak self] in self?.smallerStream() },
@@ -464,10 +483,9 @@ final class GuideModel {
         let video = codecs?.video
         let copy = !whole && video?.codec == "h264" && ["yuv420p", "yuvj420p"].contains(video?.pixFmt ?? "")
         let track = codecs?.audio?.first { $0.default == true } ?? codecs?.audio?.first
-        let keepAudio = !whole && ["aac", "mp3", "ac3", "eac3", "alac", "flac"].contains(track?.codec?.lowercased() ?? "")
         var parts = [copy ? "transcode=audio" : "transcode=1"]
         if let b = mode.bitrate, let r = mode.resolution { parts.append("bitrate=\(b)&resolution=\(r)") }
-        parts.append(whole ? "audiocodec=aac&channels=2" : keepAudio ? "audiocodec=copy" : "audiocodec=aac")
+        parts.append(transcode ? "audiocodec=aac&channels=2" : mode.audio(track))
         // (a transcode of no given size: the encoder decides)
         return (false, parts.joined(separator: "&"), copy, mode.rate > 0 ? mode.rate : copy ? fileRate : 0)
     }
@@ -534,7 +552,9 @@ final class GuideModel {
         player.volume = voiceOverOn == nil ? 1 : 0.3
     }
 
+    private var observedAt = 0.0 // when the stream playing was opened
     private func observe(_ item: AVPlayerItem, seekTo offset: Double?) {
+        observedAt = ProcessInfo.processInfo.systemUptime
         var pending = offset
         itemObservation = item.observe(\.status, options: [.new]) { [weak self] item, _ in
             guard let self else { return }
@@ -560,7 +580,12 @@ final class GuideModel {
 
     /// The player failed on what it was given: a full transcode from where the channel is, once.
     private func playerFailed() {
-        guard let n = now, let path = n.path, !fellBack else { return }
+        guard let n = now, let path = n.path else { return }
+        if SeamlessStreams.ranDry(relay, since: observedAt) { // the connection's doing, not the video's
+            again(n, path: path)
+            return
+        }
+        guard !fellBack else { return }
         fellBack = true
         Task { await play(n, path: path, transcode: true) }
     }

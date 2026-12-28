@@ -37,7 +37,9 @@ enum class AdjustBandwidth(val id: String, val label: String) {
 /** What each server's connection managed when it was last too slow, which size fits, and when to go back up. */
 object Bandwidth {
     private const val KEPT_MS = 30 * 60_000L // then the full quality is tried again
-    private const val SHARE = 0.8 // of the speed measured: it goes up and down
+    const val SHARE = 0.8 // of the speed measured: it goes up and down
+    /** Of a speed that has just dropped, while the video still plays: the new stream has to arrive faster than it plays. */
+    const val EARLY_SHARE = 0.6
     private const val UP_SHARE = 0.65 // going back up asks for more to spare, so it doesn't go up and down
     private const val UNKNOWN_RATE = 10_000_000L // what a file whose rate isn't known is taken to need
 
@@ -63,12 +65,12 @@ object Bandwidth {
      * second (null: not known). [rate] is what the stream now takes (0: not known): only a size well under it
      * helps. Null when there's none.
      */
-    fun smaller(current: Int, rate: Long, speed: Long?): Int? {
+    fun smaller(current: Int, rate: Long, speed: Long?, share: Double = SHARE): Int? {
         val sizes = transcodeModes.indices.filter { i ->
             val r = transcodeModes[i].rate
             r > 0 && (transcodeModes[current].rate == 0L || i > current) && (rate <= 0 || r < rate * SHARE)
         }
-        if (speed != null) return sizes.firstOrNull { transcodeModes[it].rate <= speed * SHARE } ?: sizes.lastOrNull()
+        if (speed != null) return sizes.firstOrNull { transcodeModes[it].rate <= speed * share } ?: sizes.lastOrNull()
         return sizes.firstOrNull { transcodeModes[current].rate > 0 || transcodeModes[it].name != "1080p" }
     }
 
@@ -172,8 +174,16 @@ object Bandwidth {
 /** Watches a player for a connection that can't keep up. */
 class SlowWatch {
     /** [ratio]: seconds of video that arrived each second while it waited, null when none did. [played]: how long the
-     *  stream had played, in milliseconds. */
-    class Slow(val ratio: Double?, val played: Long)
+     *  stream had played, in milliseconds. [speed]: the bits a second that arrived, when that was counted. [early]: the
+     *  video still plays. [from]: the size (its place in transcodeModes) that was queued and is too large as well. */
+    class Slow(private val ratio: Double?, val played: Long, private val speed: Long? = null, val early: Boolean = false, val from: Int? = null) {
+        /** What the connection manages for a stream of [rate] bits a second, null when it can't be told. */
+        fun speed(rate: Long): Long? = (speed ?: ratio?.let { (it * rate).toLong() })?.takeIf { it > 0 }
+
+        /** The size to go down to from [current], whose stream takes [rate] bits a second. */
+        fun size(current: Int, rate: Long): Int? =
+            Bandwidth.smaller(from ?: current, if (from != null) 0 else rate, speed(rate), if (early) Bandwidth.EARLY_SHARE else Bandwidth.SHARE)
+    }
 
     var played = 0L
         private set
@@ -193,10 +203,13 @@ class SlowWatch {
      * Called about twice a second. [stream] names what plays (another one starts over), [wanted] whether it should be
      * playing, [waiting] whether it's stopped to load; [pos] and [buffered] are where it plays and what has arrived,
      * in milliseconds. Returns the answer once, when it's too slow: it took 15 seconds to start or stopped for 6
-     * (6 to start too, when what arrives is clearly too little), or stopped 3 times in 2 minutes.
+     * (6 to start too, when what arrives is clearly too little), or stopped 3 times in 2 minutes. [joined]: this stream
+     * took over from the one before without a break, so it counts as started. [speed]: the bits a second arriving now.
      */
-    fun tick(now: Long, stream: Any?, wanted: Boolean, waiting: Boolean, pos: Long, buffered: Long): Slow? {
+    fun tick(now: Long, stream: Any?, wanted: Boolean, waiting: Boolean, pos: Long, buffered: Long,
+             joined: Boolean = false, speed: Long? = null): Slow? {
         val since = now - lastAt
+        if (joined) { key = stream; lastPos = pos; played = 0; waitingSince = 0 }
         if (stream != key || pos < lastPos - 1500 || pos > lastPos + since + 3000) startOver() // another stream, or a jump
         if (stream != key) played = 0
         key = stream
@@ -222,8 +235,37 @@ class SlowWatch {
         val slow = if (started) waited >= 6000 || stops.size >= 3 && waited >= 3000
             else waited >= 15_000 || waited >= 6000 && ratio != null && ratio < 0.6
         if (!slow) return null
+        // while a stream opens, the server's start is in it too: only the video's own time counts then
+        val measured = speed.takeIf { started }
         startOver()
-        return Slow(ratio, played)
+        return Slow(ratio, played, measured)
+    }
+}
+
+/** The bits a second that arrive while a player loads without a pause: over the last [LONG_MS], or the last
+ *  [SHORT_MS] when those were slower, since a connection that drops is as slow as it is now. */
+class ArrivalSpeed {
+    private class At(val time: Long, val bytes: Long)
+    private val seen = ArrayDeque<At>()
+
+    fun clear() = seen.clear()
+
+    fun tick(now: Long, bytes: Long) {
+        seen.addLast(At(now, bytes))
+        while (seen.size > 2 && now - seen[1].time >= LONG_MS) seen.removeFirst()
+    }
+
+    /** Null when it hasn't loaded for long enough to tell. */
+    val now: Long? get() {
+        val last = seen.lastOrNull() ?: return null
+        fun since(ms: Long): Long? = seen.lastOrNull { last.time - it.time >= ms }?.let { (last.bytes - it.bytes) * 8000 / (last.time - it.time) }
+        val short = since(SHORT_MS) ?: return null
+        return minOf(short, (last.bytes - seen.first().bytes) * 8000 / (last.time - seen.first().time))
+    }
+
+    companion object {
+        const val SHORT_MS = 4_000L
+        const val LONG_MS = 8_000L
     }
 }
 
@@ -236,8 +278,8 @@ class DrainWatch {
     private var key: Any? = null
     private val seen = ArrayDeque<At>()
 
-    /** As [SlowWatch.tick]; [loading]: the player is reading more. Returns the seconds of video that arrive each second once
-     *  what's in hand would run out within 40 seconds and is down to 25. */
+    /** As [SlowWatch.tick]; [loading]: the player has read all the time since the last tick. Returns the seconds of video
+     *  that arrive each second once what's in hand would run out within a minute and is down to 40 seconds. */
     fun tick(now: Long, stream: Any?, loading: Boolean, pos: Long, buffered: Long): Double? {
         if (stream != key || !loading || seen.isNotEmpty() && buffered < seen.last().buffered) seen.clear() // another, full, or a jump
         key = stream
@@ -246,11 +288,35 @@ class DrainWatch {
         while (seen.size > 2 && now - seen[1].time >= 8_000) seen.removeFirst()
         val span = now - seen.first().time
         val ahead = buffered - pos
-        if (span < 8_000 || ahead > 25_000) return null
+        if (span < 8_000 || ahead > 40_000) return null
         val ratio = (buffered - seen.first().buffered).toDouble() / span
-        if (ratio >= 0.9 || ahead / (1 - ratio) > 40_000) return null
+        if (ratio >= 0.9 || ahead / (1 - ratio) > 60_000) return null
         seen.clear()
         return ratio
+    }
+}
+
+/**
+ * Watches the stream queued to take over (SeamlessStreams.pending): one that arrives slower than it plays would stop
+ * the video soon after it took over, so it's given up while the one before it still plays.
+ */
+class JoinWatch {
+    private var key: Any? = null
+    private var since = 0L
+    private var first = 0L
+    private val speed = ArrivalSpeed()
+
+    /** [bytes] have arrived in all, [loading] as for [DrainWatch], and [left] ms are left until it takes over. Returns the
+     *  bits a second it gets when that's less than its [rate] (0: not known) needs; else null. */
+    fun tick(now: Long, stream: Any, loading: Boolean, bytes: Long, rate: Long, left: Long): Long? {
+        if (stream !== key) { key = stream; since = now; first = 0; speed.clear() }
+        if (!loading) { speed.clear(); return null } // it has enough
+        // opening it isn't the connection's speed, nor is the end of what the one before it had asked for
+        if (now - since < 1_000) { first = bytes; return null }
+        if (first >= 0) { if (bytes == first && now - since < 5_000) return null; first = -1 }
+        speed.tick(now, bytes)
+        if (rate <= 0 || left < 4_000) return null
+        return speed.now?.takeIf { it < rate * 1.1 }
     }
 }
 
@@ -270,21 +336,48 @@ fun WatchBandwidth(player: Player, on: Boolean, smaller: () -> Smaller?, onFaste
         if (!on) return@LaunchedEffect
         val watch = SlowWatch()
         val drain = DrainWatch()
+        val join = JoinWatch()
+        val arriving = ArrivalSpeed()
         var measuring: Job? = null
-        while (true) {
+        var coming: StreamSwitch? = null
+        var paused = false // it stopped reading for a moment: it has all it wants
+        val listener = object : Player.Listener {
+            override fun onIsLoadingChanged(isLoading: Boolean) { if (!isLoading) paused = true }
+        }
+        player.addListener(listener)
+        try { while (true) {
             delay(500)
+            val now = SystemClock.elapsedRealtime()
+            val loading = player.isLoading && !paused
+            paused = false
+            val bytes = streams?.connections?.arrived ?: 0
+            if (loading && bytes > 0) arriving.tick(now, bytes) else arriving.clear()
+            val joined = coming != null && streams?.pending == null && streams?.last === coming
+            coming = streams?.pending
             val state = player.playbackState
             // sped up, it needs more than the connection was asked for: not the connection's doing
             val wanted = player.playWhenReady && (state == Player.STATE_BUFFERING || state == Player.STATE_READY) &&
                 player.playbackParameters.speed <= 1f
-            val slow = watch.tick(SystemClock.elapsedRealtime(), player.currentMediaItem, wanted, state == Player.STATE_BUFFERING,
-                player.currentPosition, player.bufferedPosition)
+            val slow = watch.tick(now, player.currentMediaItem, wanted, state == Player.STATE_BUFFERING,
+                player.currentPosition, player.bufferedPosition, joined, arriving.now)
             if (slow != null) { measuring?.cancel(); slowNow(slow); continue }
-            if (streams?.pending != null) continue // on its way to another size
+            val next = coming
+            if (streams != null && next != null) { // on its way to another size
+                streams.hangUp()
+                val speed = join.tick(now, next, loading, bytes, next.rate, streams.untilNext()) ?: continue
+                if (next.up) { // not after all: this one goes on
+                    val small = smallerNow()
+                    streams.unqueue()
+                    if (small != null) Bandwidth.remember(small.url, small.current, speed)
+                } else if (next.mode < transcodeModes.lastIndex) {
+                    streams.unqueue()
+                    slowNow(SlowWatch.Slow(null, watch.played, speed, early = true, from = next.mode))
+                }
+                continue
+            }
             if (streams != null && wanted && state == Player.STATE_READY) {
-                val ratio = drain.tick(SystemClock.elapsedRealtime(), player.currentMediaItem, player.isLoading,
-                    player.currentPosition, player.bufferedPosition)
-                if (ratio != null) { measuring?.cancel(); slowNow(SlowWatch.Slow(ratio, watch.played)); continue }
+                val ratio = drain.tick(now, player.currentMediaItem, loading, player.currentPosition, player.bufferedPosition)
+                if (ratio != null) { measuring?.cancel(); slowNow(SlowWatch.Slow(ratio, watch.played, arriving.now, early = true)); continue }
             }
             if (!wanted || state != Player.STATE_READY || measuring?.isActive == true) continue
             if (player.bufferedPosition - player.currentPosition < Bandwidth.SPARE_MS) continue
@@ -297,6 +390,6 @@ fun WatchBandwidth(player: Player, on: Boolean, smaller: () -> Smaller?, onFaste
                 if (player.currentMediaItem != item || still == null || still.current != small.current) return@launch
                 Bandwidth.measured(still.url, still.current, still.full, still.fileRate, speed)?.let { fasterNow(it) }
             }
-        }
+        } } finally { player.removeListener(listener) }
     }
 }

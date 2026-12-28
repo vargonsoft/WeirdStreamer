@@ -112,12 +112,16 @@ class AudioOutput private constructor(
 
 /**
  * The audio for a stream in the order to try it: the track as it is if the device plays it, the
- * best 5.1 its output takes, then stereo. A small stream keeps only audio that stays small.
+ * best 5.1 its output takes, then stereo. A small stream keeps only audio that stays small; the [smallest] converts
+ * surround too, in the same format where it can: as stereo it would play louder (a receiver or TV mixes 5.1 down
+ * more quietly than ffmpeg), and the sound would stop for the output to change.
  */
-fun audioLadder(track: AudioTrackInfo?, output: AudioOutput, small: Boolean): List<AudioStep> = buildList {
-    if (track != null && output.plays(track) && !(small && track.codec in setOf("flac", "dts"))) add(AudioStep.KEEP)
-    if (track != null && track.channels > 2) {
-        if (output.ac3 && track.codec != "ac3") add(AudioStep.AC3)
+fun audioLadder(track: AudioTrackInfo?, output: AudioOutput, small: Boolean, smallest: Boolean = false): List<AudioStep> = buildList {
+    val surround = track != null && track.channels > 2
+    if (track != null && output.plays(track) && !(small && track.codec in setOf("flac", "dts")) && !(smallest && surround)) add(AudioStep.KEEP)
+    if (track != null && surround) {
+        if (smallest && output.eac3 && track.codec == "eac3") add(AudioStep.EAC3)
+        if (output.ac3 && (smallest || track.codec != "ac3")) add(AudioStep.AC3)
         if (output.eac3 && track.codec != "eac3") add(AudioStep.EAC3)
         if (output.aacSurround && !AudioFallback.stereo) add(AudioStep.AAC_SURROUND)
     }
@@ -197,8 +201,8 @@ class StreamChoice(private val api: ApiService, private val encodedPath: String)
             video.pixFmt in listOf("yuv420p", "yuvj420p")
         val all = when {
             info == null -> emptyList()
-            mode.safe || mode.stereo -> listOf(AudioStep.STEREO)
-            else -> audioLadder(track(track), AudioOutput.current(context), small = mode.bitrate != null || mode.resolution != null)
+            mode.safe -> listOf(AudioStep.STEREO)
+            else -> audioLadder(track(track), AudioOutput.current(context), small = mode.bitrate != null || mode.resolution != null, smallest = mode.smallAudio)
         }
         val steps = if (failed == FailedSide.AUDIO) all - AudioStep.KEEP else all
         return Plan(copy, steps.firstOrNull(), steps, track)

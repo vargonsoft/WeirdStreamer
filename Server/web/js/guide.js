@@ -565,7 +565,7 @@ async function playGuideItem(now, request) {
         if (request !== guide.request || guide.quality || !adjustsBandwidth('guide') || now.end - serverNow() < 20000) return;
         const takes = guide.slowSize ? guide.slowSize.rate : step === 'full' ? 0 : rate;
         const speed = slow.ratio ? slow.ratio * takes : 0;
-        const smaller = smallerSize(TRANSCODE_MODES, guide.slowSize ? guide.slowSize.id : 'original', takes, speed);
+        const smaller = smallerSize(TRANSCODE_MODES, guide.slowSize ? guide.slowSize.id : 'original', takes, speed, slow.early);
         if (!smaller) return;
         rememberSlowConnection(smaller, speed, slow.played);
         if (slow.early) { // it still plays: with a break only if it does stop

@@ -50,7 +50,6 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import coil.compose.AsyncImage
@@ -155,18 +154,18 @@ class GuideModel(
         val s = stream ?: return
         val left = n.end - serverNow()
         if (quality != null || !adjusts() || n.channel.kind == "music" || left < 20_000) return
-        val speed = slow.ratio?.let { (it * s.rate).toLong() }?.takeIf { it > 0 }
-        val smaller = Bandwidth.smaller(slowSize, s.rate, speed) ?: return
+        val speed = slow.speed(s.rate)
+        val smaller = slow.size(slowSize, s.rate) ?: return
         Bandwidth.remember(s.url, smaller, speed, slow.played)
         // still playing, and what's arrived lasts nearly to the item's end: only the next one starts smaller
         val player = streams?.player
         if (player?.playbackState == Player.STATE_READY && left < player.bufferedPosition - player.currentPosition + 10_000) return
-        goTo(smaller, up = false)
+        goTo(smaller, up = false, orElseNow = !slow.early) // one that still plays isn't stopped for it
     }
 
     /** Plays the item in size [mode] because of the connection: without a break when it can be done (as far behind the
-     *  channel as it is by then), else from where the channel is. */
-    private fun goTo(mode: Int, up: Boolean) {
+     *  channel as it is by then), else from where the channel is ([orElseNow]). */
+    private fun goTo(mode: Int, up: Boolean, orElseNow: Boolean = true) {
         val n = now ?: return
         val before = stream ?: return
         scope.launch {
@@ -174,7 +173,7 @@ class GuideModel(
             if (streams?.goOver(before.fileStartMs) { position, buffered ->
                     switchFor(n, mode, up, position, buffered)?.takeIf { same() }?.also { leaving = before }
                 } == true) return@launch
-            if (same()) switchNow(mode, up)
+            if (same() && orElseNow) switchNow(mode, up)
         }
     }
 
@@ -189,7 +188,7 @@ class GuideModel(
         val (ask, begins) = (if (up) SwitchPoint.up(StreamChoice.forStream(kind.url), position(), kind.original || kind.copies)
             else SwitchPoint.down(position(), buffered())?.let { it to it }) ?: return null
         val s = streamFor(n, path, whole, mode, at = ask).let { if (it.original) it else it.copy(fileStartMs = begins) }
-        return StreamSwitch(up, mode, null, s.url, ask, begins, original = s.original, guide = s)
+        return StreamSwitch(up, mode, null, s.url, ask, begins, original = s.original, guide = s, rate = s.rate)
     }
 
     /** Size [mode] from where the channel is, with the break that takes. */
@@ -607,7 +606,8 @@ class GuideModel(
         val video = codecs?.video
         val copy = !whole && burnIn < 0 && video?.codec == "h264" && video.pixFmt in listOf("yuv420p", "yuvj420p")
         val track = codecs?.audio?.let { list -> list.firstOrNull { it.index == audioTrack } ?: list.firstOrNull { it.isDefault } ?: list.firstOrNull() }
-        val audio = if (whole) AudioStep.STEREO else audioLadder(track, AudioOutput.current(context), small = false).first()
+        val audio = if (transcode) AudioStep.STEREO // what's left after a failure
+            else audioLadder(track, AudioOutput.current(context), small = mode.rate > 0, smallest = mode.smallAudio).first()
         val start = offset
         val query = buildString {
             append(if (copy) "&transcode=audio" else "&transcode=1")
@@ -1064,9 +1064,10 @@ fun guideExoPlayer(context: Context): ExoPlayer = guideStreams(context).player
 /** The same with its streams, which can change size without a break. */
 @OptIn(UnstableApi::class)
 fun guideStreams(context: Context): SeamlessStreams {
+    val connections = StreamConnections()
     val sources = androidx.media3.exoplayer.source.DefaultMediaSourceFactory(context)
-        .setServerStreams(OkHttpDataSource.Factory(WeirdStreamerApplication.getOkHttpClient()).setUserAgent("WeirdStreamer/1.0"))
-    return SeamlessStreams(ExoPlayer.Builder(context).setMediaSourceFactory(sources).build(), sources)
+        .setServerStreams(connections)
+    return SeamlessStreams(ExoPlayer.Builder(context).setLoadControl(streamLoadControl().build()).setMediaSourceFactory(sources).build(), sources, connections = connections)
 }
 
 /** A program's time slot, its rating and genres, for the details ("8:00 – 8:30 PM · TV-PG · Comedy"). */

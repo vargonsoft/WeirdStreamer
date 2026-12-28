@@ -454,6 +454,7 @@ func (s *Streamer) transcodeAndServe(w http.ResponseWriter, r *http.Request, fil
 	var copiedAAC []string
 	if c, err := ProbeCodecs(filePath); err == nil {
 		copiedAAC = tracks.copiedAAC(c)
+		tracks = tracks.withDialogueLevel(filePath, c)
 		video = c.Video
 	}
 	toneMapped := hdrFilter(video)

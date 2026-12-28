@@ -1,4 +1,5 @@
 import AVFoundation
+import os
 import UniformTypeIdentifiers
 
 /// Originals (and Live Photo clips) from an HTTPS server, read through the app rather than by
@@ -14,7 +15,13 @@ final class OriginalLoader: NSObject, AVAssetResourceLoaderDelegate, @unchecked 
     static let schemes = ["wsoriginal": "https", "wsoriginalhttp": "http"]
 
     private let token: String?
-    private var tasks: [ObjectIdentifier: URLSessionDataTask] = [:] // on OriginalFetcher's queue
+    private let arrivals = OSAllocatedUnfairLock(initialState: (bytes: 0, open: 0))
+    private var tasks: [ObjectIdentifier: URLSessionDataTask] = [:] { // on OriginalFetcher's queue
+        didSet {
+            let open = tasks.count
+            arrivals.withLock { $0.open = open }
+        }
+    }
     private var halted = false // the same
 
     private init(token: String?) {
@@ -36,6 +43,12 @@ final class OriginalLoader: NSObject, AVAssetResourceLoaderDelegate, @unchecked 
         // The resource loader holds its delegate weakly: the asset keeps it instead.
         objc_setAssociatedObject(asset, &loaderKey, loader, .OBJC_ASSOCIATION_RETAIN)
         return asset
+    }
+
+    /// The bytes of `asset` that have arrived, and whether AVPlayer is waiting for more; nil when it isn't read through a loader.
+    static func arrived(_ asset: AVAsset?) -> (bytes: Int, loading: Bool)? {
+        guard let asset, let loader = objc_getAssociatedObject(asset, &loaderKey) as? OriginalLoader else { return nil }
+        return loader.arrivals.withLock { ($0.bytes, $0.open > 0) }
     }
 
     /// Reads no more of `asset`: it plays on with what has arrived, and waits after that.
@@ -74,7 +87,7 @@ final class OriginalLoader: NSObject, AVAssetResourceLoaderDelegate, @unchecked 
         let task = fetcher.session.dataTask(with: request)
         let id = ObjectIdentifier(loadingRequest)
         tasks[id] = task
-        fetcher.loads[task.taskIdentifier] = OriginalLoad(request: loadingRequest, url: url, window: window) { [weak self] in
+        fetcher.loads[task.taskIdentifier] = OriginalLoad(request: loadingRequest, url: url, window: window, arrivals: arrivals) { [weak self] in
             self?.tasks[id] = nil
         }
         task.resume()
@@ -135,12 +148,14 @@ private final class OriginalLoad {
     let request: AVAssetResourceLoadingRequest
     let url: URL
     let done: () -> Void
+    private let arrivals: OSAllocatedUnfairLock<(bytes: Int, open: Int)>
     private var window: ByteWindow
 
-    init(request: AVAssetResourceLoadingRequest, url: URL, window: ByteWindow, done: @escaping () -> Void) {
+    init(request: AVAssetResourceLoadingRequest, url: URL, window: ByteWindow, arrivals: OSAllocatedUnfairLock<(bytes: Int, open: Int)>, done: @escaping () -> Void) {
         self.request = request
         self.url = url
         self.window = window
+        self.arrivals = arrivals
         self.done = done
     }
 
@@ -171,6 +186,8 @@ private final class OriginalLoad {
 
     /// The bytes that came, handed on; true once all that was asked for has been.
     func received(_ data: Data) -> Bool {
+        let count = data.count
+        arrivals.withLock { $0.bytes += count }
         let (wanted, done) = window.take(data)
         if !wanted.isEmpty { request.dataRequest?.respond(with: wanted) }
         if done { finish(nil) }

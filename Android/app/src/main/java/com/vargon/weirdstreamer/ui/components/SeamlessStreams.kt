@@ -7,6 +7,7 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.ClippingMediaPeriod
 import androidx.media3.exoplayer.source.ForwardingTimeline
@@ -26,17 +27,23 @@ import androidx.media3.exoplayer.upstream.Allocator
  *  beginning at [beginsMs] of the file (they differ when it starts at a keyframe). */
 @OptIn(UnstableApi::class)
 class StreamSwitch(val up: Boolean, val mode: Int, val plan: StreamChoice.Plan?, val url: String, val askMs: Long, val beginsMs: Long,
-                   val original: Boolean = plan == null, val guide: GuideStream? = null) // guide: the Guide's, which has no plan
+                   val original: Boolean = plan == null, val guide: GuideStream? = null, // guide: the Guide's, which has no plan
+                   val rate: Long = 0) // the bits a second it takes, 0 not known
 
 /** A player's streams of one video: [play] starts one, [queue] has the next follow it without a break. [keeps]: the player
  *  keeps what it played for a while (KeepingPeriod), so [holds] can tell what a skip needn't ask the server for. */
 @OptIn(UnstableApi::class)
-class SeamlessStreams(val player: ExoPlayer, private val sources: MediaSource.Factory, private val keeps: Boolean = false) {
+class SeamlessStreams(val player: ExoPlayer, private val sources: MediaSource.Factory, private val keeps: Boolean = false,
+                      val connections: StreamConnections? = null) {
     private var current: EndableSource? = null
     private var next: EndableSource? = null
 
     /** The stream that follows the one playing; null: none. */
     var pending: StreamSwitch? = null
+        private set
+
+    /** The last stream that took over. */
+    var last: StreamSwitch? = null
         private set
 
     private fun item(url: String, id: String) =
@@ -76,7 +83,8 @@ class SeamlessStreams(val player: ExoPlayer, private val sources: MediaSource.Fa
             val plan = if (original) null else c.plan(context, transcodeModes[mode], mayCopy)
             val (ask, begins) = (if (up) SwitchPoint.up(c, position(), original || plan?.copiesVideo == true)
                 else SwitchPoint.down(position(), buffered())?.let { it to it }) ?: return@goOver null
-            StreamSwitch(up, mode, plan, url(plan, ask), ask, begins)
+            StreamSwitch(up, mode, plan, url(plan, ask), ask, begins,
+                rate = if (original || plan?.copiesVideo == true) c.fileRate else transcodeModes[mode].rate)
         }
     }
 
@@ -91,7 +99,7 @@ class SeamlessStreams(val player: ExoPlayer, private val sources: MediaSource.Fa
             val position = { player.currentPosition + offsetMs }
             val switch = find(position) { player.bufferedPosition + offsetMs }
             // finding it took a moment: the player may have moved on
-            if (switch == null || current !== playing || switch.beginsMs - position() < SwitchPoint.LOAD_MS - 1_000) return false
+            if (switch == null || current !== playing || switch.beginsMs - position() < (if (switch.up) SwitchPoint.LOAD_MS - 1_000 else SwitchPoint.LEAST_MS / 2)) return false
             queue(switch, switch.beginsMs - offsetMs)
             return true
         } finally {
@@ -112,11 +120,31 @@ class SeamlessStreams(val player: ExoPlayer, private val sources: MediaSource.Fa
         Handler(player.playbackLooper).post { playing.endAt(endMs * 1000) }
     }
 
+    /** The milliseconds until the stream queued takes over. */
+    fun untilNext(): Long = player.duration.let { if (it == C.TIME_UNSET) 0 else it - player.currentPosition }
+
+    /** Closes the connection of the stream playing once the player reads only the one queued. */
+    fun hangUp() {
+        if (pending != null) player.currentMediaItem?.localConfiguration?.uri?.let { connections?.hangUp(it) }
+    }
+
+    /** Gives up the stream queued: the one playing goes on, past the end it was given. */
+    fun unqueue() {
+        pending ?: return
+        Log.i("SeamlessStreams", "Not to ${transcodeModes[pending!!.mode].name} after all")
+        pending = null
+        next = null
+        val playing = current ?: return
+        if (player.mediaItemCount > player.currentMediaItemIndex + 1) player.removeMediaItems(player.currentMediaItemIndex + 1, player.mediaItemCount)
+        Handler(player.playbackLooper).post { playing.goOn() }
+    }
+
     /** The player went over to its next item: what was [pending] now plays. */
     fun switched(): StreamSwitch? {
         val switch = pending ?: return null
         Log.i("SeamlessStreams", "Now ${transcodeModes[switch.mode].name}")
         pending = null
+        last = switch
         current = next
         next = null
         if (player.currentMediaItemIndex > 0) player.removeMediaItems(0, player.currentMediaItemIndex)
@@ -139,6 +167,11 @@ class SeamlessStreams(val player: ExoPlayer, private val sources: MediaSource.Fa
     }
 }
 
+/** How the players load a server's stream: always near two minutes ahead, so a connection can be slow for a while
+ *  before anything has to change (and a proxy never closes one that nothing is read from). */
+@OptIn(UnstableApi::class)
+fun streamLoadControl(): DefaultLoadControl.Builder = DefaultLoadControl.Builder().setBufferDurationsMs(100_000, 120_000, 2_000, 2_500)
+
 /** A stream that can be given an end while it plays ([endAt], on the player's own thread), and that begins at
  *  [startUs] when the player comes to it from the one before. */
 @OptIn(UnstableApi::class)
@@ -155,6 +188,12 @@ private class EndableSource(source: MediaSource, private val startUs: Long, priv
         endUs = us
         periods.forEach { it.updateClipping(0, us) }
         known?.let { refreshSourceInfo(Bounded(it, startUs, endUs)) }
+    }
+
+    /** Takes the end back. The player takes it to be loading already and wouldn't ask it for more by itself. */
+    fun goOn() {
+        endAt(C.TIME_END_OF_SOURCE)
+        periods.lastOrNull()?.let { it.onContinueLoadingRequested(it.mediaPeriod) }
     }
 
     // Before the file's length is known: where it starts already counts, for loading it ahead.
@@ -200,13 +239,14 @@ private class EndableSource(source: MediaSource, private val startUs: Long, priv
 /** Where a stream can take over from one playing at [posMs] with video up to [bufferedMs] (the file's times). */
 object SwitchPoint {
     const val LOAD_MS = 5_000L // the least the new stream gets to load in
+    const val LEAST_MS = 1_500L // going down: one that comes too late stops the video no longer than starting it anew would
     private const val UP_MS = 15_000L // going up needn't wait for the end of what's arrived
     private const val LATEST_MS = 45_000L // keyframes further apart than this: not worth waiting for
     // whose index leads the player straight to a keyframe
     private val INDEXED = setOf("mp4", "mov", "matroska", "webm")
 
     /** Going down: at the end of what has arrived, so nothing more of the large stream is needed. Null: too little. */
-    fun down(posMs: Long, bufferedMs: Long): Long? = (bufferedMs - 300).takeIf { it - posMs >= LOAD_MS }
+    fun down(posMs: Long, bufferedMs: Long): Long? = (bufferedMs - 300).takeIf { it - posMs >= LEAST_MS }
 
     /** Going up to a stream of [choice] that [atKeyframe]s only starts: what to ask for and where it begins. */
     suspend fun up(choice: StreamChoice?, posMs: Long, atKeyframe: Boolean): Pair<Long, Long>? {

@@ -46,7 +46,7 @@ final class SeamlessStreams {
     func queue(_ next: StreamSwitch, offset: Double, relay: HLSRelay?) {
         guard let playing = player.currentItem else { return }
         coming = next
-        cutShort = true
+        cutShort = relay?.isFinished != true // all of it is here: it can still play to its end
         let end = next.begins - offset
         Self.log.info("To \(TranscodeMode.all[next.mode].name) at \(next.begins) s, playing \(end - playing.currentTime().seconds) s before it")
         // What it has is enough: the connection is the new one's
@@ -59,6 +59,12 @@ final class SeamlessStreams {
         player.insert(next.item, after: playing)
         // An original's index is read ahead too: the player would only do that once it gets there
         if next.relay == nil { Task { _ = try? await next.item.asset.load(.isPlayable, .duration, .tracks) } }
+    }
+
+    /// The seconds left until the stream that's coming takes over.
+    var untilNext: Double {
+        guard coming != nil, let playing = player.currentItem, playing.forwardPlaybackEndTime.isNumeric else { return 0 }
+        return playing.forwardPlaybackEndTime.seconds - playing.currentTime().seconds
     }
 
     /// Forgets the stream that was to follow. A stream that was ended early for it stays so when it's a relay's.
@@ -97,6 +103,13 @@ final class SeamlessStreams {
         return now - grown.at < 3
     }
 
+    /// Whether a stream that failed only ran dry: AVPlayer gives up one whose playlist hasn't grown for a while. One that
+    /// can't be played fails soon after it's opened (`since`: when that was).
+    static func ranDry(_ relay: HLSRelay?, since: Double) -> Bool {
+        guard let relay, relay.failed == nil, !relay.isFinished else { return false }
+        return ProcessInfo.processInfo.systemUptime - since >= 10
+    }
+
     /// `item` for a converted stream at `url`, relayed (HLSRelay). `length`: the seconds it has left; `next`: it follows
     /// another.
     static func relayed(_ url: URL, token: String?, length: Double, next: Bool = false) async throws -> (AVPlayerItem, HLSRelay) {
@@ -112,11 +125,15 @@ final class SeamlessStreams {
 /// Where a stream can take over from one playing at `pos` with video up to `arrived` (the file's seconds).
 enum JoinPoint {
     static let load = 5.0 // the least the new stream gets to load in
+    static let least = 2.0 // going down: one that comes late stops the video no longer than starting it anew would
     static let up = 15.0  // going up needn't wait for the end of what's arrived
     static let latest = 45.0 // keyframes further apart than this: not worth waiting for
 
     /// Going down: at the end of what has arrived, so nothing more of the large stream is needed. Nil: too little.
-    static func down(pos: Double, arrived: Double) -> Double? { arrived - pos >= load ? arrived : nil }
+    static func down(pos: Double, arrived: Double) -> Double? { arrived - pos >= least ? arrived : nil }
+
+    /// What has to be left of that once the new stream has been found.
+    static func margin(up: Bool) -> Double { up ? load - 1 : least / 2 }
 
     /// Going up: what to ask for and where it begins. `copies`: it starts only at keyframes, which `client` finds.
     static func up(pos: Double, copies: Bool, client: ServerClient, path: String) async -> (ask: String, begins: Double)? {
@@ -137,7 +154,7 @@ struct DrainWatch {
     private var seen: [(at: Double, arrived: Double)] = []
 
     /// As SlowWatch.tick, all in seconds. Returns the seconds of video that arrive each second once what's in hand would
-    /// run out within 40 seconds and is down to 25. `evenly`: it arrives evenly (an original; a converted stream comes
+    /// run out within a minute and is down to 40 seconds. `evenly`: it arrives evenly (an original; a converted stream comes
     /// in pieces of some seconds), so the last seconds say how fast the connection is now.
     mutating func tick(now: Double, stream: AnyHashable?, loading: Bool, pos: Double, arrived: Double, evenly: Bool = false) -> Double? {
         if stream != key || !loading || (seen.last.map { arrived < $0.arrived } ?? false) { seen = [] } // another, full, or a jump
@@ -146,11 +163,98 @@ struct DrainWatch {
         seen.append((now, arrived))
         while seen.count > 2, now - seen[1].at >= 8 { seen.removeFirst() }
         let span = now - seen[0].at, ahead = arrived - pos
-        guard span >= 8, ahead <= 25 else { return nil }
+        guard span >= 8, ahead <= 40 else { return nil }
         let ratio = (arrived - seen[0].arrived) / span
-        guard ratio < 0.9, ahead / (1 - ratio) <= 40 else { return nil }
+        guard ratio < 0.9, ahead / (1 - ratio) <= 60 else { return nil }
         let late = seen.first { now - $0.at <= 4 } ?? seen[0]
         seen = []
         return evenly ? min(ratio, (arrived - late.arrived) / max(now - late.at, 0.1)) : ratio
+    }
+}
+
+/// The bits a second that arrive while a stream loads without a pause: over the last 8 seconds, or the last 4 when those
+/// were slower, since a connection that drops is as slow as it is now.
+struct ArrivalSpeed {
+    private var seen: [(at: Double, bytes: Int)] = []
+    private var stream: ObjectIdentifier?
+
+    mutating func clear() { seen = [] }
+
+    mutating func tick(_ now: Double, bytes: Int) {
+        seen.append((now, bytes))
+        while seen.count > 2, now - seen[1].at >= 8 { seen.removeFirst() }
+    }
+
+    /// `tick` with what has arrived of `item`, which `relay` brings (nil: an original).
+    @MainActor
+    mutating func tick(_ now: Double, _ item: AVPlayerItem?, relay: HLSRelay?) {
+        let id = item.map { ObjectIdentifier($0) }, got = Self.arrived(item, relay: relay)
+        if id != stream || got?.loading != true { clear() }
+        stream = id
+        if let got, got.loading { tick(now, bytes: got.bytes) }
+    }
+
+    @MainActor
+    static func arrived(_ item: AVPlayerItem?, relay: HLSRelay?) -> (bytes: Int, loading: Bool)? {
+        relay.map { ($0.received, !$0.isFinished) } ?? OriginalLoader.arrived(item?.asset)
+    }
+
+    /// Nil when it hasn't loaded for long enough to tell.
+    var now: Double? {
+        guard let last = seen.last, let first = seen.first, let late = seen.last(where: { last.at - $0.at >= 4 }) else { return nil }
+        func speed(_ from: (at: Double, bytes: Int)) -> Double { Double(last.bytes - from.bytes) * 8 / (last.at - from.at) }
+        return min(speed(late), speed(first))
+    }
+}
+
+/// Watches the stream that's to take over: one that arrives slower than it plays would stop the video soon after, so it's
+/// given up while the one before it still plays.
+struct JoinWatch {
+    private var key: ObjectIdentifier?
+    private var since = 0.0
+    private var speed = ArrivalSpeed()
+
+    /// The bits a second `coming` gets, once that's known to be less than it needs, with `left` seconds until it takes over.
+    @MainActor
+    mutating func tick(_ now: Double, _ coming: StreamSwitch, left: Double) -> Double? {
+        guard let got = ArrivalSpeed.arrived(coming.item, relay: coming.relay) else { return nil }
+        return tick(now, stream: ObjectIdentifier(coming.item), loading: got.loading, bytes: got.bytes, rate: coming.rate, left: left)
+    }
+
+    mutating func tick(_ now: Double, stream: ObjectIdentifier, loading: Bool, bytes: Int, rate: Double, left: Double) -> Double? {
+        if stream != key { (key, since) = (stream, now); speed.clear() }
+        // opening it isn't the connection's speed
+        guard loading, bytes > 0 || now - since >= 5 else { speed.clear(); return nil }
+        speed.tick(now, bytes: bytes)
+        guard rate > 0, left >= 4, let got = speed.now, got < rate * 1.1 else { return nil }
+        return got
+    }
+}
+
+/// Before an original takes over from a smaller stream, whether the connection is still fast enough: AVPlayer loads hardly
+/// anything of it until then, so there's nothing for JoinWatch to go by.
+@MainActor
+final class RiseCheck {
+    private var item: ObjectIdentifier?
+    private var began = 0.0
+    private var speed: Double?
+
+    /// The bits a second the connection managed, once that's known to be too little for `coming`, `left` seconds before it
+    /// takes over.
+    func tick(_ now: Double, _ coming: StreamSwitch, left: Double, client: ServerClient) -> Double? {
+        guard coming.up, coming.relay == nil else { return nil }
+        let id = ObjectIdentifier(coming.item)
+        if id != item {
+            guard left <= 9, left > 5 else { return nil }
+            (item, began, speed) = (id, now, nil)
+            Task {
+                let measured = await Bandwidth.measure(client, relay: nil)
+                if item == id { speed = measured }
+            }
+            return nil
+        }
+        guard left > 0.5 else { return nil }
+        if let speed { return speed < (coming.rate > 0 ? coming.rate : Bandwidth.unknownRate) * 1.1 ? speed : nil }
+        return now - began >= 6.5 ? 1 : nil // nothing came at all
     }
 }

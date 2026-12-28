@@ -1012,12 +1012,17 @@ destination that isn't connected, or a failed install, makes it exit non-zero.
   Guide and videos, the default; `off`, `videos`, `guide`, `both`). The same rule in three files, changed together: web
   `js/bandwidth.js`, Android `Bandwidth.kt`, iPhone `Session/Bandwidth.swift` (tests: `BandwidthTests`).
   - The Transcode menu's sizes hold their bitrate (`rate`: the most each takes with its audio): 1080p 5000k, 720p 2500k,
-    480p 1200k and 360p 600k (these two in stereo), the same on every client.
+    480p 1200k and 360p 600k, the same on every client. In the apps surround audio stays surround at every size, and
+    Dolby stays Dolby: a player turns AC-3 and E-AC-3 down by the level they carry (dialnorm), so as AAC they'd play
+    louder. 1080p and 720p keep the track; 480p and 360p convert it in its own format at 256k and 192k (`smallAudio`),
+    and the server marks converted Dolby audio with the source's level (`media/dialnorm.go`). The web's are stereo.
   - `SlowWatch` looks at the player about twice a second: too slow is 15 s to start (6 s when what arrives is clearly too
     little), a stop of 6 s, or 3 stops in 2 minutes. The speed is the seconds of video that arrived per second times
     the stream's rate (the codecs report's `bitrate` for an original or a copy). The next stream is the largest size
     under 80% of that speed, from the same place (`smallerSize` / `Bandwidth.smaller`), only when well under what
-    plays now; with no speed known, 720p, then a size down at a time.
+    plays now; with no speed known, 720p, then a size down at a time. While the video still plays (`early`) it's 60%, so
+    the new stream arrives faster than it plays. The apps count the bytes that arrive instead where they can, and go by
+    the last 4 s when those were slower than the last 8 (`ArrivalSpeed`).
   - For 30 minutes what's opened next from that server (video or Guide program) starts as a size that fits
     (`startingSize` / `startSize`); then the original is tried again.
   - Going back up: while a stream made smaller by itself plays, with 15 s arrived ahead (on the web also after 30 s
@@ -1029,12 +1034,19 @@ destination that isn't connected, or a failed install, makes it exit non-zero.
   - The TV's and phone's players and Guide change size without a break (`SeamlessStreams.kt`; not discs): the stream playing is given an end some seconds ahead
     (`EndableSource`, a `ClippingMediaPeriod` whose end moves) and the new one, starting there, is the playlist's next item,
     loaded meanwhile and decoded by the same player. Going down starts before the video stops (`DrainWatch`: what's
-    arrived is down to 25 s and runs out within 40) and joins at the end of what's arrived; going up joins 15 s ahead,
+    arrived is down to 40 s and runs out within a minute) and joins at the end of what's arrived; going up joins 15 s ahead,
     the original or a copied video at a keyframe (`SwitchPoint`; MP4 and Matroska only). What can't be done so (under
-    5 s in hand, another audio track than the default in the original) goes on as before, with a break. The player and
+    1.5 s in hand, another audio track than the default in the original) goes on as before, with a break. The player and
     its listeners outlive a change of size, so they read the mode when used; seeks go through `SeamlessStreams.seekTo`
     or `seekOriginal`, since the stream playing may have been given an end. In the Guide (`GuideModel.goTo`, `tookOver`) a
     change near a program's end is left to the next one, and one without a break keeps the delay earlier stops caused.
+  - The stream queued is watched too (`JoinWatch`, TV, phone and iPhone): one that
+    arrives slower than it plays is given up while the one before it still plays. After going down, a smaller one is
+    queued instead; after going up, the one playing goes on (`unqueue`; the iPhone starts the same size again where what
+    it has ends). AVPlayer loads hardly anything of a queued original, so there the connection is measured once more some
+    9 s before the join (`RiseCheck`). Once the player reads only the queued stream, the old one's connection is closed
+    (`StreamConnections.hangUp`), or what the server still sends takes half of a slow line. The TV's and phone's players
+    keep up to 2 minutes ahead and go on after a stop with 2.5 s (`streamLoadControl`).
   - The iPhone's player and Guide do the same by the same rules (`Session/SeamlessStreams.swift`: `JoinPoint`,
     `DrainWatch`): an `AVQueuePlayer` whose playing item gets a `forwardPlaybackEndTime` where the new item, queued after
     it, begins. The new item is sought to its start before it's ready (a relayed stream's playlist has `EXT-X-START`, or

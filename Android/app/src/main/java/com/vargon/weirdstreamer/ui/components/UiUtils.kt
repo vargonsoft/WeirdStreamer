@@ -10,7 +10,7 @@ data class TranscodeMode(
     val auto: Boolean = false, // keeps what the device plays (StreamChoice)
     val safe: Boolean = false, // keeps nothing: H.264 and stereo AAC, whatever the device says
     val rate: Long = 0, // the most a size's stream takes of the connection, in bits a second, its audio too
-    val stereo: Boolean = false, // too small for surround audio
+    val smallAudio: Boolean = false, // too small for the file's own surround audio: the server makes 5.1 of 192 or 256 kb/s
 )
 
 val transcodeModes = listOf(
@@ -23,8 +23,8 @@ val transcodeModes = listOf(
     // The sizes, for slow connections: Bandwidth.kt picks among them by itself. The web's and the iPhone's are the same.
     TranscodeMode("1080p", bitrate = "5000k", resolution = "1080", rate = 5_640_000),
     TranscodeMode("720p", bitrate = "2500k", resolution = "720", rate = 3_140_000),
-    TranscodeMode("480p", bitrate = "1200k", resolution = "480", rate = 1_392_000, stereo = true),
-    TranscodeMode("360p", bitrate = "600k", resolution = "360", rate = 792_000, stereo = true)
+    TranscodeMode("480p", bitrate = "1200k", resolution = "480", rate = 1_456_000, smallAudio = true),
+    TranscodeMode("360p", bitrate = "600k", resolution = "360", rate = 792_000, smallAudio = true)
 )
 
 fun formatTime(ms: Long): String {

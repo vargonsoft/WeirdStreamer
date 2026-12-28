@@ -18,7 +18,18 @@ struct TranscodeMode: Hashable {
     var bitrate: String? = nil
     var resolution: String? = nil
     var rate: Double = 0     // the most a size's stream takes of the connection, in bits a second, its audio too
-    var stereo = false       // too small for surround audio
+    var smallAudio = false   // too small for the file's own surround audio: the server makes 5.1 of 192 or 256 kb/s
+
+    /// The audio to ask the server for beside this mode's video: the track as it is where the phone plays it. The sizes
+    /// keep only Dolby audio, which the smallest convert to a lower rate in its own format: as AAC it would play louder,
+    /// since only Dolby's carries a level that players turn it down by.
+    func audio(_ track: AudioTrackInfo?) -> String {
+        guard !safe else { return "audiocodec=aac&channels=2" }
+        let codec = track?.codec?.lowercased() ?? "", dolby = ["ac3", "eac3"].contains(codec)
+        if smallAudio, dolby, (track?.channels ?? 0) > 2 { return "audiocodec=" + codec }
+        let keeps = rate > 0 ? dolby : bitrate == nil && resolution == nil && playableAudio.contains(codec)
+        return keeps ? "audiocodec=copy" : "audiocodec=aac"
+    }
 
     static let all: [TranscodeMode] = [
         .init(name: "Original", isOriginal: true),
@@ -30,8 +41,8 @@ struct TranscodeMode: Hashable {
         // The sizes, for slow connections: Bandwidth.swift picks among them by itself. Android's and the web's are the same.
         .init(name: "1080p", bitrate: "5000k", resolution: "1080", rate: 5_640_000),
         .init(name: "720p", bitrate: "2500k", resolution: "720", rate: 3_140_000),
-        .init(name: "480p", bitrate: "1200k", resolution: "480", rate: 1_392_000, stereo: true),
-        .init(name: "360p", bitrate: "600k", resolution: "360", rate: 792_000, stereo: true),
+        .init(name: "480p", bitrate: "1200k", resolution: "480", rate: 1_456_000, smallAudio: true),
+        .init(name: "360p", bitrate: "600k", resolution: "360", rate: 792_000, smallAudio: true),
     ]
 }
 
@@ -237,25 +248,43 @@ final class PlaybackModel {
         slowTask = Task { [weak self] in
             var watch = SlowWatch()
             var drain = DrainWatch()
-            let rise = RiseWatch()
+            var join = JoinWatch()
+            var arriving = ArrivalSpeed()
+            var last: AVPlayerItem?
+            let rise = RiseWatch(), check = RiseCheck()
             defer { rise.stop() }
             while !Task.isCancelled {
                 try? await Task.sleep(for: .milliseconds(500))
                 guard let self, !Task.isCancelled else { return }
                 guard let model = self.model, model.adjustBandwidth.forVideos, !self.modeByHand else { continue }
-                var seen = watch.tick(self.player)
+                let time = ProcessInfo.processInfo.systemUptime
+                arriving.tick(time, self.player.currentItem, relay: self.relay)
+                let joined = last != nil && self.player.currentItem === last
+                last = self.streams.coming?.item
+                var seen = watch.tick(self.player, joined: joined, speed: arriving.now)
                 if seen != nil, let coming = self.streams.coming {
                     // it stopped before the new size could take over: that size from here, or this one again
                     if !coming.up { self.goDown(to: coming.mode) }
                     await self.open(at: self.position)
                     continue
                 }
+                if let coming = self.streams.coming, let client = model.client,
+                   let speed = join.tick(time, coming, left: self.streams.untilNext)
+                    ?? check.tick(time, coming, left: self.streams.untilNext, client: client) {
+                    // too slow for that size as well: a smaller one, or after going up the one that plays, from here on
+                    let size = coming.up ? self.modeIndex : Bandwidth.smaller(than: coming.mode, rate: 0, speed: speed, share: Bandwidth.earlyShare)
+                    guard let size else { continue }
+                    self.streams.drop()
+                    Bandwidth.remember(server: model.client?.baseURL.absoluteString ?? "", size: size, speed: speed, played: watch.played)
+                    _ = await self.goOver(to: size, up: false)
+                    continue
+                }
                 if self.streams.coming != nil || self.joining { continue } // on its way to another size
                 if seen == nil, !self.isDisc, self.player.timeControlStatus == .playing, self.player.rate <= 1 {
                     let item = self.player.currentItem.map { AnyHashable(ObjectIdentifier($0)) }
-                    seen = drain.tick(now: ProcessInfo.processInfo.systemUptime, stream: item, loading: self.streams.loading(self.relay),
+                    seen = drain.tick(now: time, stream: item, loading: self.streams.loading(self.relay),
                                       pos: self.player.currentTime().seconds, arrived: self.streams.arrived(self.relay), evenly: self.relay == nil)
-                        .map { SlowWatch.Slow(ratio: $0, played: watch.played, early: true) }
+                        .map { SlowWatch.Slow(ratio: $0, played: watch.played, speed: arriving.now, early: true) }
                 }
                 guard let slow = seen else {
                     if let client = model.client {
@@ -266,8 +295,8 @@ final class PlaybackModel {
                 }
                 let server = model.client?.baseURL.absoluteString ?? ""
                 let rate = self.mode.isOriginal || self.copiesVideo ? self.codecs?.bitrate ?? 0 : self.mode.rate
-                let speed = slow.ratio.flatMap { rate > 0 ? $0 * rate : nil }
-                guard let size = Bandwidth.smaller(than: self.modeIndex, rate: rate, speed: speed) else { continue }
+                let speed = slow.speed(rate: rate)
+                guard let size = Bandwidth.smaller(than: self.modeIndex, rate: rate, speed: speed, share: slow.share) else { continue }
                 Bandwidth.remember(server: server, size: size, speed: speed, played: slow.played)
                 // still playing: with a break only if it does stop
                 if await self.goOver(to: size, up: false) || slow.early { continue }
@@ -328,13 +357,14 @@ final class PlaybackModel {
         let next: StreamSwitch
         if target.isOriginal {
             next = StreamSwitch(up: up, mode: index, item: AVPlayerItem(asset: OriginalLoader.asset(for: url, token: client.token)),
-                                relay: nil, offset: 0, begins: begins)
+                                relay: nil, offset: 0, begins: begins, rate: codecs?.bitrate ?? 0)
         } else {
             guard let (item, relay) = try? await SeamlessStreams.relayed(url, token: client.token, length: duration - begins, next: true) else { return false }
-            next = StreamSwitch(up: up, mode: index, item: item, relay: relay, offset: begins, begins: begins, copies: plan.copies)
+            next = StreamSwitch(up: up, mode: index, item: item, relay: relay, offset: begins, begins: begins, copies: plan.copies,
+                                rate: plan.copies ? codecs?.bitrate ?? 0 : target.rate)
         }
         // finding it took a moment: the player may have moved on
-        guard opened == opening, skip == nil, player.currentItem === playing, begins - now() >= JoinPoint.load - 1 else {
+        guard opened == opening, skip == nil, player.currentItem === playing, begins - now() >= JoinPoint.margin(up: up) else {
             if let relay = next.relay { HLSServer.shared.remove(relay) }
             return false
         }
@@ -376,13 +406,7 @@ final class PlaybackModel {
         audioTrack >= 0 && audioTrack != (defaultAudio()?.index ?? -1)
     }
 
-    private var keepsAudio: Bool { keepsAudio(in: mode) }
-
-    private func keepsAudio(in mode: TranscodeMode) -> Bool {
-        guard !mode.safe, mode.bitrate == nil, mode.resolution == nil,
-              let codec = playingAudio()?.codec?.lowercased() else { return false }
-        return playableAudio.contains(codec)
-    }
+    private var keepsAudio: Bool { mode.audio(playingAudio()) == "audiocodec=copy" }
 
     /// The stream's URL parameters for the mode, from `start` seconds.
     private func query(start: Double) -> String {
@@ -397,7 +421,7 @@ final class PlaybackModel {
             var parts = ["transcode=1"]
             if let b = mode.bitrate { parts.append("bitrate=\(b)") }
             if let r = mode.resolution { parts.append("resolution=\(r)") }
-            parts.append(mode.safe || mode.stereo ? "audiocodec=aac&channels=2" : "audiocodec=aac")
+            parts.append(mode.safe ? "audiocodec=aac&channels=2" : "audiocodec=aac")
             parts.append("title=\(discTitle)&angle=\(discAngle)&audio=\(discAudio)") // subtitles drawn over it
             if !start.isEmpty { parts.append("start=" + start) }
             return (parts.joined(separator: "&"), false)
@@ -415,11 +439,7 @@ final class PlaybackModel {
             if let b = mode.bitrate { parts.append("bitrate=\(b)") }
             if let r = mode.resolution { parts.append("resolution=\(r)") }
         }
-        if mode.safe || mode.stereo {
-            parts.append("audiocodec=aac&channels=2")
-        } else {
-            parts.append(keepsAudio(in: mode) ? "audiocodec=copy" : "audiocodec=aac")
-        }
+        parts.append(mode.audio(playingAudio()))
         if audioTrack >= 0 { parts.append("audio=\(audioTrack)") }
         if burn >= 0 { parts.append("subtitle=\(burn)") }
         if !start.isEmpty { parts.append("start=" + start) }
@@ -485,7 +505,9 @@ final class PlaybackModel {
         if skip != nil { awaitSkip() }
     }
 
+    private var observedAt = 0.0 // when the stream playing was opened
     private func observe(_ item: AVPlayerItem) {
+        observedAt = ProcessInfo.processInfo.systemUptime
         observations = [
             item.observe(\.status, options: [.new]) { [weak self] item, _ in
                 guard let self else { return }
@@ -532,7 +554,9 @@ final class PlaybackModel {
     /// a copied video gets a transcode; then the player says it can't play the video.
     private func recover(_ error: Error?) async {
         let at = position
-        if mode.isOriginal && !originalByHand {
+        if SeamlessStreams.ranDry(relay, since: observedAt) {
+            await open(at: at) // the connection's doing, not the video's
+        } else if mode.isOriginal && !originalByHand {
             modeIndex = 1
             await open(at: at)
         } else if copiesVideo && !videoFailed {
@@ -789,7 +813,8 @@ final class PlaybackModel {
         let channels = ch >= 8 ? " 7.1" : (ch >= 6 ? " 5.1" : "")
         let kept = "original" + (track?.codec.map { " (\($0.uppercased())\(channels))" } ?? "")
         if mode.isOriginal { return codecs.video == nil ? nil : "Video: original · Audio: \(kept)" }
-        let audio = mode.safe || mode.stereo ? "converted to stereo" : (keepsAudio ? kept : "converted to AAC")
+        let smallDolby = !isDisc && mode.audio(track) != "audiocodec=aac"
+        let audio = mode.safe ? "converted to stereo" : (keepsAudio ? kept : smallDolby ? "converted to a smaller \(track?.codec?.uppercased() ?? "")" : "converted to AAC")
         return "Video: " + (copiesVideo ? "copied" : "transcoded to H.264") + " · Audio: " + audio
     }
 

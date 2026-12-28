@@ -28,6 +28,8 @@ enum AdjustBandwidth: String, CaseIterable {
 enum Bandwidth {
     static let kept: TimeInterval = 30 * 60 // then the full quality is tried again
     static let share = 0.8 // of the speed measured: it goes up and down
+    /// Of a speed that has just dropped, while the video still plays: the new stream has to arrive faster than it plays.
+    static let earlyShare = 0.6
 
     static let upShare = 0.65 // going back up asks for more to spare, so it doesn't go up and down
     static let unknownRate = 10e6 // what a file whose rate isn't known is taken to need
@@ -48,11 +50,11 @@ enum Bandwidth {
     /// The size (its place in TranscodeMode.all) to go down to from mode `current`, for a connection of `speed` bits
     /// a second (nil: not known). `rate` is what the stream now takes (0: not known): only a size well under it
     /// helps. Nil when there's none.
-    static func smaller(than current: Int, rate: Double, speed: Double?) -> Int? {
+    static func smaller(than current: Int, rate: Double, speed: Double?, share: Double = Bandwidth.share) -> Int? {
         let modes = TranscodeMode.all
         let sized = modes[current].rate > 0
         let sizes = modes.indices.filter { i in
-            modes[i].rate > 0 && (!sized || i > current) && (rate <= 0 || modes[i].rate < rate * share)
+            modes[i].rate > 0 && (!sized || i > current) && (rate <= 0 || modes[i].rate < rate * Bandwidth.share)
         }
         if let speed { return sizes.first { modes[$0].rate <= speed * share } ?? sizes.last }
         return sizes.first { sized || modes[$0].name != "1080p" }
@@ -235,9 +237,16 @@ final class RiseWatch {
 struct SlowWatch {
     /// `ratio`: seconds of video that arrived each second while it waited, nil when none did. `played`: how many
     /// seconds the stream had played. `early`: it still plays, but is about to run out (DrainWatch).
+    /// `speed`: the bits a second that arrived, when that was counted.
     struct Slow {
         let ratio: Double?, played: Double
+        var speed: Double?
         var early = false
+
+        /// What the connection manages for a stream of `rate` bits a second, nil when it can't be told.
+        func speed(rate: Double) -> Double? { (speed ?? ratio.map { $0 * rate }).flatMap { $0 > 0 ? $0 : nil } }
+        /// How much of it a size may take.
+        var share: Double { early ? Bandwidth.earlyShare : Bandwidth.share }
     }
 
     private(set) var played = 0.0
@@ -260,9 +269,13 @@ struct SlowWatch {
     /// Called about twice a second, all in seconds. `stream` names what plays (another one starts over), `wanted`
     /// whether it should be playing, `waiting` whether it's stopped to load; `pos` and `buffered` are where it plays
     /// and what has arrived. Returns the answer once, when it's too slow: it took 15 seconds to start or stopped for
-    /// 6 (6 to start too, when what arrives is clearly too little), or stopped 3 times in 2 minutes.
-    mutating func tick(now: Double, stream: AnyHashable?, wanted: Bool, waiting: Bool, pos: Double, buffered: Double) -> Slow? {
+    /// 6 (6 to start too, when what arrives is clearly too little), or stopped 3 times in 2 minutes. `joined`:
+    /// this stream took over from the one before without a break, so it counts as started. `speed`: the bits a second
+    /// arriving now.
+    mutating func tick(now: Double, stream: AnyHashable?, wanted: Bool, waiting: Bool, pos: Double, buffered: Double,
+                       joined: Bool = false, speed: Double? = nil) -> Slow? {
         let since = now - lastAt
+        if joined { (key, lastPos, played, waitingSince) = (stream, pos, 0, nil) }
         if stream != key || pos < lastPos - 1.5 || pos > lastPos + since + 3 { startOver() } // another stream, or a jump
         if stream != key { played = 0 }
         key = stream
@@ -293,8 +306,10 @@ struct SlowWatch {
         let slow = started ? waited >= 6 || (stops.count >= 3 && waited >= 3)
             : waited >= 15 || (waited >= 6 && (ratio ?? 1) < 0.6)
         guard slow else { return nil }
+        // while a stream opens, the server's start is in it too: only the video's own time counts then
+        let measured = started ? speed : nil
         startOver()
-        return Slow(ratio: ratio, played: played)
+        return Slow(ratio: ratio, played: played, speed: measured)
     }
 
     /// How far what has arrived reaches, in seconds.
@@ -308,7 +323,7 @@ struct SlowWatch {
 
     /// `tick` with what `player` does now.
     @MainActor
-    mutating func tick(_ player: AVPlayer) -> Slow? {
+    mutating func tick(_ player: AVPlayer, joined: Bool = false, speed: Double? = nil) -> Slow? {
         let item = player.currentItem
         let seconds = player.currentTime().seconds
         let pos = seconds.isFinite ? seconds : 0
@@ -317,6 +332,6 @@ struct SlowWatch {
         let wanted = item != nil && item?.status != .failed && player.timeControlStatus != .paused && player.rate <= 1
         return tick(now: ProcessInfo.processInfo.systemUptime, stream: item.map { AnyHashable(ObjectIdentifier($0)) },
                     wanted: wanted, waiting: player.timeControlStatus == .waitingToPlayAtSpecifiedRate,
-                    pos: pos, buffered: max(end, pos))
+                    pos: pos, buffered: max(end, pos), joined: joined, speed: speed)
     }
 }

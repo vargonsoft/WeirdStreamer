@@ -916,10 +916,10 @@ const TRANSCODE_MODES = [
     { id: 'q65', name: 'Quality −35%', bitrate: '65%' },
     { id: 'q50', name: 'Quality −50%', bitrate: '50%' },
     // The sizes, for slow connections (bandwidth.js picks among them by itself): rate is the most each takes, in
-    // bits a second, its audio too; stereo: too small for surround audio. The apps' are the same.
+    // bits a second, its audio too; stereo: too small for surround audio. The apps' sizes are the same.
     { id: '1080', name: '1080p', bitrate: '5000k', resolution: '1080', rate: 5640000 },
     { id: '720', name: '720p', bitrate: '2500k', resolution: '720', rate: 3140000 },
-    { id: '480', name: '480p', bitrate: '1200k', resolution: '480', rate: 1392000, stereo: true },
+    { id: '480', name: '480p', bitrate: '1200k', resolution: '480', rate: 1456000, stereo: true },
     { id: '360', name: '360p', bitrate: '600k', resolution: '360', rate: 792000, stereo: true },
 ];
 
@@ -1546,7 +1546,7 @@ async function onSlowConnection(slow) {
     const mode = TRANSCODE_MODES.find(m => m.id === current);
     const rate = p && !d && (playsOriginalFile(p) || copiesVideo(p)) ? (p.codecs && p.codecs.bitrate) || 0 : mode.rate || 0;
     const speed = slow.ratio ? slow.ratio * rate : 0;
-    const size = smallerSize(TRANSCODE_MODES, current, rate, speed);
+    const size = smallerSize(TRANSCODE_MODES, current, rate, speed, slow.early);
     if (!size) return;
     if (slow.early && d) return; // a disc's stream changes with a break: only once it stops
     rememberSlowConnection(size, speed, slow.played);

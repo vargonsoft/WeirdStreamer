@@ -1,6 +1,7 @@
 package media
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"log"
@@ -231,11 +232,14 @@ func (c *Codecs) BrowserVideo() bool {
 // downmixes the audio (channels=2): for players whose decoder fails on surround AAC. AudioCodec
 // (audiocodec=) is what a player that knows its output wants done with the audio: "copy" keeps
 // it, "ac3", "eac3" and "aac" convert it to 5.1 (aac with channels=2: to stereo); "" is the
-// stream's own default.
+// stream's own default. SmallAudio is the bitrate of 5.1 in a stream for a slow connection ("": not one), and
+// DialogueLevel the source's mark for converted Dolby audio (0: none; dialnorm.go).
 type TrackOptions struct {
 	Audio, Subtitle int
 	Stereo          bool
 	AudioCodec      string
+	SmallAudio      string
+	DialogueLevel   int
 }
 
 // StereoRequested reports whether a stream request asks for stereo audio (channels=2).
@@ -256,7 +260,21 @@ func ParseTrackOptions(r *http.Request) TrackOptions {
 	default:
 		codec = ""
 	}
-	return TrackOptions{Audio: num("audio"), Subtitle: num("subtitle"), Stereo: StereoRequested(r), AudioCodec: codec}
+	return TrackOptions{Audio: num("audio"), Subtitle: num("subtitle"), Stereo: StereoRequested(r), AudioCodec: codec,
+		SmallAudio: smallAudio(q.Get("bitrate"))}
+}
+
+// smallAudio is the bitrate of 5.1 audio beside video of an absolute bitrate ("600k") too small for the usual one.
+func smallAudio(video string) string {
+	kilo, ok := strings.CutSuffix(strings.ToLower(video), "k")
+	n, err := strconv.Atoi(kilo)
+	switch {
+	case !ok || err != nil || n <= 0 || n >= 2000:
+		return ""
+	case n >= 1000:
+		return "256k"
+	}
+	return "192k"
 }
 
 // audioArgs are ffmpeg's audio arguments and what they do, for the Streams page. stereo is the
@@ -266,11 +284,16 @@ func (t TrackOptions) audioArgs(stereo bool) ([]string, string) {
 	case "copy":
 		return []string{"-c:a", "copy"}, "Copied"
 	case "ac3", "eac3":
-		return []string{"-c:a", t.AudioCodec, "-ac", "6", "-b:a", "640k"},
-			strings.ToUpper(t.AudioCodec) + " 640 kb/s 5.1"
+		rate := cmp.Or(t.SmallAudio, "640k")
+		args := []string{"-c:a", t.AudioCodec, "-ac", "6", "-b:a", rate}
+		if t.DialogueLevel != 0 {
+			args = append(args, "-dialnorm", strconv.Itoa(t.DialogueLevel))
+		}
+		return args, strings.ToUpper(t.AudioCodec) + " " + strings.TrimSuffix(rate, "k") + " kb/s 5.1"
 	case "aac":
 		if !t.Stereo {
-			return []string{"-c:a", "aac", "-ac", "6", "-b:a", "384k"}, "AAC 384 kb/s 5.1"
+			rate := cmp.Or(t.SmallAudio, "384k")
+			return []string{"-c:a", "aac", "-ac", "6", "-b:a", rate}, "AAC " + strings.TrimSuffix(rate, "k") + " kb/s 5.1"
 		}
 	}
 	if stereo || t.Stereo {
@@ -469,7 +492,7 @@ func (s *Streamer) transcodeAudioAndServe(w http.ResponseWriter, r *http.Request
 			reason = fmt.Sprintf("The player asked for audio track %d (%s)", n+1, codecs.Audio[n].Codec)
 		}
 	}
-	audio, audioInfo := tracks.audioArgs(true) // browsers play surround as stereo anyway
+	audio, audioInfo := tracks.withDialogueLevel(filePath, codecs).audioArgs(true) // browsers play surround as stereo anyway
 	args = append(args, "-c:v", "copy")
 	args = append(args, audio...)
 	args = append(args, tracks.copiedAAC(codecs)...)

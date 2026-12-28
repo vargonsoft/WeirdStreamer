@@ -46,7 +46,6 @@ import androidx.media3.common.Player
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.datasource.okhttp.OkHttpDataSource
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.vargon.weirdstreamer.MediaViewModel
@@ -356,20 +355,21 @@ fun PhoneVideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -
     }
 
     val streams = remember(path) {
+        val connections = StreamConnections()
         val sources = androidx.media3.exoplayer.source.DefaultMediaSourceFactory(context, KeepingExtractors()).apply {
             if (isSmbSource) setDataSourceFactory(SmbDataSourceFactory(viewModel.credentialManager, viewModel.baseContext))
-            else if (!isLocal) setServerStreams(OkHttpDataSource.Factory(WeirdStreamerApplication.getOkHttpClient()).setUserAgent("WeirdStreamer/1.0"))
+            else if (!isLocal) setServerStreams(connections)
         }
         SeamlessStreams(ExoPlayer.Builder(context)
             .setMediaSourceFactory(sources)
-            .setLoadControl(androidx.media3.exoplayer.DefaultLoadControl.Builder().setBackBuffer(KEPT_MS, true).build())
+            .setLoadControl(streamLoadControl().setBackBuffer(KEPT_MS, true).build())
             .build()
             .apply {
                 // The server's subtitles are drawn over the video, so the stream's own stay off.
                 trackSelectionParameters = if (serverSubs != null) trackSelectionParameters.buildUpon()
                     .setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_TEXT, true).build()
                 else subtitlesOffByDefault(trackSelectionParameters)
-            }, sources, keeps = true)
+            }, sources, keeps = true, connections = connections)
     }
     val skipper = remember(path) { Skipper(scope) }
     DisposableEffect(skipper) { onDispose { skipper.cancel() } }
@@ -455,13 +455,13 @@ fun PhoneVideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -
         android.widget.Toast.makeText(context, Bandwidth.note(up, mode, choice?.video),
             android.widget.Toast.LENGTH_SHORT).show()
 
-    /** Goes to mode [index] because of the connection: without a break when it can be done, else at once. */
-    fun goTo(index: Int, up: Boolean) {
+    /** Goes to mode [index] because of the connection: without a break when it can be done, else at once ([orElseNow]). */
+    fun goTo(index: Int, up: Boolean, orElseNow: Boolean = true) {
         scope.launch {
             val mayCopy = (serverSubs?.burnIn ?: -1) < 0 && !tooBigToDecode
             if (streams.goOver(context, choice, index, up, mayCopy, if (enableTranscode) transcodeStartOffset else 0) { plan, ask ->
                     if (plan == null) path else transcodedUrl(ask, transcodeModes[index], plan) }) return@launch
-            if (switching) return@launch
+            if (switching || !orElseNow) return@launch
             switchNow(index)
             sayChanged(up, index)
         }
@@ -603,12 +603,12 @@ fun PhoneVideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -
         }
         val mode = transcodeModes[transcodeModeIndex]
         val rate = if (!enableTranscode || choice?.copiesVideo == true) choice?.fileRate ?: 0 else mode.rate
-        val speed = slow.ratio?.let { (it * rate).toLong() }?.takeIf { it > 0 }
-        val size = Bandwidth.smaller(transcodeModeIndex, rate, speed)
+        val speed = slow.speed(rate)
+        val size = slow.size(transcodeModeIndex, rate)
         if (size != null && !switching) {
             Bandwidth.remember(path, size, speed, slow.played)
             if (mode.rate <= 0) fullMode = transcodeModeIndex
-            goTo(size, up = false)
+            goTo(size, up = false, orElseNow = !slow.early) // one that still plays isn't stopped for it
         }
     }
 

@@ -9,16 +9,20 @@ import (
 
 func TestParseTrackOptions(t *testing.T) {
 	cases := map[string]TrackOptions{
-		"":                      {Audio: -1, Subtitle: -1},
-		"audio=2":               {Audio: 2, Subtitle: -1},
-		"audio=1&subtitle=0":    {Audio: 1, Subtitle: 0},
-		"audio=x&subtitle=-3":   {Audio: -1, Subtitle: -1},
-		"subtitle=4&title=1&a=": {Audio: -1, Subtitle: 4},
-		"channels=2":            {Audio: -1, Subtitle: -1, Stereo: true},
-		"channels=6":            {Audio: -1, Subtitle: -1},
-		"audiocodec=copy":       {Audio: -1, Subtitle: -1, AudioCodec: "copy"},
-		"audiocodec=ac3":        {Audio: -1, Subtitle: -1, AudioCodec: "ac3"},
-		"audiocodec=dts":        {Audio: -1, Subtitle: -1},
+		"":                              {Audio: -1, Subtitle: -1},
+		"audio=2":                       {Audio: 2, Subtitle: -1},
+		"audio=1&subtitle=0":            {Audio: 1, Subtitle: 0},
+		"audio=x&subtitle=-3":           {Audio: -1, Subtitle: -1},
+		"subtitle=4&title=1&a=":         {Audio: -1, Subtitle: 4},
+		"channels=2":                    {Audio: -1, Subtitle: -1, Stereo: true},
+		"channels=6":                    {Audio: -1, Subtitle: -1},
+		"audiocodec=copy":               {Audio: -1, Subtitle: -1, AudioCodec: "copy"},
+		"audiocodec=ac3":                {Audio: -1, Subtitle: -1, AudioCodec: "ac3"},
+		"audiocodec=ac3&bitrate=600k":   {Audio: -1, Subtitle: -1, AudioCodec: "ac3", SmallAudio: "192k"},
+		"audiocodec=ac3&bitrate=1200k":  {Audio: -1, Subtitle: -1, AudioCodec: "ac3", SmallAudio: "256k"},
+		"audiocodec=copy&bitrate=2500k": {Audio: -1, Subtitle: -1, AudioCodec: "copy"},
+		"audiocodec=ac3&bitrate=80%":    {Audio: -1, Subtitle: -1, AudioCodec: "ac3"},
+		"audiocodec=dts":                {Audio: -1, Subtitle: -1},
 	}
 	for query, want := range cases {
 		r := httptest.NewRequest("GET", "/api/media/stream?"+query, nil)
@@ -41,6 +45,7 @@ func TestAudioArgs(t *testing.T) {
 		{TrackOptions{AudioCodec: "copy"}, true, "-c:a copy", true},
 		{TrackOptions{AudioCodec: "ac3"}, true, "-c:a ac3 -ac 6 -b:a 640k", true},
 		{TrackOptions{AudioCodec: "eac3"}, false, "-c:a eac3 -ac 6 -b:a 640k", true},
+		{TrackOptions{AudioCodec: "ac3", SmallAudio: "192k", DialogueLevel: -27}, false, "-c:a ac3 -ac 6 -b:a 192k -dialnorm -27", true},
 		{TrackOptions{AudioCodec: "aac"}, true, "-c:a aac -ac 6 -b:a 384k", false},
 		{TrackOptions{AudioCodec: "aac", Stereo: true}, false, "-c:a aac -ac 2 -b:a 192k", false},
 	}

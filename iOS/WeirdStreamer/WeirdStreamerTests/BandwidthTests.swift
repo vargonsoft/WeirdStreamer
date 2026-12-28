@@ -90,7 +90,7 @@ struct BandwidthTests {
             }
             return nil
         }
-        #expect(drain { max(0, 30 - $0 * 0.5) }.map { abs($0.0 - 20) <= 1 && abs($0.1 - 0.5) < 0.05 } == true)
+        #expect(drain { max(0, 50 - $0 * 0.5) }.map { abs($0.0 - 40) <= 1 && abs($0.1 - 0.5) < 0.05 } == true)
         #expect(drain { _ in 12 } == nil)               // it keeps up
         #expect(drain { 24 - $0 * 0.05 } == nil)        // hardly slower
         #expect(drain(loading: false) { max(0, 30 - $0) } == nil) // it has all it asked for
@@ -112,7 +112,64 @@ struct BandwidthTests {
 
     @Test func whereToJoin() {
         #expect(JoinPoint.down(pos: 100, arrived: 112) == 112)
-        #expect(JoinPoint.down(pos: 100, arrived: 104) == nil) // too little in hand
+        #expect(JoinPoint.down(pos: 100, arrived: 103) == 103)
+        #expect(JoinPoint.down(pos: 100, arrived: 101) == nil) // too little in hand
+    }
+
+    /// A drop while the video still plays asks for more to spare, and the bytes counted come before the ratio.
+    @Test func anEarlySizeHasRoom() {
+        let stopped = SlowWatch.Slow(ratio: 0.2, played: 0), early = SlowWatch.Slow(ratio: 0.2, played: 0, speed: 2e6, early: true)
+        #expect(stopped.speed(rate: 15e6) == 3e6 && stopped.share == 0.8)
+        #expect(early.speed(rate: 15e6) == 2e6 && early.share == 0.6)
+        #expect(name(Bandwidth.smaller(than: 0, rate: 15e6, speed: 2e6, share: 0.8)) == "480p")
+        #expect(name(Bandwidth.smaller(than: 0, rate: 15e6, speed: 2e6, share: 0.6)) == "360p")
+    }
+
+    /// The speed is the last seconds' when those were slower.
+    @Test func howFastItArrives() {
+        var speed = ArrivalSpeed()
+        var bytes = 0
+        #expect(speed.now == nil)
+        for i in 0..<24 {
+            bytes += i < 14 ? 500_000 : 50_000
+            speed.tick(Double(i) / 2, bytes: bytes)
+        }
+        #expect(abs((speed.now ?? 0) - 0.8e6) < 0.05e6)
+    }
+
+    /// A stream that's to take over is given up when it arrives slower than it plays.
+    @Test func whenToGiveUpAJoin() {
+        final class Stream {}
+        let stream = Stream()
+        func gaveUp(_ bitsPerSecond: Double, left: Double = 20, loading: Bool = true) -> Double? {
+            var watch = JoinWatch()
+            for i in 0..<30 {
+                let t = Double(i) / 2
+                if let got = watch.tick(t, stream: ObjectIdentifier(stream), loading: loading, bytes: Int(max(0, t - 1) * bitsPerSecond / 8),
+                                        rate: 1_456_000, left: left) { return got }
+            }
+            return nil
+        }
+        #expect(gaveUp(0.6e6).map { abs($0 - 0.6e6) < 0.1e6 } == true)
+        #expect(gaveUp(2e6) == nil)               // fast enough
+        #expect(gaveUp(0.6e6, left: 3) == nil)    // too late to change anything
+        #expect(gaveUp(0.6e6, loading: false) == nil)
+        #expect(gaveUp(0) == 0)                   // nothing arrives at all
+    }
+
+    /// Dolby audio stays Dolby at every size, so it doesn't get louder.
+    @Test func whatASizeDoesToTheAudio() throws {
+        func track(_ codec: String, _ channels: Int) throws -> AudioTrackInfo {
+            try JSONDecoder().decode(AudioTrackInfo.self, from: Data(#"{"index":0,"codec":"\#(codec)","channels":\#(channels)}"#.utf8))
+        }
+        func audio(_ size: String, _ codec: String, _ channels: Int) throws -> String { TranscodeMode.all[mode(size)].audio(try track(codec, channels)) }
+        #expect(try audio("720p", "ac3", 6) == "audiocodec=copy")
+        #expect(try audio("480p", "ac3", 6) == "audiocodec=ac3")
+        #expect(try audio("360p", "eac3", 6) == "audiocodec=eac3")
+        #expect(try audio("360p", "ac3", 2) == "audiocodec=copy")
+        #expect(try audio("720p", "flac", 6) == "audiocodec=aac")
+        #expect(try audio("Compatibility (Auto)", "flac", 6) == "audiocodec=copy")
+        #expect(try audio("Compatibility (Safe)", "ac3", 6) == "audiocodec=aac&channels=2")
     }
 
     @Test func whenItsTooSlow() {

@@ -5,6 +5,7 @@
 
 const BANDWIDTH_KEPT_MS = 30 * 60000; // then the full quality is tried again
 const BANDWIDTH_SHARE = 0.8; // of the speed measured: it goes up and down
+const BANDWIDTH_EARLY_SHARE = 0.6; // of one that has just dropped, while the video still plays: the new stream has to arrive faster than it plays
 const BANDWIDTH_UP_SHARE = 0.65; // going back up asks for more to spare, so it doesn't go up and down
 const BANDWIDTH_UNKNOWN_RATE = 10e6; // what a file whose rate isn't known is taken to need
 const BANDWIDTH_SPARE_MS = 15000; // the least video that has to have arrived ahead for measuring beside it
@@ -38,10 +39,10 @@ function sizeNote(up, mode, video) {
 
 // The size (an entry of modes) to go down to from mode current (its id), for a connection of speed bits a second
 // (null: not known). rate is what the stream now takes (0: not known): only a size well under it helps. null: none.
-function smallerSize(modes, current, rate, speed) {
+function smallerSize(modes, current, rate, speed, early = false) {
     const at = modes.findIndex(m => m.id === current), now = modes[at] || {};
     const sizes = modes.filter((m, i) => m.rate && (!now.rate || i > at) && (!(rate > 0) || m.rate < rate * BANDWIDTH_SHARE));
-    if (speed) return sizes.find(m => m.rate <= speed * BANDWIDTH_SHARE) || sizes[sizes.length - 1] || null;
+    if (speed) return sizes.find(m => m.rate <= speed * (early ? BANDWIDTH_EARLY_SHARE : BANDWIDTH_SHARE)) || sizes[sizes.length - 1] || null;
     return sizes.find(m => now.rate || m.id !== '1080') || null;
 }
 
@@ -244,7 +245,7 @@ class DrainWatch {
     constructor() { this.key = null; this.seen = []; this.grown = { end: 0, at: 0 }; }
 
     // As SlowWatch.tick, while it plays. Returns the seconds of video that arrive each second once what's in hand
-    // would run out within 40 seconds and is down to 25; else null.
+    // would run out within a minute and is down to 40 seconds; else null.
     tick(now, key, pos, buffered) {
         if (buffered !== this.grown.end) this.grown = { end: buffered, at: now };
         const loading = now - this.grown.at < 5000; // a browser that has enough reads no more: nothing arrives for a while
@@ -255,9 +256,9 @@ class DrainWatch {
         this.seen.push({ at: now, buffered });
         while (this.seen.length > 2 && now - this.seen[1].at >= 8000) this.seen.shift();
         const span = now - this.seen[0].at, ahead = buffered - pos;
-        if (span < 8000 || ahead > 25000) return null;
+        if (span < 8000 || ahead > 40000) return null;
         const ratio = (buffered - this.seen[0].buffered) / span;
-        if (ratio >= 0.9 || ahead / (1 - ratio) > 40000) return null;
+        if (ratio >= 0.9 || ahead / (1 - ratio) > 60000) return null;
         // As it is now, should it have been faster at first: the old stream takes its share until the new one plays
         const late = this.seen.find(s => now - s.at <= 4000);
         const latest = (buffered - late.buffered) / Math.max(now - late.at, 1);

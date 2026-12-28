@@ -25,10 +25,8 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import androidx.media3.common.*
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
-import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.tv.material3.*
 import com.vargon.weirdstreamer.api.models.DiscInfo
 import com.vargon.weirdstreamer.SmbDataSourceFactory
@@ -160,20 +158,16 @@ fun VideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -> Uni
     val playerKey = remember(videoUrl) { tookOver?.takeIf { it.first == videoUrl }?.second ?: Any() }
 
     val streams = remember(playerKey) {
-        val loadControl = DefaultLoadControl.Builder()
-            .setBufferDurationsMs(50_000, 120_000, 2_000, 10_000)
-            .setBackBuffer(KEPT_MS, true)
-            .build()
+        val loadControl = streamLoadControl().setBackBuffer(KEPT_MS, true).build()
+        val connections = StreamConnections()
 
         val sources = if (isSmbSource) {
             DefaultMediaSourceFactory(context, KeepingExtractors())
                 .setDataSourceFactory(SmbDataSourceFactory(viewModel.credentialManager, viewModel.baseContext))
         } else {
-            val okHttpClient = WeirdStreamerApplication.getOkHttpClient()
-            val okHttpDataSourceFactory = OkHttpDataSource.Factory(okHttpClient).setUserAgent("WeirdStreamer/1.0")
-            DefaultMediaSourceFactory(context, KeepingExtractors()).setServerStreams(okHttpDataSourceFactory)
+            DefaultMediaSourceFactory(context, KeepingExtractors()).setServerStreams(connections)
         }
-        val made = SeamlessStreams(ExoPlayer.Builder(context).setLoadControl(loadControl).setMediaSourceFactory(sources).build(), sources, keeps = true)
+        val made = SeamlessStreams(ExoPlayer.Builder(context).setLoadControl(loadControl).setMediaSourceFactory(sources).build(), sources, keeps = true, connections = connections)
 
         made.player.apply {
             // The server's subtitles are drawn over the video, so the stream's own stay off.
@@ -475,14 +469,14 @@ fun VideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -> Uni
         android.widget.Toast.makeText(context, Bandwidth.note(up, mode, choice?.video),
             android.widget.Toast.LENGTH_SHORT).show()
 
-    /** Goes to mode [index] because of the connection: without a break when it can be done, else at once. */
-    fun goTo(index: Int, up: Boolean) {
+    /** Goes to mode [index] because of the connection: without a break when it can be done, else at once ([orElseNow]). */
+    fun goTo(index: Int, up: Boolean, orElseNow: Boolean = true) {
         scope.launch {
             val offset = if (currentTranscodeMode.isOriginal) 0 else transcodeStartOffset
             val mayCopy = burnIn < 0 && !tooBigToDecode
             if (streams.goOver(context, choice, index, up, mayCopy, offset) { plan, ask ->
                     if (plan == null) path else transcodedUrl(ask, transcodeModes[index], plan) }) return@launch
-            if (switching) return@launch
+            if (switching || !orElseNow) return@launch
             switchNow(index)
             sayChanged(up, index)
         }
@@ -519,12 +513,12 @@ fun VideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -> Uni
             currentTranscodeMode.isOriginal || copiesVideo -> choice?.fileRate ?: 0
             else -> currentTranscodeMode.rate
         }
-        val speed = slow.ratio?.let { (it * rate).toLong() }?.takeIf { it > 0 }
-        val size = Bandwidth.smaller(selectedTranscodeModeIndex, rate, speed)
+        val speed = slow.speed(rate)
+        val size = slow.size(selectedTranscodeModeIndex, rate)
         if (size != null && !switching) {
             Bandwidth.remember(path, size, speed, slow.played)
             if (currentTranscodeMode.rate <= 0) fullMode = selectedTranscodeModeIndex
-            goTo(size, up = false)
+            goTo(size, up = false, orElseNow = !slow.early) // one that still plays isn't stopped for it
         }
     }
 
