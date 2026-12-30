@@ -203,7 +203,7 @@ internal enum class TvEntryKind { Plain, Secret, Number, Address, Username }
 
 /** One text value to type: OK on the keyboard or Save keeps it. */
 @Composable
-internal fun TvTextEntryDialog(title: String, initial: String, kind: TvEntryKind = TvEntryKind.Plain, note: String? = null,
+internal fun TvTextEntryDialog(title: String, initial: String, kind: TvEntryKind = TvEntryKind.Plain, note: String? = null, confirm: String = "Save",
                                onDismiss: () -> Unit, onDone: (String) -> Unit) {
     var value by remember { mutableStateOf(initial) }
     val field = remember { FocusRequester() }
@@ -227,7 +227,7 @@ internal fun TvTextEntryDialog(title: String, initial: String, kind: TvEntryKind
             keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { done() }),
             modifier = Modifier.fillMaxWidth().tvFieldLeavesOnUpDown().focusRequester(field)
         )
-        TvDialogButtons(confirm = "Save", onDismiss = onDismiss, onConfirm = ::done)
+        TvDialogButtons(confirm = confirm, onDismiss = onDismiss, onConfirm = ::done)
     }
 }
 

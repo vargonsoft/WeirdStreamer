@@ -25,14 +25,14 @@ function createSlideshowButton(target, name, className, targets = null) {
     btn.innerHTML = iconSvg('slideshow') + (targets ? '<span>Add to slideshow</span>' : '');
     btn.onclick = (e) => {
         e.stopPropagation();
-        if (targets) showCardMenu('Add to slideshow', targets.map(([label, t]) => ['slideshow', label, () => openAddToSlideshow(t, label)]));
+        if (targets) showCardMenu('Add to slideshow', targets.map(([label, t]) => ['slideshow', label, () => openAddToSlideshow(t, label, name)]));
         else openAddToSlideshow(target, name);
     };
     return btn;
 }
 
-// Asks which slideshow a target goes to, or a new one's name.
-async function openAddToSlideshow(target, name) {
+// Asks which slideshow a target goes to, or a new one's name: at first a folder's, show's or album's own (suggested).
+async function openAddToSlideshow(target, name, suggested = target.paths ? '' : name) {
     let data;
     try {
         data = await api.slideshows();
@@ -57,7 +57,8 @@ async function openAddToSlideshow(target, name) {
     $('.match-close').onclick = close;
     $('.match-close').onkeydown = (e) => { if (e.key === 'Enter') close(); };
     modal.addEventListener('click', (e) => { if (e.target === modal) close(); });
-    $('.music-track-sub').textContent = name;
+    $('.music-track-sub').textContent = `Adding: ${name}`;
+    $('[name=name]').value = suggested;
     const add = async (to) => {
         modal.querySelectorAll('button').forEach(b => { b.disabled = true; });
         try {

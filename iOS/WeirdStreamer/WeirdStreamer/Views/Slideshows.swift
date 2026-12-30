@@ -191,7 +191,7 @@ struct AddToSlideshowSheet: View {
                 Section("New slideshow") {
                     HStack {
                         TextField("Name", text: $name)
-                        Button("Make") { add(name: name) }.disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
+                        Button("Create") { add(name: name) }.disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
                     }
                 }
                 if !shows.list.isEmpty {
@@ -207,6 +207,8 @@ struct AddToSlideshowSheet: View {
                     }
                 }
             }
+            // a folder's name is a new slideshow's to start from
+            .onAppear { if name.isEmpty, let dir = shows.adding?.dir { name = dir.split(separator: "/").last.map(String.init) ?? "" } }
             .navigationTitle("Add to slideshow")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { shows.adding = nil } } }

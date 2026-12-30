@@ -48,7 +48,10 @@ private const val CARD = "slideshow:"
 fun SlideshowSummary.asCard() = ContinueItem(path = "$CARD$id", name = name, libraryId = "")
 
 /** What's added to a slideshow, while the user picks which. */
-class SlideshowChoice(val target: PlaylistTarget, val title: String)
+class SlideshowChoice(val target: PlaylistTarget, val title: String) {
+    /** A new slideshow's name to start from: a folder's, show's or album's own; a single file's is no name for one. */
+    val suggestedName: String get() = if (target.paths == null) title else ""
+}
 
 /** The account's slideshows on the server open ([server]); [message] shows a line to the user. */
 class SlideshowsModel(private val scope: CoroutineScope, private val server: () -> ServerRepository?, private val message: (String) -> Unit) {
@@ -185,9 +188,10 @@ fun TvSlideshowDialogs(viewModel: MediaViewModel) {
         }
     }
     val choice = model.adding ?: return
-    var naming by remember(choice) { mutableStateOf(false) }
+    // (with no slideshows yet, straight to a new one's name)
+    var naming by remember(choice) { mutableStateOf(model.list.isEmpty()) }
     if (naming) {
-        TvTextEntryDialog("New slideshow's name", "", onDismiss = { model.adding = null }) { name ->
+        TvTextEntryDialog("New slideshow", choice.suggestedName, note = "Its name:", confirm = "Create", onDismiss = { model.adding = null }) { name ->
             model.adding = null
             if (name.isNotBlank()) model.add(choice, name = name)
         }
@@ -196,7 +200,7 @@ fun TvSlideshowDialogs(viewModel: MediaViewModel) {
     val first = remember { FocusRequester() }
     LaunchedEffect(choice) { repeat(10) { withFrameNanos { }; if (first.tryFocus()) return@LaunchedEffect } }
     TvDialogFrame("Add to slideshow", onDismiss = { model.adding = null }, width = 560) {
-        androidx.tv.material3.Text(choice.title, maxLines = 1, color = androidx.tv.material3.MaterialTheme.colorScheme.onSurfaceVariant)
+        androidx.tv.material3.Text("Adding: ${choice.title}", maxLines = 1, color = androidx.tv.material3.MaterialTheme.colorScheme.onSurfaceVariant)
         LazyColumn(Modifier.heightIn(max = 380.dp).okAfterFreshPress()) {
             item { TvValueRow("New slideshow…", focus = first) { naming = true } }
             items(model.list, key = { it.id }) { s -> TvValueRow(s.name, itemsText(s.count)) { model.adding = null; model.add(choice, id = s.id) } }
@@ -217,8 +221,8 @@ fun PhoneSlideshowDialogs(viewModel: MediaViewModel) {
         )
     }
     val choice = model.adding ?: return
-    var naming by remember(choice) { mutableStateOf(false) }
-    if (naming) PhoneTextDialog("New slideshow", "", "Create", onDismiss = { model.adding = null }) { name -> model.add(choice, name = name) }
-    else PhoneMenuDialog("Add to slideshow", choice.title, listOf(MenuAction("New slideshow…") { naming = true }) +
+    var naming by remember(choice) { mutableStateOf(model.list.isEmpty()) }
+    if (naming) PhoneTextDialog("New slideshow", choice.suggestedName, "Create", onDismiss = { model.adding = null }) { name -> model.add(choice, name = name) }
+    else PhoneMenuDialog("Add to slideshow", "Adding: ${choice.title}", listOf(MenuAction("New slideshow…") { naming = true }) +
         model.list.map { s -> MenuAction("${s.name} (${itemsText(s.count)})") { model.adding = null; model.add(choice, id = s.id) } }) { model.adding = null }
 }
