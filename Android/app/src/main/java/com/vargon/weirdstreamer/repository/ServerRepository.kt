@@ -145,6 +145,16 @@ class ServerRepository(
         runCatching { apiService.getSegments(encode(originalPath), if (playlist) 1 else null).body() }.getOrNull()
     }
 
+    /** Who's on screen when in a video, or null. */
+    suspend fun scenes(originalPath: String): com.vargon.weirdstreamer.api.models.VideoScenes? = withContext(Dispatchers.IO) {
+        runCatching { apiService.getScenes(encode(originalPath)).body() }.getOrNull()
+    }
+
+    /** A video's preview frames by its path (none: an empty list); their addresses are the server's. */
+    suspend fun trickplayOf(originalPath: String): List<com.vargon.weirdstreamer.api.models.TrickplayFrame> = withContext(Dispatchers.IO) {
+        runCatching { apiService.getTrickplayByPath(encode(originalPath)).body()?.frames }.getOrNull().orEmpty()
+    }
+
     /** A client path as requests send it. */
     fun encoded(originalPath: String): String = encode(originalPath)
 

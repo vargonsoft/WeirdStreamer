@@ -11,6 +11,7 @@
 #   setup.ps1 service           install the Windows service only (needs an administrator PowerShell)
 #   setup.ps1 remove-service    stop and remove the service
 #   setup.ps1 guide [-Check]    set up the Guide's voice-overs (Piper and two voices) and music
+#   setup.ps1 faces [-Check]    set up recognizing actors in a scene (OpenCV and its face models)
 #                               (-Check: only report)
 #   setup.ps1 upgrade [-Check]  install the latest release over this one (-Check: only say whether
 #                               there's a newer one)
@@ -318,6 +319,62 @@ function Step-Guide($Mode) {
     if ($changed -and $Mode -eq 'ask') { Restart-OurService 'for these to take effect' }
 }
 
+# Recognizing actors, as setup.sh's faces step: OpenCV in a Python environment of its own (var\faces) and
+# its two face models (var\face-models), about 120 MB. $Mode as Step-Guide's.
+$OpenCVVersion = '5.1.0.95'
+
+function Test-Faces($python, $models) {
+    if (-not (Test-Path $python)) { return $false }
+    # (single quotes only: Windows PowerShell drops double ones inside an argument)
+    $check = "import sys, cv2; m = sys.argv[1]; cv2.FaceDetectorYN.create(m + '/yunet.onnx', '', (320, 320)); cv2.FaceRecognizerSF.create(m + '/sface.onnx', ''); print('ok')"
+    $out = & $python -I -c $check $models 2>$null
+    return (([string]($out | Select-Object -Last 1)).Trim() -eq 'ok')
+}
+
+function Step-Faces($Mode) {
+    $venv = Join-Path $PSScriptRoot 'var\faces'
+    $models = Join-Path $PSScriptRoot 'var\face-models'
+    $exe = Join-Path $venv 'Scripts\python.exe'
+    $have = (Test-GuideExtras face $models) -and (Test-Faces $exe $models)
+    $config = ''
+    if (Test-Path 'config.yml') { $config = Get-Content 'config.yml' -Raw }
+    if ($Mode -eq 'check') {
+        if ($have) { Write-Host "Recognizing actors: OpenCV and its face models are installed ($venv)." }
+        else { Write-Host 'Recognizing actors: not set up (setup.cmd faces installs it, about 120 MB).' }
+        if ($config -notmatch '(?m)^  facesCommand:') { Write-Host "config.yml has no media.facesCommand: the server doesn't recognize actors." }
+        return
+    }
+    if (-not $config) { Write-Host "There's no config.yml yet: run setup.cmd first." -ForegroundColor Yellow; return }
+    $changed = $false
+    if ($have) {
+        Write-Host 'Recognizing actors: OpenCV and its face models are installed.'
+        if ($config -notmatch '(?m)^  facesCommand:') { if ((Invoke-Cli config set-faces $exe $models) -eq 0) { $changed = $true } }
+    } elseif (AskYes "Set up recognizing actors, for who's in a scene of a movie or episode (about 120 MB; it stays off until a library's settings turn it on)?" $false) {
+        $python = Find-Python
+        if (-not $python -and (Get-Command winget -ErrorAction SilentlyContinue) -and
+            (AskYes 'It needs Python 3: install Python 3.12 with winget?' $true)) {
+            winget install --id Python.Python.3.12 -e --accept-source-agreements --accept-package-agreements | Out-Host
+            $python = Find-Python
+        }
+        if (-not $python) {
+            Write-Host 'It needs Python 3.9 or later (python.org, or: winget install Python.Python.3.12), then setup.cmd faces.' -ForegroundColor Yellow
+        } else {
+            Write-Host "Installing OpenCV into $venv"
+            $pip = Join-Path $venv 'Scripts\pip.exe'
+            if (-not (Test-Path $pip)) { & $python -m venv $venv }
+            if (Test-Path $pip) { & $pip install -q --disable-pip-version-check "opencv-python-headless==$OpenCVVersion" }
+            Write-Host 'Downloading the face models'
+            if ((Get-Checked face $models) -and (Test-Faces $exe $models) -and (Invoke-Cli config set-faces $exe $models) -eq 0) {
+                $changed = $true
+                Write-Host "It's set up: turn on Recognize actors for a movie or TV library in Settings."
+            } else {
+                Write-Host 'Setting it up failed (see above); setup.cmd faces tries again.' -ForegroundColor Yellow
+            }
+        }
+    }
+    if ($changed -and $Mode -eq 'ask') { Restart-OurService 'for this to take effect' }
+}
+
 # Installs the latest release over this one, as setup.sh's upgrade: the program, the web UI and the
 # scripts are replaced; config.yml, the data (var), ffmpeg and the service stay. The files replaced
 # are kept in .previous (one upgrade back). A running service is restarted (asking first if someone
@@ -474,6 +531,7 @@ function Show-Help {
     Write-Host '  service           install the Windows service only (an administrator PowerShell)'
     Write-Host '  remove-service    stop and remove the service'
     Write-Host '  guide [-Check]    set up the Guide''s voice-overs (Piper and two voices) and music'
+    Write-Host '  faces [-Check]    set up recognizing actors in a scene (OpenCV and its face models)'
     Write-Host '  upgrade [-Check]  install the latest release over this one (-Check: only say whether there''s one)'
     Write-Host '  restore [<file>] [-WithConfig]'
     Write-Host '                    put a backup back (asks which one without <file>)'
@@ -487,6 +545,7 @@ switch ($Command) {
         Step-Admin
         Write-Host '== The Guide''s voice-overs and music (optional)'
         Step-Guide flow
+        Step-Faces flow
         $service = Step-Service
         $startNow = $false
         if (-not $service) {
@@ -505,6 +564,9 @@ switch ($Command) {
     }
     'guide' {
         if ($Check) { Step-Guide check } else { Step-Guide ask }
+    }
+    'faces' {
+        if ($Check) { Step-Faces check } else { Step-Faces ask }
     }
     'upgrade' {
         if ($Check) { Step-Upgrade check } else { Step-Upgrade install }

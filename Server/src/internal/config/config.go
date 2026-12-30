@@ -340,6 +340,9 @@ type MediaPath struct {
 	// The Guide may take this library's short videos to fill the gaps between programs. They stay
 	// the library's: it's still browsed and played as usual.
 	GuideFiller bool `json:"guideFiller,omitempty" yaml:"guideFiller,omitempty"`
+	// Recognize the titles' actors in their preview frames, for who's on screen (movie and TV
+	// libraries only; media.facesCommand).
+	RecognizeActors bool `json:"recognizeActors,omitempty" yaml:"recognizeActors,omitempty"`
 }
 
 // Continue Watching modes (MediaPath.ContinueWatchingMode)
@@ -628,6 +631,10 @@ type MediaConfig struct {
 	TrashPath             string      `json:"trashPath,omitempty" yaml:"trashPath"`                   // Library files replaced by fixed copies, kept 30 days
 	CJKFontPath           string      `json:"cjkFontPath,omitempty" yaml:"cjkFontPath"`               // A CJK font for styled subtitles' Chinese, Japanese and Korean (default: Noto Sans CJK, where it's installed)
 	SubsetCommand         string      `json:"subsetCommand,omitempty" yaml:"subsetCommand"`           // fontTools' pyftsubset, which makes that font's subset for each video (default "pyftsubset")
+	// Recognising actors (libraries' recognizeActors): the Python that has OpenCV, and the folder of its two
+	// face models, yunet.onnx and sface.onnx (setup.sh faces installs both). Without them it's off.
+	FacesCommand          string      `json:"facesCommand,omitempty" yaml:"facesCommand,omitempty"`
+	FacesModels           string      `json:"facesModels,omitempty" yaml:"facesModels,omitempty"`
 	SupportedVideoFormats []string    `json:"supportedVideoFormats" yaml:"supportedVideoFormats"`
 	SupportedImageFormats []string    `json:"supportedImageFormats" yaml:"supportedImageFormats"`
 	SupportedDocFormats   []string    `json:"supportedDocFormats" yaml:"supportedDocFormats"`

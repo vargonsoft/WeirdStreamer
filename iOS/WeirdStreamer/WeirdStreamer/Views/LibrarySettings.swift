@@ -19,6 +19,9 @@ struct LibraryDraft: Identifiable {
     var newAdditions: String
     var showInGuide: String
     var guideFiller: Bool
+    var recognizeActors: Bool
+    /// Movie and TV libraries have a cast to recognize.
+    var hasCast: Bool { type == "movie" || type == "tv" }
 
     /// `lib` to edit, or a new library seen by every one of `allGroups`.
     init(_ lib: AdminLibrary?, allGroups: [String]) {
@@ -31,6 +34,7 @@ struct LibraryDraft: Identifiable {
         newAdditions = lib?.showNewAdditions.flatMap { $0.isEmpty ? nil : $0 } ?? "off"
         showInGuide = lib?.showInGuide.flatMap { $0.isEmpty ? nil : $0 } ?? "off"
         guideFiller = lib?.guideFiller ?? false
+        recognizeActors = lib?.recognizeActors ?? false
     }
 
     var body: LibrarySave {
@@ -39,7 +43,8 @@ struct LibraryDraft: Identifiable {
                                                        name: $0.asFolder ? $0.name.trimmingCharacters(in: .whitespaces) : "") },
                     type: type,
                     groups: groups, continueWatchingMode: continueWatching, showNewAdditions: newAdditions,
-                    showInGuide: showInGuide == "off" ? "" : showInGuide, guideFiller: guideFiller)
+                    showInGuide: showInGuide == "off" ? "" : showInGuide, guideFiller: guideFiller,
+                    recognizeActors: recognizeActors && hasCast)
     }
 
     /// The Guide note in place of Show in Guide, or nil when the library has the choice.
@@ -71,6 +76,7 @@ struct LibrariesSection: View {
     @Environment(AppModel.self) private var model
     let groups: [String]
     @State private var list: [AdminLibrary] = []
+    @State private var facesReady = false // the server can recognize actors
     @State private var message: (String, Bool)?
     @State private var editing: LibraryDraft?
 
@@ -86,7 +92,7 @@ struct LibrariesSection: View {
         }
         .task(id: groups) { await load() }
         .sheet(item: $editing) { draft in
-            LibraryEditorSheet(draft: draft, groups: groups, current: { id in list.first { $0.id == id } }) { saved in
+            LibraryEditorSheet(draft: draft, groups: groups, facesReady: facesReady, current: { id in list.first { $0.id == id } }) { saved in
                 list = saved.libraries
                 editing = nil
             }
@@ -118,6 +124,7 @@ struct LibrariesSection: View {
             if l.type == "movie" || l.type == "tv" {
                 summaryRow("Guide", l.typed ? "In Typed channels" : label(libraryRowModes, l.showInGuide, "off"))
             }
+            if l.recognizeActors == true { summaryRow("Recognize Actors", "On") }
             if l.guideFiller == true { summaryRow("Guide Filler", "On") }
         }
         .contentShape(Rectangle())
@@ -141,6 +148,7 @@ struct LibrariesSection: View {
         do {
             let l: AdminLibraries = try await client.get("/api/admin/libraries")
             list = l.libraries
+            facesReady = l.facesReady == true
         } catch {
             model.handle(error)
             message = (errorText(error), true)
@@ -156,6 +164,7 @@ struct LibrariesSection: View {
             do {
                 let l: AdminLibraries = try await client.sendJSON("POST", "/api/admin/libraries/order", body: ["ids": ids])
                 list = l.libraries
+                facesReady = l.facesReady == true
             } catch {
                 message = (errorText(error), true)
                 await load()
@@ -170,6 +179,7 @@ private struct LibraryEditorSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State var draft: LibraryDraft
     let groups: [String]
+    let facesReady: Bool // the server can recognize actors
     let current: (String) -> AdminLibrary?
     let onSaved: (AdminLibraries) -> Void
     @State private var newFolder = ""
@@ -210,6 +220,17 @@ private struct LibraryEditorSheet: View {
                             Text("Uses videos of 15 minutes or less from this library as filler between Guide programs")
                                 .font(.caption).foregroundStyle(Palette.muted)
                         }
+                    }
+                    if draft.hasCast {
+                        Toggle(isOn: $draft.recognizeActors) {
+                            VStack(alignment: .leading) {
+                                Text("Recognize actors")
+                                Text(facesReady ? "Finds each title\u{2019}s cast in the preview frames, to show who\u{2019}s in a scene. Only names and times are kept, on the server."
+                                     : "Face matching isn\u{2019}t installed on the server. Its setup has a step for it: setup.sh faces.")
+                                    .font(.caption).foregroundStyle(Palette.muted)
+                            }
+                        }
+                        .disabled(!facesReady && !draft.recognizeActors)
                     }
                     MessageLine(message: message)
                     if !isNew {

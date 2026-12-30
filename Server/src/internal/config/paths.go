@@ -35,3 +35,13 @@ func InGuideFiller(path string) bool {
 	lib, ok := LibraryOf(GlobalConfig.Media.Paths, path) // a library inside another's folder has its own setting
 	return ok && lib.GuideFiller
 }
+
+// RecognizesActors reports whether a file (a disk path) is in a movie or TV library that recognizes
+// its actors.
+func RecognizesActors(path string) bool {
+	if GlobalConfig == nil {
+		return false
+	}
+	lib, ok := LibraryOf(GlobalConfig.Media.Paths, path)
+	return ok && lib.RecognizeActors && lib.TMDB()
+}

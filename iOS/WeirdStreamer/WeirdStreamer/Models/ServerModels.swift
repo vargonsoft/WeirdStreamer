@@ -507,6 +507,27 @@ struct SeekPoint: Decodable {
     let ask: String?
 }
 
+/// Who's on screen when in a video (GET /api/media/scenes), in the cast's order.
+struct VideoScenes: Decodable {
+    let libraryId: String
+    let people: [ScenePerson]
+
+    /// The people recognised around `seconds`. The preview frames are 10 seconds apart: someone seen in the one
+    /// before or after is in the scene.
+    func at(_ seconds: Double) -> [ScenePerson] {
+        people.filter { $0.times.contains { abs(Double($0) - seconds) <= 12 } }
+    }
+}
+
+struct ScenePerson: Decodable, Hashable, Identifiable {
+    let id: Int
+    let name: String
+    let character: String?
+    let photo: String?
+    let times: [Int]   // seconds of the preview frames they're in
+    let scenes: [Int]  // where each of their scenes starts
+}
+
 struct TrickplayFrame: Decodable, Hashable {
     let time: Int
     let url: String
@@ -1161,6 +1182,7 @@ struct AdminLibrary: Decodable, Hashable, Identifiable {
     let showNewAdditions: String?
     let showInGuide: String?
     let guideFiller: Bool?
+    let recognizeActors: Bool? // who's on screen (SceneCast.swift)
     let typed: Bool // a typed channel of the Guide uses it
     let missing: [MissingFolder]
     let hidden: Int
@@ -1176,6 +1198,7 @@ struct AdminLibrary: Decodable, Hashable, Identifiable {
 
 struct AdminLibraries: Decodable {
     let libraries: [AdminLibrary]
+    let facesReady: Bool? // the server can recognize actors
     let groups: [String]
 }
 
@@ -1190,4 +1213,5 @@ struct LibrarySave: Encodable, Equatable {
     var showNewAdditions: String
     var showInGuide: String
     var guideFiller: Bool
+    var recognizeActors: Bool
 }

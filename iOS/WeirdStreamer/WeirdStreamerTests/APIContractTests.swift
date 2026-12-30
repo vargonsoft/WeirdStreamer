@@ -22,11 +22,12 @@ struct APIContractTests {
     @Test func libraries() throws {
         let l = try decode(AdminLibraries.self, """
         {"libraries":[{"name":"TV Shows","paths":[{"path":"/a/TV","asFolder":false,"name":""},{"path":"/b/TV","asFolder":true,"name":"More"}],"id":"tv1","groups":["family"],"type":"tv",
-          "showInGuide":"on","typed":false,"missing":[{"folder":"/b/TV","reason":"It isn't there"}],"hidden":1,
+          "showInGuide":"on","recognizeActors":true,"typed":false,"missing":[{"folder":"/b/TV","reason":"It isn't there"}],"hidden":1,
           "hidden_files":[{"path":"/b/TV/x.mkv","by":"/a/TV/x.mkv"}]},
           {"name":"Clips","paths":[{"path":"/c","asFolder":false,"name":""}],"id":"c1","groups":[],"guideFiller":true,"typed":true,"missing":[],"hidden":0,"hidden_files":[]}],
-         "groups":["family","night"]}
+         "groups":["family","night"],"faces_ready":true}
         """)
+        #expect(l.facesReady == true && l.libraries[0].recognizeActors == true && l.libraries[1].recognizeActors == nil)
         #expect(l.libraries[0].paths == [LibraryFolder(path: "/a/TV"), LibraryFolder(path: "/b/TV", asFolder: true, name: "More")])
         #expect(l.libraries[0].paths[1].shownName == "More" && LibraryFolder(path: "/x/Newer/", asFolder: true).shownName == "Newer")
         #expect(l.libraries[0].missing.first?.folder == "/b/TV" && l.libraries[0].hiddenFiles.first?.by == "/a/TV/x.mkv")
@@ -35,8 +36,18 @@ struct APIContractTests {
         #expect(l.groups == ["family", "night"])
 
         let body = LibrarySave(id: "", name: "Films", paths: [LibraryFolder(path: "/m"), LibraryFolder(path: "/n/New", asFolder: true)], type: "movie", groups: ["family"],
-                               continueWatchingMode: "on", showNewAdditions: "off", showInGuide: "", guideFiller: false)
-        #expect(try json(body) == #"{"continueWatchingMode":"on","groups":["family"],"guideFiller":false,"id":"","name":"Films","paths":[{"asFolder":false,"name":"","path":"\/m"},{"asFolder":true,"name":"","path":"\/n\/New"}],"showInGuide":"","showNewAdditions":"off","type":"movie"}"#)
+                               continueWatchingMode: "on", showNewAdditions: "off", showInGuide: "", guideFiller: false, recognizeActors: true)
+        #expect(try json(body) == #"{"continueWatchingMode":"on","groups":["family"],"guideFiller":false,"id":"","name":"Films","paths":[{"asFolder":false,"name":"","path":"\/m"},{"asFolder":true,"name":"","path":"\/n\/New"}],"recognizeActors":true,"showInGuide":"","showNewAdditions":"off","type":"movie"}"#)
+    }
+
+    /// Who's on screen: the reply, and the people around a moment (the preview frames are 10 seconds apart).
+    @Test func scenes() throws {
+        let s = try decode(VideoScenes.self, """
+        {"library_id":"m1","people":[{"id":31,"name":"Ann","character":"Eve","photo":"/artwork/person/31.jpg","times":[10,20,400],"scenes":[10,400]},
+         {"id":7,"name":"Bo","times":[30],"scenes":[30]}]}
+        """)
+        #expect(s.libraryId == "m1" && s.people[0].scenes == [10, 400] && s.people[1].photo == nil)
+        #expect(s.at(25).map(\.id) == [31, 7] && s.at(33).map(\.id) == [7] && s.at(100).isEmpty)
     }
 
     @Test func accountSettingsUseTheServersNames() throws {

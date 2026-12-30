@@ -624,7 +624,7 @@ private fun TitleHero(
                 }
                 CreditLine(label, it)
             }
-            title.cast?.takeIf { it.isNotEmpty() }?.let { CastRow(viewModel, it, onCastFocused) }
+            title.cast?.takeIf { it.isNotEmpty() }?.let { CastRow(viewModel, title, it, onCastFocused) }
             below()
         }
     }
@@ -640,11 +640,13 @@ private fun CreditLine(label: String, people: List<CreditInfo>) {
 }
 
 @Composable
-private fun CastRow(viewModel: MediaViewModel, cast: List<CreditInfo>, onFocused: () -> Unit) {
+private fun CastRow(viewModel: MediaViewModel, title: TitleDetail, cast: List<CreditInfo>, onFocused: () -> Unit) {
     // Focusable so the whole cast can be scrolled through with the D-pad; OK opens a person's window.
     var hadFocus by remember { mutableStateOf(false) }
     var opened by remember { mutableStateOf<CreditInfo?>(null) }
-    opened?.let { TvPersonDialog(viewModel, it, onDismiss = { opened = null }) }
+    var scenes by remember { mutableStateOf<PersonScenes?>(null) } // theirs in the movie, read before it opens
+    val scope = rememberCoroutineScope()
+    opened?.let { TvPersonDialog(viewModel, it, scenes, onDismiss = { opened = null }) }
     LazyRow(
         horizontalArrangement = Arrangement.spacedBy(14.dp),
         contentPadding = PaddingValues(horizontal = FocusBleed, vertical = 6.dp),
@@ -661,7 +663,7 @@ private fun CastRow(viewModel: MediaViewModel, cast: List<CreditInfo>, onFocused
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier
                     .width(120.dp)
-                    .tvClickable(shape = MaterialTheme.shapes.medium, focusedScale = 1.05f, borderWidth = 2.dp, onClick = { opened = person })
+                    .tvClickable(shape = MaterialTheme.shapes.medium, focusedScale = 1.05f, borderWidth = 2.dp, onClick = { scope.launch { scenes = titleScenes(viewModel, title, person.tmdbId); opened = person } })
                     .padding(6.dp)
             ) {
                 Box(

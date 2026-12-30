@@ -76,6 +76,8 @@ media:
     # (the default). With every library off there's no Guide.
     # guideFiller: true lets the Guide fill the gaps between programs with its short videos (they
     # stay the library's, browsed and played as usual).
+    # recognizeActors: true (movie and TV libraries; off by default) recognizes the titles' actors in
+    # their preview frames, for who's in a scene. It needs facesCommand, below.
     - name: Movies
       paths:
         - /path/to/media/movies
@@ -133,6 +135,12 @@ media:
   # The subsetter: pyftsubset from fontTools (in a Python virtualenv: python3 -m venv DIR, then
   # DIR/bin/pip install fonttools). Empty: "pyftsubset" on the PATH.
   subsetCommand: ""
+  # Recognizing actors (libraries' recognizeActors): a Python with OpenCV (opencv-python-headless) and
+  # the folder of its face models, yunet.onnx and sface.onnx. ./setup.sh faces installs them and sets
+  # these. Faces are compared only with the title's cast photos, on this machine; only names and times
+  # are kept.
+  # facesCommand: ./var/faces/bin/python
+  # facesModels: ./var/face-models
   # The file types it lists, by extension. HEIC and HEIF photos need heif-convert (libheif's
   # tools, e.g. the libheif-examples package) for their thumbnails and to show in browsers.
   supportedVideoFormats: [".mp4", ".mkv", ".avi", ".divx", ".xvid", ".iso", ".mov", ".wmv", ".asf", ".flv", ".webm", ".3gp", ".3gpp", ".m4v", ".mpg", ".mpeg", ".ts", ".mp2"]

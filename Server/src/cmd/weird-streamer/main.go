@@ -214,6 +214,8 @@ func serve(parent context.Context) {
 	mediaHandler.StartTrickplay(ctx)
 	// Videos' styled (ASS/SSA) subtitle tracks, copied out of them for whole windows and downloads.
 	mediaHandler.StartAssCache(ctx)
+	// The actors on screen in libraries that recognize them, from the trickplay frames.
+	mediaHandler.StartFaces(ctx)
 	mediaHandler.StartMusicMatching(ctx)
 	mediaHandler.StartRepairs(ctx)
 	// New files, found every hour (and on Scan Media).
@@ -237,6 +239,7 @@ func serve(parent context.Context) {
 	// A token or library change saved through Settings starts a sync without a restart
 	configHandler.OnUpdate(func() { go metadataService.SyncAll(ctx); guideHandler.Plan() })
 	configHandler.OnFoldersChanged(mediaHandler.ScanSoon)
+	configHandler.OnRecognizeChanged(mediaHandler.WakeFaces)
 
 	// Setup router
 	r := mux.NewRouter()
@@ -348,6 +351,7 @@ func serve(parent context.Context) {
 	api.HandleFunc("/media/speed", handlers.SpeedTest).Methods("GET")
 	api.HandleFunc("/media/seekpoint", mediaHandler.GetSeekPoint).Methods("GET")
 	api.HandleFunc("/media/segments", mediaHandler.GetSegments).Methods("GET")
+	api.HandleFunc("/media/scenes", mediaHandler.GetScenes).Methods("GET")
 	api.HandleFunc("/media/upcoming", mediaHandler.Upcoming).Methods("GET")
 	api.HandleFunc("/media/subtitle-offset", mediaHandler.SetSubtitleOffset).Methods("PUT")
 	api.HandleFunc("/media/segments", mediaHandler.SetSegment).Methods("PUT")

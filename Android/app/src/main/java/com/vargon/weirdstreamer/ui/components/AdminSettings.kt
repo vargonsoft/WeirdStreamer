@@ -74,6 +74,9 @@ class LibraryEdit(val source: AdminLibrary?, allGroups: List<String>) {
     var newAdditions by mutableStateOf(source?.showNewAdditions?.ifEmpty { null } ?: "off")
     var showInGuide by mutableStateOf(source?.showInGuide?.ifEmpty { null } ?: "off")
     var guideFiller by mutableStateOf(source?.guideFiller ?: false)
+    var recognizeActors by mutableStateOf(source?.recognizeActors ?: false)
+    /** Movie and TV libraries have a cast to recognize. */
+    val hasCast get() = type == "movie" || type == "tv"
     /** Only movie and TV libraries have channels of their own; one a typed channel uses is in no other. */
     val airs get() = (type == "movie" || type == "tv") && source?.typed != true
 
@@ -105,7 +108,7 @@ class LibraryEdit(val source: AdminLibrary?, allGroups: List<String>) {
     }
 
     fun body() = LibrarySave(id, name.trim(), folders.map { it.copy(name = if (it.asFolder) it.name.trim() else "") }, type, groups.toList(), continueWatching, newAdditions,
-        if (showInGuide == "off") "" else showInGuide, guideFiller)
+        if (showInGuide == "off") "" else showInGuide, guideFiller, recognizeActors && hasCast)
 }
 
 /** What's wrong with a library, as lines for its row and dialog: folders that can't be read, files hidden. */
@@ -133,8 +136,12 @@ class LibrariesModel(val server: ServerRepository, private val scope: CoroutineS
     var dialogMessage by mutableStateOf<Notice?>(null)
     var saving by mutableStateOf(false); private set
 
+    /** The server can recognize actors (its setup's faces step). */
+    var facesReady by mutableStateOf(false); private set
+
     private fun adopt(l: AdminLibraries) {
         list = l.libraries
+        facesReady = l.facesReady
         loaded = true
     }
 
@@ -233,6 +240,11 @@ internal fun jsonNames(names: List<String>) = JsonArray().apply { names.forEach 
 
 // How one of a library's folders is shown: a folder at its top level, or its contents there (merged)
 internal val folderShownOptions = listOf("folder" to "Show as a folder at the library\u2019s top level", "merge" to "Merge into the library\u2019s top level")
+
+/** What Recognize actors does, or what it needs first. */
+internal fun recognizeActorsNote(ready: Boolean) =
+    if (ready) "Finds each title\u2019s cast in the preview frames, to show who\u2019s in a scene. Only names and times are kept, on the server."
+    else "Face matching isn\u2019t installed on the server. Its setup has a step for it: setup.sh faces."
 
 internal val libraryTypes = listOf("" to "No type", "movie" to "Movies", "tv" to "TV Shows", "music" to "Music")
 

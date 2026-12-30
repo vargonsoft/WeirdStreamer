@@ -73,6 +73,11 @@ Requests saved for later, newest last.
       channels. The plan and its decisions are in [docs/MUSIC.md](docs/MUSIC.md); its open questions
       (ReplayGain, classical music, which release to prefer) are still to be decided.
 
+## Trailers
+
+- [ ] **Trailers for movies, and trailers and a promo clip before a movie.** Researched, not started: the
+      sources, a proposal and the open questions are in [docs/TRAILERS.md](docs/TRAILERS.md).
+
 ## Platforms
 
 - [x] **Server packages for Linux arm64 and macOS (Apple Silicon)**, beside Linux amd64:

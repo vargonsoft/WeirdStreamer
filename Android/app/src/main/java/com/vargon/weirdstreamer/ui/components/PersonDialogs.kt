@@ -52,12 +52,12 @@ import java.time.format.FormatStyle
 
 /** Loads a person's page for the current library: (the page, an error). */
 @Composable
-internal fun rememberPerson(viewModel: MediaViewModel, id: Int): Pair<PersonDetail?, String?> {
+internal fun rememberPerson(viewModel: MediaViewModel, id: Int, libraryId: String? = null): Pair<PersonDetail?, String?> {
     var person by remember(id) { mutableStateOf<PersonDetail?>(null) }
     var error by remember(id) { mutableStateOf<String?>(null) }
     LaunchedEffect(id) {
         val api = viewModel.connectedServer?.api
-        val lib = viewModel.currentLibraryId
+        val lib = libraryId ?: viewModel.currentLibraryId
         if (api == null || lib == null) { error = "Not connected"; return@LaunchedEffect }
         val (got, err) = attempt { api.getPerson(lib, id) }
         person = got
@@ -85,11 +85,13 @@ internal fun filmLine(f: PersonFilm) =
     listOfNotNull(f.year?.toString() ?: "Upcoming", f.role?.takeIf { it.isNotEmpty() }, if (f.inLibrary) "In this library" else null)
         .joinToString(" · ")
 
-/** The phone's person window: full screen, scrolling. Opening a title closes it. */
+/** The phone's person window: full screen, scrolling. Opening a title closes it. [scenes]: theirs in a video. */
 @Composable
-fun PhonePersonDialog(viewModel: MediaViewModel, cast: CreditInfo, onDismiss: () -> Unit) {
-    val (person, error) = rememberPerson(viewModel, cast.tmdbId)
-    fun open(kind: String, id: Int) { onDismiss(); viewModel.openLibraryTitle(kind, id) }
+fun PhonePersonDialog(viewModel: MediaViewModel, cast: CreditInfo, scenes: PersonScenes? = null, onDismiss: () -> Unit) {
+    val (person, error) = rememberPerson(viewModel, cast.tmdbId, scenes?.libraryId)
+    // From a player, titles open where its library shows title pages
+    val opens = scenes?.libraryId == null || scenes.openTitle != null
+    fun open(kind: String, id: Int) { onDismiss(); scenes?.openTitle?.invoke(kind, id) ?: viewModel.openLibraryTitle(kind, id) }
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
             Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -114,6 +116,17 @@ fun PhonePersonDialog(viewModel: MediaViewModel, cast: CreditInfo, onDismiss: ()
                         }
                     }
                 }
+                if (scenes != null && scenes.starts.isNotEmpty()) item(key = "scenes") { Column {
+                    Text("${scenes.heading} (${scenes.starts.size})", style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(bottom = 8.dp))
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(scenes.starts, key = { it }) { at ->
+                            SceneTile(viewModel, scenes, at, 136, Modifier.clickable { onDismiss(); scenes.play(at) }) {
+                                Text(it, style = MaterialTheme.typography.labelMedium)
+                            }
+                        }
+                    }
+                } }
                 val p = person ?: return@LazyColumn
                 p.biography?.takeIf { it.isNotEmpty() }?.let { bio ->
                     item(key = "bio") {
@@ -127,9 +140,9 @@ fun PhonePersonDialog(viewModel: MediaViewModel, cast: CreditInfo, onDismiss: ()
                         }
                     }
                 }
-                if (p.inLibrary.isNotEmpty()) {
+                if (p.inLibrary.isNotEmpty() && opens) {
                     item(key = "lib-head") {
-                        Text("In ${viewModel.libraryListing?.libraryName ?: "this library"} (${p.inLibrary.size})",
+                        Text("In ${viewModel.libraryListing?.libraryName?.takeIf { scenes?.libraryId == null } ?: "this library"} (${p.inLibrary.size})",
                             style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
                     }
                     item(key = "lib") {
@@ -151,7 +164,7 @@ fun PhonePersonDialog(viewModel: MediaViewModel, cast: CreditInfo, onDismiss: ()
                     }
                     items(p.filmography, key = { "film:${it.kind}:${it.tmdbId}" }) { f ->
                         Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp))
-                            .then(if (f.inLibrary) Modifier.clickable { open(f.kind, f.tmdbId) } else Modifier).padding(4.dp),
+                            .then(if (f.inLibrary && opens) Modifier.clickable { open(f.kind, f.tmdbId) } else Modifier).padding(4.dp),
                             horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                             Box(Modifier.width(40.dp).height(60.dp).clip(RoundedCornerShape(4.dp)).background(MaterialTheme.colorScheme.surfaceVariant)) {
                                 f.poster?.let { RemoteImage(it, Modifier.fillMaxSize()) }
@@ -159,7 +172,7 @@ fun PhonePersonDialog(viewModel: MediaViewModel, cast: CreditInfo, onDismiss: ()
                             Column(Modifier.weight(1f)) {
                                 Text(f.title + if (f.kind == "show") " (TV)" else "", fontWeight = FontWeight.SemiBold, maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
-                                    color = if (f.inLibrary) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
+                                    color = if (f.inLibrary && opens) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
                                 Text(filmLine(f), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }

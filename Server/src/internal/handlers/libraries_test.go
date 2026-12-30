@@ -125,6 +125,16 @@ func TestLibraryEndpoints(t *testing.T) {
 	if len(l.Missing) != 1 || l.Missing[0].Folder != b {
 		t.Errorf("missing %+v, want %s", l.Missing, b)
 	}
+	// Recognize actors: for movie and TV libraries only, and a change wakes the job
+	woken := 0
+	h.OnRecognizeChanged(func() { woken++ })
+	recognize := func(kind string) bool {
+		return call(h.UpdateLibrary, http.MethodPut, "/api/admin/libraries", map[string]any{"id": "m", "name": "Films",
+			"paths": config.Merged(a, b), "type": kind, "recognizeActors": true}).Libraries[0].RecognizeActors
+	}
+	if recognize("") || woken != 0 || !recognize("movie") || woken != 1 || !recognize("movie") || woken != 1 {
+		t.Errorf("recognize actors: woken %d", woken)
+	}
 	out = call(h.AddLibrary, http.MethodPost, "/api/admin/libraries", map[string]any{"name": "TV", "paths": config.Merged(filepath.Join(root, "tv")), "type": "tv"})
 	if len(out.Libraries) != 2 || out.Libraries[1].ID == "" || scans != 2 {
 		t.Fatalf("added %+v", out.Libraries)

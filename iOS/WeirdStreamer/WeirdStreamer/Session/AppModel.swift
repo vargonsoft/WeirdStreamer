@@ -1255,6 +1255,36 @@ final class AppModel {
         startPlaying(path, name: name, from: 0, file: nil)
     }
 
+    /// A movie title page's person: their scenes in its (first) file, nil for none.
+    func titleScenes(_ title: TitleDetail, person id: Int) async -> PersonScenes? {
+        guard title.kind == "movie", let file = title.files?.first, let client else { return nil }
+        let path = [("path", ServerClient.encodePath(file.path))]
+        guard let found: VideoScenes = try? await client.get("/api/media/scenes", query: path),
+              let person = found.people.first(where: { $0.id == id }) else { return nil }
+        let frames: TrickplayInfo? = try? await client.get("/api/media/trickplay", query: path)
+        return PersonScenes(heading: "Scenes in \(title.title)", starts: person.scenes, frames: frames?.frames ?? [],
+                            play: { [weak self] in self?.play(file.path, name: title.title, from: Double($0), ask: false) })
+    }
+
+    /// Whether the library `lib` shows title pages (Library view).
+    func opensTitlePages(_ lib: String) -> Bool {
+        guard let address = currentAddress else { return false }
+        return libraryTypes[lib] != nil && setting("library_mode_\(address)|\(lib)") != "false"
+    }
+
+    /// Leaves the player for a title's page in its library (a person's window over the player).
+    func jumpToTitle(_ lib: String, kind: String, id: Int) {
+        guard let address = currentAddress else { return }
+        playing = nil
+        openTitle = nil; openCollection = nil; openUserCollection = nil
+        enterLibrary(lib)
+        let subViewKey = "library_subview_\(address)|\(lib)"
+        if (setting(subViewKey) ?? "posters") != "posters" { setSetting(subViewKey, "posters") }
+        if path != lib { loadPath(lib) }
+        posterScrollTo = "\(kind):\(id)"
+        openLibraryTitle(kind: kind, tmdbId: id)
+    }
+
     func playLibraryFile(_ file: LibraryFile, title: String? = nil, fromStart: Bool = false) {
         play(file.path, name: title ?? file.name, from: fromStart ? 0 : resumeSeconds(file.path, file.playback))
     }

@@ -1,8 +1,9 @@
-# The Guide's extras that setup downloads (setup.sh guide, setup.ps1 -Guide): kind, the file's name, where
+# The extras that setup downloads (setup.sh guide and faces, setup.ps1 guide and faces): kind, the file's name, where
 # it comes from, and its SHA-256 (a file that doesn't match is thrown away). Tab-separated.
 #   voice: a Piper voice for the voice-overs (huggingface.co/rhasspy/piper-voices, MIT), into var/piper-voices
 #   music: a track for the Weather channel and the Guide channel's cards (Kevin MacLeod, incompetech.com,
 #          CC BY 4.0), into var/guide-music with a <track>.txt holding its credit line
+#   face:  the models that recognize actors (OpenCV Zoo: YuNet, MIT, and SFace, Apache 2.0), into var/face-models
 voice	en_US-ryan-high.onnx	https://huggingface.co/rhasspy/piper-voices/resolve/5ec43b186ef915a195d3ddbcfd9916e76c503c3f/en/en_US/ryan/high/en_US-ryan-high.onnx	b3990d7606e183ec8dbfba70a4607074f162de1a0c412e0180d1ff60bb154eca
 voice	en_US-ryan-high.onnx.json	https://huggingface.co/rhasspy/piper-voices/resolve/5ec43b186ef915a195d3ddbcfd9916e76c503c3f/en/en_US/ryan/high/en_US-ryan-high.onnx.json	c6d3b98f08315cb4bebf0d49d50fc4ff491b503c64b940cd3d5ca28543b48011
 voice	en_US-hfc_female-medium.onnx	https://huggingface.co/rhasspy/piper-voices/resolve/5ec43b186ef915a195d3ddbcfd9916e76c503c3f/en/en_US/hfc_female/medium/en_US-hfc_female-medium.onnx	5b3d6e36a33a1eb0e50b54900c229127e3059400885eb5e8f128ff04b31cd73c
@@ -27,3 +28,5 @@ music	Local Forecast.mp3	https://incompetech.com/music/royalty-free/mp3-royaltyf
 music	On the Ground.mp3	https://incompetech.com/music/royalty-free/mp3-royaltyfree/On%20the%20Ground.mp3	df899848714328fd6264153457488308f8d5160d76cc2e16f6a79510e33e86cb
 music	Smooth Lovin.mp3	https://incompetech.com/music/royalty-free/mp3-royaltyfree/Smooth%20Lovin.mp3	97f914222378859a81de72f4c117cd456604d3b106e2041d6bf01cacaaf8801a
 music	Wallpaper.mp3	https://incompetech.com/music/royalty-free/mp3-royaltyfree/Wallpaper.mp3	9fa810e5193c88f1b360537366f210f16c2588106d5292f0659e9957fa274f96
+face	yunet.onnx	https://github.com/opencv/opencv_zoo/raw/main/models/face_detection_yunet/face_detection_yunet_2023mar.onnx	8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4
+face	sface.onnx	https://github.com/opencv/opencv_zoo/raw/main/models/face_recognition_sface/face_recognition_sface_2021dec.onnx	0ba9fbfa01b5270c96627c4ef784da859931e02f04419c829e83484087c34e79

@@ -168,6 +168,21 @@ data class SyncedPlayback(
 
 data class PlaybackSync(@SerializedName("items") val items: List<SyncedPlayback>)
 
+/** Who's on screen when in a video (GET /api/media/scenes), in the cast's order. */
+data class VideoScenes(
+    @SerializedName("library_id") val libraryId: String = "",
+    @SerializedName("people") val people: List<ScenePerson> = emptyList()
+)
+
+data class ScenePerson(
+    @SerializedName("id") val id: Int,
+    @SerializedName("name") val name: String,
+    @SerializedName("character") val character: String? = null,
+    @SerializedName("photo") val photo: String? = null,
+    @SerializedName("times") val times: List<Int> = emptyList(), // seconds of the preview frames they're in
+    @SerializedName("scenes") val scenes: List<Int> = emptyList() // where each of their scenes starts
+)
+
 data class TrickplayFrame(
     @SerializedName("time") val time: Int,
     @SerializedName("url") val url: String
@@ -1269,6 +1284,7 @@ data class AdminLibrary(
     @SerializedName("showNewAdditions") val showNewAdditions: String = "",
     @SerializedName("showInGuide") val showInGuide: String = "",
     @SerializedName("guideFiller") val guideFiller: Boolean = false,
+    @SerializedName("recognizeActors") val recognizeActors: Boolean = false, // who's on screen (SceneCast.kt)
     @SerializedName("typed") val typed: Boolean = false, // a typed channel of the Guide uses it
     @SerializedName("missing") val missing: List<MissingFolder> = emptyList(),
     @SerializedName("hidden") val hidden: Int = 0,
@@ -1278,6 +1294,7 @@ data class AdminLibrary(
 data class AdminLibraries(
     @SerializedName("libraries") val libraries: List<AdminLibrary> = emptyList(),
     @SerializedName("groups") val groups: List<String> = emptyList(),
+    @SerializedName("faces_ready") val facesReady: Boolean = false, // the server can recognize actors
 )
 
 /** A library as Settings sends it (every field; [id] "" for a new one). */
@@ -1291,6 +1308,7 @@ data class LibrarySave(
     @SerializedName("showNewAdditions") val showNewAdditions: String,
     @SerializedName("showInGuide") val showInGuide: String,
     @SerializedName("guideFiller") val guideFiller: Boolean,
+    @SerializedName("recognizeActors") val recognizeActors: Boolean,
 )
 
 data class LibraryOrder(@SerializedName("ids") val ids: List<String>)

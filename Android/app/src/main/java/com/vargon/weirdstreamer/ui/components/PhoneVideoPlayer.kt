@@ -673,6 +673,8 @@ fun PhoneVideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -
             if (!viewModel.playAfterCredits(path, playbackPosition, segments.next)) onBack(path)
         }
     }
+    val scenes = if (isSmbSource || isDisc) null else rememberVideoScenes(viewModel, path)
+    var scenePerson by remember { mutableStateOf<com.vargon.weirdstreamer.api.models.ScenePerson?>(null) }
     val skip = if (isSmbSource || isDisc) null else rememberSkipPrompt(viewModel, path, playbackPosition, showControls, doSkip)
 
     LaunchedEffect(exoPlayer) {
@@ -1288,6 +1290,19 @@ fun PhoneVideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -
         if (showTiming && serverSubs != null) {
             PhoneSubtitleTiming(serverSubs.offsetMs, onShift = { serverSubs.shift(it) }, onClose = { showTiming = false },
                 modifier = Modifier.align(Alignment.TopCenter).padding(top = 24.dp, start = 12.dp, end = 12.dp))
+        }
+
+        // Who's on screen, while paused (SceneCast.kt); a tap opens them
+        if (scenes != null) {
+            val here = scenes.at(playbackPosition)
+            if (!isPlaying && !isBuffering && !playbackFailed && !inPip && skipper.hold == null && swipeIndicator == null && here.isNotEmpty())
+                PhoneSceneRow(viewModel, here, Modifier.align(Alignment.TopStart).padding(top = 76.dp, start = 16.dp, end = 16.dp)) { scenePerson = it }
+            scenePerson?.let { person ->
+                PhonePersonDialog(viewModel, person.credit(), playerScenes(viewModel, path, scenes, person, trickplayInfo?.frames.orEmpty(), onBack) {
+                    seekPlayer(it * 1000L)
+                    if (!skipper.play(true)) exoPlayer.play()
+                }, onDismiss = { scenePerson = null })
+            }
         }
 
         // Over the picture's lower right, above the controls when they show

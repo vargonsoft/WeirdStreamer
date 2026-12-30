@@ -221,7 +221,11 @@ fun VideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -> Uni
     var currentAspectRatio by remember { mutableStateOf<Float?>(null) }
     var toolbarFocusedButton by remember { mutableIntStateOf(0) }
     val hasAudioChoice = (choice?.audioTracks?.size ?: 0) > 1
-    val toolbarIds = toolbarButtons(isSmbSource, isDisc, hasAudioChoice)
+    // Who's on screen: shown while paused, and the toolbar's In this scene opens them
+    val scenes = if (isSmbSource || isDisc) null else rememberVideoScenes(viewModel, path)
+    var showSceneDialog by remember { mutableStateOf(false) }
+    var scenePerson by remember { mutableStateOf<com.vargon.weirdstreamer.api.models.ScenePerson?>(null) }
+    val toolbarIds = toolbarButtons(isSmbSource, isDisc, hasAudioChoice, scenes != null)
     var videoAspectRatio by remember { mutableFloatStateOf(16f / 9f) }
     var videoPaddingPx by remember { mutableIntStateOf(0) }
     
@@ -245,6 +249,7 @@ fun VideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -> Uni
             7 -> rotation = (rotation + 90f) % 360f
             8 -> showDiscDialog = true
             9 -> showAudioDialog = true
+            SCENE_BUTTON -> showSceneDialog = true
         }
     }
     var showDownloadDialog by remember { mutableStateOf(false) }
@@ -1005,7 +1010,11 @@ fun VideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -> Uni
                             else if (isTrickplayVisible) { isTrickplayVisible = false; selectedTrickplayIndex = -1; isSeekingSlider = true; updateInteraction(); true }
                             else if (isSeekingSlider) { isSeekingSlider = false; updateInteraction(); true }
                             else if (showControls) { showControls = false; lastControlsHideTime = System.currentTimeMillis(); true }
-                            else if (!showControls && !showZoomToolbar && !isZoomMode) { showZoomToolbar = true; isSeekingSlider = false; true }
+                            else if (!showControls && !showZoomToolbar && !isZoomMode) {
+                                // paused with people in the scene listed: they're the button it opens on
+                                if (isPaused && scenes?.at(playbackPosition)?.isNotEmpty() == true) toolbarFocusedButton = SCENE_BUTTON
+                                showZoomToolbar = true; isSeekingSlider = false; true
+                            }
                             else false
                         }
                         Key.DirectionCenter, Key.Enter -> {
@@ -1142,6 +1151,23 @@ fun VideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -> Uni
             TvSkipButton(prompt, Modifier.align(Alignment.BottomEnd)
                 .padding(end = 56.dp, bottom = if (showControls || showZoomToolbar) 210.dp else 64.dp))
         }
+        if (scenes != null) {
+            val here = scenes.at(playbackPosition)
+            if (isPaused && !isPlaying && skipper.hold == null && !isZoomMode && !isTrickplayVisible && here.isNotEmpty())
+                TvScenePanel(viewModel, here, Modifier.align(Alignment.TopEnd).padding(top = 40.dp, end = 48.dp))
+            if (showSceneDialog) TvSceneDialog(viewModel, here, onDismiss = { showSceneDialog = false }) {
+                showSceneDialog = false
+                scenePerson = it
+            }
+            scenePerson?.let { person ->
+                TvPersonDialog(viewModel, person.credit(), playerScenes(viewModel, path, scenes, person, trickplayInfo?.frames.orEmpty(), onBack) {
+                    showZoomToolbar = false
+                    seekToTrickplayTarget(it * 1000L)
+                    if (!skipper.play(true)) exoPlayer.play()
+                    isPaused = false
+                }, onDismiss = { scenePerson = null })
+            }
+        }
         SkipFeedbackOverlay(feedback = skipFeedback.takeIf { skipper.hold == null })
         SpeedFeedbackOverlay(speed = speedFeedback)
         SubtitleOverlay(serverSubs, position = subtitlePosition, fontSize = 26.sp,
@@ -1178,6 +1204,7 @@ fun VideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -> Uni
             isSmbSource = isSmbSource,
             isDisc = isDisc,
             hasAudioChoice = hasAudioChoice,
+            hasScenes = scenes != null,
             onButtonFocused = { toolbarFocusedButton = it },
             onButtonClicked = { pressToolbarButton(it) },
             modifier = Modifier.align(Alignment.BottomCenter)

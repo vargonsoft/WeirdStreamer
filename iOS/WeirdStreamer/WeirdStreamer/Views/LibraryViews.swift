@@ -233,7 +233,7 @@ struct TitleScreen: View {
                     GroupWatchedButton(files: title.files ?? [], label: "Mark All Watched")
                         .padding(.horizontal, 16).padding(.vertical, 4)
                 }
-                if let cast = title.cast, !cast.isEmpty { CastRow(cast: cast) }
+                if let cast = title.cast, !cast.isEmpty { CastRow(cast: cast, title: title) }
                 if isMovie {
                     let files = title.files ?? []
                     SectionHeader(text: files.count > 1 ? "Files" : "File")
@@ -343,14 +343,17 @@ struct CreditLine: View {
 }
 
 struct CastRow: View {
+    @Environment(AppModel.self) private var model
     let cast: [CreditInfo]
+    let title: TitleDetail
     @State private var opened: CreditInfo?   // a tap opens their window
+    @State private var scenes: PersonScenes? // their scenes in the movie
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             LazyHStack(alignment: .top, spacing: 12) {
                 ForEach(Array(cast.enumerated()), id: \.offset) { _, person in
-                    Button { if person.tmdbId != nil { opened = person } } label: {
+                    Button { if person.tmdbId != nil { scenes = nil; opened = person } } label: {
                     VStack(spacing: 2) {
                         ZStack {
                             Palette.raised
@@ -372,7 +375,8 @@ struct CastRow: View {
             .padding(.horizontal, 16).padding(.vertical, 12)
         }
         .sheet(item: Binding(get: { opened.map(PersonRef.init) }, set: { if $0 == nil { opened = nil } })) { ref in
-            PersonSheet(cast: ref.cast)
+            PersonSheet(cast: ref.cast, scenes: scenes)
+                .task { scenes = await model.titleScenes(title, person: ref.id) }
         }
     }
 }

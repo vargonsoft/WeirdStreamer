@@ -84,6 +84,7 @@ final class PlaybackModel {
     private(set) var duration: Double = 0
     private(set) var trickplay: [TrickplayFrame] = []
     private(set) var segments: MediaSegments?
+    private(set) var scenes: VideoScenes? // who's on screen when (nil: nobody recognised, a disc or a download)
     /// Started from My Playlist: the entry after it, asked for as it starts (a finished one leaves the list).
     private var playlistNext: ContinueItem?
     private var hasNext: Bool {
@@ -240,6 +241,11 @@ final class PlaybackModel {
             modeIndex = size
         }
         await open(at: request.startAt)
+        Task {
+            if let found: VideoScenes = try? await client.get("/api/media/scenes", query: [("path", encoded)]), !found.people.isEmpty {
+                scenes = found
+            }
+        }
         Task {
             if let info: TrickplayInfo = try? await client.get("/api/media/trickplay", query: [("path", encoded)]) {
                 trickplay = info.frames ?? []
@@ -644,6 +650,11 @@ final class PlaybackModel {
         }
     }
 
+    /// Plays on from a scene just picked, now or once its stream is here.
+    func playFromScene() {
+        if skip != nil { skip?.plays = true } else { player.rate = speeds[speedIndex] }
+    }
+
     /// Goes to `target` seconds: at once where the player has the video (all of a transcode so far is on the phone,
     /// HLSRelay). Anywhere else the video stops with the press and shows where it's going (`skip`).
     func seek(to target: Double) {
@@ -1044,6 +1055,7 @@ struct PlayerView: View {
     @State private var showSpeed = false
     @State private var showDisc = false
     @State private var showTiming = false
+    @State private var scenePerson: ScenePerson? // someone in the paused scene, their window open
     @State private var showSubtitleSearch = false
     @State private var deletingSubtitle: (key: String, label: String)? // a downloaded one, asked about
     @State private var subtitleDeleteError: String?
@@ -1217,6 +1229,17 @@ struct PlayerView: View {
                 PlayerPanel(onClose: { showDisc = false }) { discSheet }
             }
 
+            // Who's on screen, while paused; a tap opens their window (over the player, as the panels above).
+            if let scenes = playback.scenes {
+                let here = scenes.at(playback.position)
+                if !playback.isPlaying, !playback.isBuffering, playback.skip == nil, playback.failure == nil, playback.position > 0,
+                   openMenu == nil, !showSpeed, !here.isEmpty {
+                    SceneRow(people: here) { scenePerson = $0 }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                        .padding(.top, showControls ? 88 : 24).padding(.horizontal, 16)
+                }
+            }
+
             if let skip = playback.skipPrompt {
                 Button {
                     if skip.goesOn {
@@ -1232,6 +1255,15 @@ struct PlayerView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
                 .padding(.trailing, 20)
                 .padding(.bottom, showControls ? 150 : 40)
+            }
+
+            if let person = scenePerson, let scenes = playback.scenes {
+                PersonSheet(cast: person.credit, scenes: PersonScenes(
+                    heading: "Scenes in this video", starts: person.scenes, frames: playback.trickplay,
+                    play: { playback.seek(to: Double($0)); playback.playFromScene() }, libraryId: scenes.libraryId,
+                    openTitle: model.opensTitlePages(scenes.libraryId) ? { model.jumpToTitle(scenes.libraryId, kind: $0, id: $1) } : nil),
+                    onClose: { scenePerson = nil; touch() })
+                    .id(person.id)
             }
         }
         .statusBarHidden(!showControls)

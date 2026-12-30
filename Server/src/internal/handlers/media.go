@@ -45,6 +45,7 @@ type MediaHandler struct {
 	pruner             *media.Pruner          // nil until StartCleanup
 	trickplay          *media.TrickplayJob    // nil until StartTrickplay
 	assCache           *media.AssJob          // nil until StartAssCache
+	faces              *media.FacesJob        // nil until StartFaces
 	musicMatcher       *metadata.MusicMatcher // nil until StartMusicMatching
 	repairs            *media.RepairJob       // nil until StartRepairs
 	afterScan          []func()               // run after each scan (the Guide's planner)
@@ -1060,6 +1061,7 @@ func (h *MediaHandler) scan() {
 	if h.assCache != nil {
 		h.assCache.Wake() // and their styled subtitle tracks
 	}
+	h.WakeFaces() // and who's on screen
 	if h.repairs != nil {
 		h.repairs.Wake() // and whether they're damaged
 	}

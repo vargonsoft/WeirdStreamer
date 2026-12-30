@@ -63,6 +63,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -249,7 +250,7 @@ fun PhoneTitleScreen(viewModel: MediaViewModel, title: TitleDetail) {
         // A show's watched buttons are above its seasons, as on the TV.
         if (title.kind == "movie" || !title.files.isNullOrEmpty()) item(key = "watched") { PhoneTitleWatched(viewModel, title) }
         title.cast?.takeIf { it.isNotEmpty() }?.let { cast ->
-            item(key = "cast") { PhoneCastRow(viewModel, cast) }
+            item(key = "cast") { PhoneCastRow(viewModel, title, cast) }
         }
         // Movie libraries list files, also for a title matched to a TV show (a TV movie).
         if (title.kind == "movie" || !title.files.isNullOrEmpty()) {
@@ -377,10 +378,13 @@ private fun PhoneCreditLine(label: String, people: List<CreditInfo>) {
 }
 
 @Composable
-private fun PhoneCastRow(viewModel: MediaViewModel, cast: List<CreditInfo>) {
+private fun PhoneCastRow(viewModel: MediaViewModel, title: TitleDetail, cast: List<CreditInfo>) {
     // A tap opens a person's window
     var opened by remember { mutableStateOf<CreditInfo?>(null) }
-    opened?.let { PhonePersonDialog(viewModel, it, onDismiss = { opened = null }) }
+    opened?.let { person ->
+        val scenes by produceState<PersonScenes?>(null, person) { value = titleScenes(viewModel, title, person.tmdbId) }
+        PhonePersonDialog(viewModel, person, scenes, onDismiss = { opened = null })
+    }
     LazyRow(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)

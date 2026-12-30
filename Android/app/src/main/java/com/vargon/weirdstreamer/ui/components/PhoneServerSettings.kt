@@ -245,6 +245,7 @@ fun ServerSettingsTab(server: ServerRepository, onPlay: (path: String, name: Str
                         if (l.type == "movie" || l.type == "tv") LibrarySummaryRow("Guide") {
                             Text(if (l.typed) "In Typed channels" else optionLabel(libraryRowModes, l.showInGuide.ifEmpty { "off" }), style = MaterialTheme.typography.bodyMedium)
                         }
+                        if (l.recognizeActors) LibrarySummaryRow("Recognize Actors") { Text("On", style = MaterialTheme.typography.bodyMedium) }
                         if (l.guideFiller) LibrarySummaryRow("Guide Filler") { Text("On", style = MaterialTheme.typography.bodyMedium) }
                     }
                 }
@@ -1174,6 +1175,13 @@ private fun PhoneLibraryDialog(libs: LibrariesModel, e: LibraryEdit, groupNames:
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Switch(checked = e.guideFiller, onCheckedChange = { e.guideFiller = it })
+                }
+                if (e.hasCast) Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Recognize actors")
+                        Text(recognizeActorsNote(libs.facesReady), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Switch(checked = e.recognizeActors, onCheckedChange = { e.recognizeActors = it }, enabled = libs.facesReady || e.recognizeActors)
                 }
                 Message(libs.dialogMessage?.first, libs.dialogMessage?.second ?: false)
                 if (now != null) TextButton(onClick = { removing = true }) {

@@ -148,13 +148,17 @@ fun PlayerControlsProgress(
 }
 
 // The toolbar's buttons, in order: Left and Right move through this list (ids aren't in order).
-fun toolbarButtons(isSmbSource: Boolean, isDisc: Boolean, hasAudioChoice: Boolean): List<Int> = buildList {
+fun toolbarButtons(isSmbSource: Boolean, isDisc: Boolean, hasAudioChoice: Boolean, hasScenes: Boolean = false): List<Int> = buildList {
+    if (hasScenes) add(SCENE_BUTTON)
     if (!isSmbSource) add(0) // Transcode
     addAll(listOf(1, 2, 3, 4, 5, 6))
     if (hasAudioChoice && !isDisc) add(9) // Audio
     add(7)
     if (isDisc) add(8) // Disc: chapters, angles, tracks, titles
 }
+
+/** In this scene: who's on screen (SceneCast.kt), for a video whose actors were recognized. */
+const val SCENE_BUTTON = 11
 
 // The button beside id in the toolbar (step -1 left, +1 right), staying at the ends.
 fun toolbarStep(buttons: List<Int>, id: Int, step: Int): Int {
@@ -173,6 +177,7 @@ fun PlayerZoomToolbar(
     isSmbSource: Boolean,
     isDisc: Boolean = false,
     hasAudioChoice: Boolean = false, // a file with more than one audio track (a disc's are in its dialog)
+    hasScenes: Boolean = false,
     onButtonFocused: (Int) -> Unit,
     onButtonClicked: (Int) -> Unit,
     modifier: Modifier = Modifier
@@ -191,7 +196,7 @@ fun PlayerZoomToolbar(
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            val buttons = toolbarButtons(isSmbSource, isDisc, hasAudioChoice)
+            val buttons = toolbarButtons(isSmbSource, isDisc, hasAudioChoice, hasScenes)
 
             buttons.forEach { id ->
                 val isFocused = toolbarFocusedButton == id
@@ -201,7 +206,8 @@ fun PlayerZoomToolbar(
                     currentTranscodeModeName = currentTranscodeModeName,
                     currentAspectRatioName = currentAspectRatioName,
                     onFocused = { onButtonFocused(id) },
-                    onClick = { onButtonClicked(id) }
+                    onClick = { onButtonClicked(id) },
+                    width = if (buttons.size > 9) 84.dp else 92.dp // ten fit too
                 )
                 if (id != buttons.last()) Spacer(modifier = Modifier.width(8.dp))
             }
@@ -242,6 +248,7 @@ fun ToolbarButton(
             7 -> Icons.AutoMirrored.Filled.RotateRight
             8 -> Icons.Default.Album
             9 -> Icons.Default.Audiotrack
+            SCENE_BUTTON -> Icons.Default.People
             10 -> Icons.Default.OpenInNew // the Guide's Jump to Original
             else -> Icons.Default.QuestionMark
         }
@@ -257,6 +264,7 @@ fun ToolbarButton(
             7 -> "Rotate"
             8 -> "Disc"
             9 -> "Audio"
+            SCENE_BUTTON -> "In this scene"
             10 -> "Jump to Original"
             else -> ""
         }

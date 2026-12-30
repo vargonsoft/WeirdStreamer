@@ -23,6 +23,7 @@ func (db *DB) MoveFile(oldDisk, oldClient, newClient string) error {
 	}
 	for _, q := range []string{
 		`UPDATE OR REPLACE segments SET path = ? WHERE path = ?`,
+		`UPDATE OR REPLACE actor_scenes SET path = ? WHERE path = ?`,
 		`UPDATE OR REPLACE subtitle_offsets SET path = ? WHERE path = ?`,
 		`UPDATE OR REPLACE episode_overrides SET file_path = ? WHERE file_path = ?`,
 	} {

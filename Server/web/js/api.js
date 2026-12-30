@@ -298,6 +298,11 @@ class MediaAPI {
 
     // A video's intro and credits ({ intro, credits, auto_skip, show_id, next }).
     // playlist: played from My Playlist, whose next entry is then the reply's `next`.
+    // Who's on screen when: {library_id, people: [{id, name, character, photo, times, scenes}]}.
+    async getScenes(path) {
+        return this.request(`/api/media/scenes?path=${encodeURIComponent(this.encodePath(path))}`);
+    }
+
     async getSegments(path, playlist = false) {
         return this.request(`/api/media/segments?path=${encodeURIComponent(this.encodePath(path))}${playlist ? '&playlist=1' : ''}`);
     }

@@ -952,6 +952,17 @@ class MediaViewModel(application: Application) : AndroidViewModel(application) {
         repo.libraryTypeFor(libraryId) != null &&
             (libraryModeMap[key] ?: libraryModeCache.getOrPut(key) { credentialManager.isLibraryMode(key) })
 
+    /** Whether the library [libraryId] of the server open shows title pages (Library view). */
+    fun opensTitlePages(libraryId: String): Boolean {
+        val source = currentSource ?: return false
+        return libraryId.isNotEmpty() && showsPosters(serverRepository ?: return false, libraryId, "${source.serverAddress}|$libraryId")
+    }
+
+    /** Opens a title's page in its library, from a player that has just closed (a person's window there). */
+    fun jumpToTitle(libraryId: String, kind: String, tmdbId: Int) = jumpToContinue(ContinueItem(
+        path = "$libraryId/", name = "", libraryId = libraryId,
+        metadata = com.vargon.weirdstreamer.api.models.ContinueMetadata(kind = if (kind == "show") "episode" else kind, tmdbId = tmdbId)))
+
     /** The episode a title page opened by Jump to Episode starts on (its client path), taken once. */
     private var titleFocus: String? = null
 
@@ -1022,7 +1033,7 @@ class MediaViewModel(application: Application) : AndroidViewModel(application) {
                 libraryReturn = LibraryReturn(libraryId, tileKey, index, 0)
             }
             if (title != null) {
-                titleFocus = clientPath
+                titleFocus = clientPath.takeIf { !it.endsWith("/") } // (jumpToTitle's names no file)
                 openLibraryTitle(title.first, title.second)
             }
         }
@@ -1256,6 +1267,12 @@ class MediaViewModel(application: Application) : AndroidViewModel(application) {
         return repo.segments(original, playlist = listed).also { if (listed && playlistPlaying == original) playlistNext = it?.next }
     }
 
+    /** Who's on screen when in the video playing from the server at [path] (SceneCast.kt); null for a download. */
+    suspend fun scenesFor(path: String): com.vargon.weirdstreamer.api.models.VideoScenes? {
+        if (path.startsWith("file://") || path.startsWith("smb://")) return null
+        return serverRepository?.scenes(getFileItemForPath(path)?.originalPath ?: return null)
+    }
+
     /**
      * Skip Credits: this video counts as finished, then the next plays (the queue's, else the
      * show's next episode). False when there's none, for the player to close. One played from the
@@ -1377,6 +1394,14 @@ class MediaViewModel(application: Application) : AndroidViewModel(application) {
             playbackQueue = playbackQueue.map { q -> fileList.firstOrNull { it.path == q.path } ?: q }
             loadContinueWatching()
         }
+    }
+
+    /** Plays a title's file from [atMs] (one of a person's scenes). */
+    fun playLibraryFileAt(file: LibraryFile, queue: List<LibraryFile>, atMs: Long) {
+        val repo = serverRepository ?: return
+        playbackQueue = queue.map { repo.fileItemFor(it) }
+        playVideo(repo.fileItemFor(file).path, ask = false)
+        playbackStartMs = atMs
     }
 
     fun playLibraryFile(file: LibraryFile, queue: List<LibraryFile>, fromStart: Boolean = false) {

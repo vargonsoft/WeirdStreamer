@@ -21,6 +21,7 @@ type ConfigHandler struct {
 	db       *database.DB
 	onUpdate func()
 	scan     func()
+	faces    func() // a library starts or stops recognizing actors
 }
 
 // OnUpdate registers a callback run after the configuration is saved and reloaded.

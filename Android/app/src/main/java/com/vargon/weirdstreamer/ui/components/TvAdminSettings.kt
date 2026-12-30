@@ -610,6 +610,13 @@ private fun TvLibraryDialog(libs: LibrariesModel, e: LibraryEdit, groupNames: Li
             e.guideFiller = !e.guideFiller; libs.saveSoon(e)
         }
         TvNote("Use for Guide Filler: videos of 15 minutes or less from this library fill gaps between Guide programs.")
+        if (e.hasCast) {
+            if (libs.facesReady || e.recognizeActors)
+                TvValueRow("Recognize actors", if (e.recognizeActors) "On" else "Off", onStep = { e.recognizeActors = !e.recognizeActors; libs.saveSoon(e) }) {
+                    e.recognizeActors = !e.recognizeActors; libs.saveSoon(e)
+                }
+            TvNote("Recognize actors: ${recognizeActorsNote(libs.facesReady)}")
+        }
         Text("Groups that can see it", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 8.dp))
         if (groupNames.isEmpty()) TvNote("None defined: add one under Groups.")

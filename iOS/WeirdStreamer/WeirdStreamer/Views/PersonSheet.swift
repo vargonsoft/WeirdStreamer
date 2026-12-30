@@ -7,6 +7,8 @@ struct PersonSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     let cast: CreditInfo
+    var scenes: PersonScenes?       // theirs in a video
+    var onClose: (() -> Void)?      // over the player, which it isn't a sheet of
     @State private var person: PersonDetail?
     @State private var error: String?
     @State private var wholeBio = false
@@ -32,6 +34,27 @@ struct PersonSheet: View {
                             }
                         }
                     }
+                    if let scenes, !scenes.starts.isEmpty {
+                        Text("\(scenes.heading) (\(scenes.starts.count))").font(.headline).foregroundStyle(Palette.accent)
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            LazyHStack(spacing: 8) {
+                                ForEach(scenes.starts, id: \.self) { at in
+                                    Button { close(); scenes.play(at) } label: {
+                                        VStack(spacing: 4) {
+                                            ZStack {
+                                                Palette.raised
+                                                RemoteImage(relative: scenes.frame(at))
+                                            }
+                                            .frame(width: 136, height: 76)
+                                            .clipShape(RoundedRectangle(cornerRadius: 6))
+                                            Text(sceneClock(at)).font(.caption)
+                                        }
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                        }
+                    }
                     if let person {
                         if let bio = person.biography, !bio.isEmpty {
                             Button { wholeBio.toggle() } label: {
@@ -42,8 +65,8 @@ struct PersonSheet: View {
                             }
                             .buttonStyle(.plain)
                         }
-                        if !person.inLibrary.isEmpty {
-                            Text("In \(model.libraryListing?.libraryName ?? "this library") (\(person.inLibrary.count))")
+                        if !person.inLibrary.isEmpty && opens {
+                            Text("In \((scenes?.libraryId == nil ? model.libraryListing?.libraryName : nil) ?? "this library") (\(person.inLibrary.count))")
                                 .font(.headline).foregroundStyle(Palette.accent)
                             ScrollView(.horizontal, showsIndicators: false) {
                                 LazyHStack(alignment: .top, spacing: 12) {
@@ -61,7 +84,7 @@ struct PersonSheet: View {
                             Text("Filmography (\(person.filmography.count))").font(.headline).foregroundStyle(Palette.accent)
                             LazyVStack(alignment: .leading, spacing: 6) {
                                 ForEach(person.filmography) { f in
-                                    let here = f.inLibrary == true
+                                    let here = f.inLibrary == true && opens
                                     Button { if here { open(f.kind, f.tmdbId) } } label: {
                                         HStack(spacing: 12) {
                                             ZStack {
@@ -91,13 +114,25 @@ struct PersonSheet: View {
             .background(Palette.background)
             .navigationTitle(cast.name)
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { close() } } }
         }
         .task { await load() }
     }
 
+    /// From a player, titles open where its library shows title pages.
+    private var opens: Bool { scenes?.libraryId == nil || scenes?.openTitle != nil }
+
+    /// "1:18:50", "2:10"
+    private func sceneClock(_ s: Int) -> String {
+        s >= 3600 ? String(format: "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60) : String(format: "%d:%02d", s / 60, s % 60)
+    }
+
+    private func close() {
+        if let onClose { onClose() } else { dismiss() }
+    }
+
     private func load() async {
-        guard let client = model.client, let lib = model.currentLibraryId, let id = cast.tmdbId else { return }
+        guard let client = model.client, let lib = scenes?.libraryId ?? model.currentLibraryId, let id = cast.tmdbId else { return }
         do {
             person = try await client.get("/api/library/person", query: [("lib", lib), ("id", String(id))])
         } catch {
@@ -106,8 +141,8 @@ struct PersonSheet: View {
     }
 
     private func open(_ kind: String, _ id: Int) {
-        dismiss()
-        model.openLibraryTitle(kind: kind, tmdbId: id)
+        close()
+        if let openTitle = scenes?.openTitle { openTitle(kind, id) } else { model.openLibraryTitle(kind: kind, tmdbId: id) }
     }
 
     /// "Born": "April 4, 1965 (age 61)", and the rest of their facts.

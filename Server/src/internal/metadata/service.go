@@ -25,7 +25,7 @@ const (
 	retryNotFound       = 7 * 24 * time.Hour
 	retryError          = time.Hour
 	refreshDetails      = 30 * 24 * time.Hour
-	headshotsPerCredits = 10
+	headshotsPerCredits = 20 // the whole cast's: actors are recognised by them too (media/faces.go)
 	castPerTitle        = 20
 	guestsPerEpisode    = 10
 )

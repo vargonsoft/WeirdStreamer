@@ -152,6 +152,7 @@ func printUsage() {
 	fmt.Println("  wscli config set-subset-command <command>                - Set media.subsetCommand (\"\" for the default)")
 	fmt.Println("  wscli config set-piper <command> <voices folder>         - Set guide.piperCommand and piperVoices for")
 	fmt.Println("                                                             Guide voice-overs (\"\" \"\" for none)")
+	fmt.Println("  wscli config set-faces <python> <models folder>          - Set media.facesCommand and facesModels, for recognizing actors")
 	fmt.Println("  wscli config set-guide-music <folder>                    - Set guide.musicPath (\"\" for the default)")
 	fmt.Println("  wscli server restart [--force]                           - Restart the server running here (no root needed;")
 	fmt.Println("                                                             --force even while someone is watching)")
@@ -482,6 +483,18 @@ func handleConfigCommand(args []string) {
 			log.Fatalf("Failed to save config: %v", err)
 		}
 		fmt.Printf("Set guide.piperCommand to %q and guide.piperVoices to %q\n", args[1], args[2])
+
+	case "set-faces":
+		// Recognizing actors: a Python with OpenCV and the face models (setup.sh's faces step sets them)
+		if len(args) != 3 {
+			fmt.Println("Usage: wscli config set-faces <python> <models folder>")
+			os.Exit(1)
+		}
+		config.GlobalConfig.Media.FacesCommand, config.GlobalConfig.Media.FacesModels = args[1], args[2]
+		if err := config.Save(config.Path(), config.GlobalConfig); err != nil {
+			log.Fatalf("Failed to save config: %v", err)
+		}
+		fmt.Printf("Set media.facesCommand to %q and media.facesModels to %q\n", args[1], args[2])
 
 	case "set-guide-music":
 		if len(args) != 2 {

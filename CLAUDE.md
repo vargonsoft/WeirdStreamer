@@ -259,6 +259,7 @@ venv: apt's `python3-venv` offered; on Windows a real Python found by its `sys.e
 Python 3.12, and the Visual C++ runtime onnxruntime needs, `Microsoft.VCRedist.2015+.x64`), Ryan's and HFC Female's voices (pinned to a piper-voices commit) in `var/piper-voices`, and the
 20 tracks with their credit lines in `var/guide-music`; then `wscli config set-piper` and `set-guide-music`
 write config.yml. Run alone, it restarts a service of this folder's server (asking while someone watches).
+Its faces step (`faces_setup`, `Step-Faces`; see Actors on screen) works the same way.
 `setup.sh upgrade [--check]` installs the latest
 GitHub release over the package (`release_repo`, `WEIRDSTREAMER_REPO`): the tag from where `/releases/latest`
 redirects, this platform's tarball checked against SHA256SUMS, unpacked in `.upgrade/` and moved into place
@@ -788,6 +789,25 @@ destination that isn't connected, or a failed install, makes it exit non-zero.
   stored title credits can be opened. The web's policy allows images from `https://image.tmdb.org` for these
   and the Fix dialog's search results. Clients: web `openPersonDialog`, phone `PhonePersonDialog` and TV
   `TvPersonDialog` (`PersonDialogs.kt`, `TvPersonDialog.kt`), iPhone `PersonSheet`.
+- **Actors on screen** (movie and TV libraries with `recognizeActors`, off by default; "Recognize actors" in a
+  library's settings): the "Actors on screen" job (`media/faces.go`, id `faces`; 5 minutes after start, after scans, when
+  a library's setting changes, every 6 hours) matches the faces in a video's trickplay frames (nothing else is read, no
+  picture is kept) with its title's cast photos (`handlers/scenes.go` `castOf`; the whole stored cast's, up to 20,
+  `headshotsPerCredits`), and stores who's in which frame in `actor_scenes` (`database/scenes.go`: by client path, people
+  as JSON, `source` a hash of the version, frames and photos, so a change is done again). Never discs, nor anyone but
+  the title's listed cast. Turning it off for a library forgets its videos'. The matching is `media/faces.py`
+  (embedded), run by `media.facesCommand`, a Python with OpenCV (YuNet finds faces, SFace compares them; the models in
+  `media.facesModels`), JSON in and out: a clear match (over 0.42, 0.1 ahead of the next) names a face; a plain one (0.363)
+  only someone clearly matched elsewhere in the video; then faces like named ones, twice. In a trial of six films under
+  1% of the names were decoys' (actors not in the film), two thirds of close-ups got a name and few small faces did.
+  Without `facesCommand` at startup the job is off until a restart (`faces_ready` in `/api/admin/libraries`).
+  Installed by `setup.sh faces [--check]` / `setup.cmd faces [-Check]` (OpenCV, pinned, in `var/faces`, the models in
+  `var/face-models` from `guide-extras.tsv`), which runs `wscli config set-faces`.
+  `GET /api/media/scenes?path=` gives `library_id` and `people` in cast order (`times`, the frames' seconds; `scenes`,
+  where each scene starts, a minute apart). While paused, every player lists those with a time within 12 s; each opens
+  their person window, with their scenes in the video first (a movie's title page has them too): picking one plays from
+  there. Clients: web `js/scenes.js`, Android `SceneCast.kt` (the TV's list is only to read: Down opens the toolbar on In
+  this scene, `SCENE_BUTTON`), iPhone `Views/SceneCast.swift`.
 - **Collections** (movie libraries, admins make them; `database/collections.go`): a name, an optional description
   and the library's titles (by kind and TMDB ID, `user_collections` / `user_collection_titles` in the media
   database), seen by everyone who sees the library and changed only by admins. `GET /api/library` gives

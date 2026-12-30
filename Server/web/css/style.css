@@ -3854,6 +3854,40 @@ body.has-az #main-screen .content { padding-right: 28px; }
     bottom: 110px;
 }
 
+/* Who's in this scene, over the paused picture's upper left (scenes.js) */
+.player-scene {
+    position: absolute;
+    left: 16px;
+    top: 16px;
+    z-index: 5;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    max-width: min(320px, 60%);
+    max-height: calc(100% - 32px);
+    overflow-y: auto;
+    padding: 12px;
+    border-radius: 12px;
+    background: rgba(0, 0, 0, 0.7);
+    color: #fff;
+}
+.player-scene[hidden] { display: none; }
+#player-modal .modal-content:fullscreen .player-scene { max-height: 70%; }
+.player-scene-title { padding: 0 6px 4px; font-size: 13px; opacity: 0.8; }
+.player-scene-person { display: flex; align-items: center; gap: 12px; padding: 6px; border: none; border-radius: 8px;
+    background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.player-scene-person:hover, .player-scene-person:focus-visible { background: rgba(255, 255, 255, 0.18); }
+.player-scene-person .cast-face { flex: 0 0 48px; width: 48px; height: 48px; margin: 0; font-size: 18px; }
+.player-scene-text { display: flex; flex-direction: column; min-width: 0; }
+.player-scene-text span { font-size: 13px; opacity: 0.8; }
+
+/* A person's scenes in a video, in their window */
+.person-scenes { display: flex; gap: 10px; overflow-x: auto; padding: 4px; }
+.person-scene { flex: 0 0 150px; padding: 0 0 4px; border: none; border-radius: 8px; overflow: hidden;
+    background: var(--placeholder-bg); color: inherit; font: inherit; font-size: 13px; cursor: pointer; }
+.person-scene img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; margin-bottom: 4px; }
+.person-scene:hover, .person-scene:focus-visible { outline: 3px solid var(--primary-color); }
+
 /* Auto Skip, beside a show's watched buttons */
 .auto-skip {
     display: inline-flex;

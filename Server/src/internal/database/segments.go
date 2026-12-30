@@ -355,7 +355,7 @@ func (db *DB) ForgetMedia(files []GoneFile) error {
 			continue
 		}
 		for _, q := range []string{`DELETE FROM segments WHERE path = ?`, `DELETE FROM dvd_discs WHERE path = ?`,
-			`DELETE FROM subtitle_offsets WHERE path = ?`} {
+			`DELETE FROM subtitle_offsets WHERE path = ?`, `DELETE FROM actor_scenes WHERE path = ?`} {
 			if _, err := tx.Exec(q, f.Key); err != nil {
 				return err
 			}

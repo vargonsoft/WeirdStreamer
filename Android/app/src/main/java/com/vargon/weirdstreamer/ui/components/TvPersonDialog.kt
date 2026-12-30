@@ -52,10 +52,13 @@ import com.vargon.weirdstreamer.api.models.CreditInfo
  * filmography as rows (those in the library open too). Back closes it.
  */
 @Composable
-fun TvPersonDialog(viewModel: MediaViewModel, cast: CreditInfo, onDismiss: () -> Unit) {
-    val (person, error) = rememberPerson(viewModel, cast.tmdbId)
+fun TvPersonDialog(viewModel: MediaViewModel, cast: CreditInfo, scenes: PersonScenes? = null, onDismiss: () -> Unit) {
+    val (person, error) = rememberPerson(viewModel, cast.tmdbId, scenes?.libraryId)
+    // Their scenes in a video come first. From a player, titles open where its library shows title pages.
+    val starts = scenes?.starts.orEmpty()
+    val opens = scenes?.libraryId == null || scenes.openTitle != null
     val first = remember { FocusRequester() }
-    fun open(kind: String, id: Int) { onDismiss(); viewModel.openLibraryTitle(kind, id) }
+    fun open(kind: String, id: Int) { onDismiss(); scenes?.openTitle?.invoke(kind, id) ?: viewModel.openLibraryTitle(kind, id) }
     val list = androidx.compose.foundation.lazy.rememberLazyListState()
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     LaunchedEffect(person != null) {
@@ -83,9 +86,26 @@ fun TvPersonDialog(viewModel: MediaViewModel, cast: CreditInfo, onDismiss: () ->
         }
         val p = person ?: return@TvDialogFrame
         LazyColumn(Modifier.heightIn(max = 520.dp), state = list) {
-            if (p.inLibrary.isNotEmpty()) {
+            if (scenes != null && starts.isNotEmpty()) {
+                item(key = "scenes-head") { TvSectionTitle("${scenes.heading} (${starts.size})") }
+                item(key = "scenes") {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = FocusBleed, vertical = 8.dp),
+                        modifier = Modifier.focusBleed().onFocusChanged {
+                            if (it.hasFocus) scope.launch { list.animateScrollToItem(0) }
+                        }) {
+                        itemsIndexed(starts, key = { _, at -> at }) { i, at ->
+                            SceneTile(viewModel, scenes, at, 168, Modifier
+                                .then(if (i == 0) Modifier.focusRequester(first) else Modifier)
+                                .tvClickable(shape = RoundedCornerShape(8.dp), focusedScale = 1.05f, borderWidth = 2.dp,
+                                    onClick = { onDismiss(); scenes.play(at) }).padding(4.dp)) { Text(it, style = MaterialTheme.typography.labelMedium) }
+                        }
+                    }
+                }
+            }
+            if (p.inLibrary.isNotEmpty() && opens) {
                 item(key = "lib-head") {
-                    TvSectionTitle("In ${viewModel.libraryListing?.libraryName ?: "this library"} (${p.inLibrary.size})")
+                    TvSectionTitle("In ${viewModel.libraryListing?.libraryName?.takeIf { scenes?.libraryId == null } ?: "this library"} (${p.inLibrary.size})")
                 }
                 item(key = "lib") {
                     Column {
@@ -94,14 +114,14 @@ fun TvPersonDialog(viewModel: MediaViewModel, cast: CreditInfo, onDismiss: () ->
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp),
                             contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = FocusBleed, vertical = 10.dp),
                             modifier = Modifier.focusBleed().onFocusChanged {
-                                if (it.hasFocus) scope.launch { list.animateScrollToItem(0) }
+                                if (it.hasFocus) scope.launch { list.animateScrollToItem(if (starts.isEmpty()) 0 else 2) }
                             }) {
                             itemsIndexed(p.inLibrary, key = { _, t -> "${t.kind}:${t.tmdbId}" }) { i, t ->
                                 Box(Modifier.width(120.dp)) {
                                     PosterTile(title = t.title, subtitle = listOfNotNull(t.year?.toString(), t.role).joinToString(" · "),
                                         posterUrl = viewModel.serverUrl(t.poster), placeholder = Icons.Default.Movie,
                                         progress = t.progress.toFloat(), watched = t.allWatched,
-                                        modifier = if (i == 0) Modifier.focusRequester(first) else Modifier) { open(t.kind, t.tmdbId) }
+                                        modifier = if (i == 0 && starts.isEmpty()) Modifier.focusRequester(first) else Modifier) { open(t.kind, t.tmdbId) }
                                 }
                             }
                         }
@@ -111,8 +131,8 @@ fun TvPersonDialog(viewModel: MediaViewModel, cast: CreditInfo, onDismiss: () ->
             if (p.filmography.isNotEmpty()) {
                 item(key = "films-head") { TvSectionTitle("Filmography (${p.filmography.size})") }
                 itemsIndexed(p.filmography, key = { _, f -> "film:${f.kind}:${f.tmdbId}" }) { i, f ->
-                    TvFilmRow(viewModel, f, focus = if (i == 0 && p.inLibrary.isEmpty()) first else null) {
-                        if (f.inLibrary) open(f.kind, f.tmdbId)
+                    TvFilmRow(viewModel, f, focus = if (i == 0 && starts.isEmpty() && (p.inLibrary.isEmpty() || !opens)) first else null) {
+                        if (f.inLibrary && opens) open(f.kind, f.tmdbId)
                     }
                 }
             }

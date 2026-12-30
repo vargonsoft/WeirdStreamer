@@ -2712,11 +2712,13 @@ async function loadSegments(p) {
             showPlayerTitle(p, segments.metadata);
         }
     } catch (e) { /* no Skip button */ }
+    loadScenes(p);
     const mark = document.getElementById('player-mark-label');
     if (mark) mark.hidden = !canFixMatches();
 }
 
 function updateSkipButton() {
+    updateScenePeople();
     const p = player, btn = document.getElementById('player-skip');
     const s = p && p.segments;
     const t = s ? playerPosition() : 0;
@@ -3242,6 +3244,7 @@ function showPlayerNote(text, ms = 4000) {
 }
 
 function updatePlayerButtons() {
+    updateScenePeople();
     setIcon('player-play', (skipHold ? !skipHold.plays : videoPlayer.paused) ? 'play' : 'pause');
     setIcon('player-mute', videoPlayer.muted || videoPlayer.volume === 0 ? 'volumeOff' : 'volumeUp');
     setIcon('player-fullscreen', document.fullscreenElement ? 'fullscreenExit' : 'fullscreen');
@@ -3359,6 +3362,7 @@ function setupPlayerControls() {
         const target = e.target instanceof Element ? e.target : document.body;
         if (target.matches('input, select, textarea') && e.key !== ' ') return;
         if (target.matches('select, textarea, button')) return;
+        if (document.querySelector('.person-dialog')) return; // a person's window is open over the player
         const key = e.key.toLowerCase();
         if (key === ' ' || key === 'k') togglePlay();
         else if (key === 'arrowleft') seekTo(playerPosition() - 10);
@@ -3820,7 +3824,9 @@ const libraries = { list: [], editing: null, folders: [] };
 
 async function loadLibraries() {
     try {
-        libraries.list = (await api.getLibraries()).libraries;
+        const reply = await api.getLibraries();
+        libraries.list = reply.libraries;
+        libraries.facesReady = !!reply.faces_ready;
     } catch (e) {
         libraries.list = [];
         console.error('Failed to load the libraries:', e);
@@ -3882,6 +3888,7 @@ function renderLibraries() {
         row('Recently Added', where[lib.showNewAdditions || 'off'] || lib.showNewAdditions);
         if (lib.type === 'movie' || lib.type === 'tv') row('Guide', lib.typed ? 'A typed channel’s' : where[lib.showInGuide || 'off']);
         if (lib.guideFiller) row('Guide filler', 'Yes');
+        if (lib.recognizeActors) row('Actors', 'Recognized in scenes');
         div.append(head, details);
         const problems = libraryProblems(lib);
         if (problems.length) {
@@ -3925,6 +3932,7 @@ function openLibraryDialog(lib) {
     fill('library-new', LIBRARY_WHERE, lib?.showNewAdditions || 'off');
     fill('library-guide', LIBRARY_WHERE, lib?.showInGuide || 'off');
     document.getElementById('library-filler').checked = !!lib?.guideFiller;
+    document.getElementById('library-actors').checked = !!lib?.recognizeActors;
     const groups = document.getElementById('library-groups');
     groups.innerHTML = '';
     // A new library starts seen by every group (no one would see it otherwise).
@@ -3971,6 +3979,12 @@ function updateLibraryGuide() {
     select.hidden = typed || !(type === 'movie' || type === 'tv');
     note.textContent = typed ? 'A typed channel uses this library, so it’s in no other channel (the Guide tab).'
         : select.hidden ? 'Only movie and TV libraries have channels of their own; typed channels can take any library (the Guide tab).' : '';
+    const actors = document.getElementById('library-actors');
+    const titles = type === 'movie' || type === 'tv';
+    actors.disabled = !titles || !(libraries.facesReady || actors.checked);
+    document.getElementById('library-actors-note').textContent = !titles ? 'Only for movie and TV libraries.'
+        : !libraries.facesReady ? 'Face matching isn’t installed on the server: its setup has a step for it (setup.sh faces, or setup.cmd faces on Windows).'
+        : 'Faces are compared only with each title’s cast photos, on the server. Only names and times are kept.';
 }
 
 function renderLibraryFolders() {
@@ -4074,6 +4088,7 @@ async function saveLibraryDialog() {
         showNewAdditions: document.getElementById('library-new').value,
         showInGuide: document.getElementById('library-guide').value === 'off' ? '' : document.getElementById('library-guide').value,
         guideFiller: document.getElementById('library-filler').checked,
+        recognizeActors: document.getElementById('library-actors').checked,
     };
     if (!body.name || !body.paths.length) {
         message.classList.add('error');
@@ -6439,7 +6454,7 @@ function createTitleHero(t) {
             person.type = 'button';
             person.className = 'cast-member';
             person.title = `About ${c.name}`;
-            person.onclick = () => openPersonDialog(state.libraryId, c);
+            person.onclick = () => openPersonDialog(state.libraryId, c, scenesOfPerson(t, c.tmdb_id));
             const face = document.createElement('div');
             face.className = 'cast-face';
             if (c.profile) {
@@ -6468,7 +6483,9 @@ function createTitleHero(t) {
 
 // A person's window, from a title page's cast: a larger photo, their details and biography, their
 // titles in this library (opened as title pages) and their whole TMDB filmography (those here open too).
-async function openPersonDialog(libId, cast) {
+// scenes (or a promise of them; scenes.js): their scenes in the video it was opened from, which play from there;
+// its leave() closes the player before a title opens.
+async function openPersonDialog(libId, cast, scenes = null) {
     const modal = document.createElement('div');
     modal.className = 'modal active';
     modal.innerHTML = `<div class="modal-content person-dialog" role="dialog" aria-modal="true">
@@ -6482,11 +6499,12 @@ async function openPersonDialog(libId, cast) {
     $('.match-close').onclick = close;
     modal.addEventListener('click', e => { if (e.target === modal) close(); });
     modal.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
-    document.body.appendChild(modal);
+    (document.fullscreenElement || document.body).appendChild(modal); // over a full-screen player
     $('.match-close').focus();
 
     let p;
     try {
+        scenes = await scenes;
         p = await api.request(`/api/library/person?lib=${encodeURIComponent(libId)}&id=${cast.tmdb_id}`);
     } catch (error) {
         $('.person-body').textContent = 'Could not load their details: ' + error.message;
@@ -6517,14 +6535,23 @@ async function openPersonDialog(libId, cast) {
     line('Place of birth', p.place_of_birth);
     const body = $('.person-body');
     body.innerHTML = '';
+    const openTitle = (kind, id) => {
+        close();
+        if (scenes && scenes.leave) scenes.leave();
+        showTitle(libId, kind, id);
+    };
+    if (scenes && scenes.starts.length) {
+        const h = document.createElement('h3');
+        h.textContent = `${scenes.heading} (${scenes.starts.length})`;
+        body.append(h, sceneRow(scenes, t => { close(); scenes.play(t); }));
+    }
     if (p.biography) {
         // Beside the photo, under their facts (below it on a narrow window)
         const bio = document.createElement('p');
         bio.className = 'person-bio';
         bio.textContent = p.biography;
-        facts.appendChild(bio);
+        (scenes && scenes.starts.length ? body : facts).appendChild(bio); // their scenes come before it
     }
-    const openTitle = (kind, id) => { close(); showTitle(libId, kind, id); };
     if (p.in_library.length) {
         const h = document.createElement('h3');
         h.textContent = `In ${state.libraryName || 'this library'} (${p.in_library.length})`;

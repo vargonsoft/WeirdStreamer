@@ -462,6 +462,8 @@
                         <!-- ASS/SSA subtitles: libass (JASSUB) draws into a canvas made here when they're on -->
                         <div id="player-ass-box" class="player-pgs-box" hidden></div>
                     </div>
+                    <!-- While paused: the actors recognised in this scene (scenes.js) -->
+                    <div id="player-scene" class="player-scene" hidden></div>
                 </div>
                 <!-- A skip on its way: the target's preview frame, how far and the time, over the dimmed picture -->
                 <div id="player-skip-hold" class="player-skip-hold" hidden><img alt="" hidden><span></span><i></i></div>
@@ -618,6 +620,11 @@
                 </div>
                 <span class="library-label">Guide filler</span>
                 <label class="library-check"><input type="checkbox" id="library-filler"> Use videos of 15 minutes or less from this library as filler between Guide programs</label>
+                <span class="library-label library-top">Actors</span>
+                <div>
+                    <label class="library-check"><input type="checkbox" id="library-actors"> Recognize the cast in this library’s preview frames, to show who’s in a scene</label>
+                    <p id="library-actors-note" class="settings-hint"></p>
+                </div>
             </div>
             <div id="library-problems" class="library-problems"></div>
             <div class="match-actions">
@@ -656,6 +663,7 @@
     <script src="js/pgs.js"></script>
     <script src="js/bandwidth.js"></script>
     <script src="js/app.js"></script>
+    <script src="js/scenes.js"></script>
     <script src="js/playlist.js"></script>
     <script src="js/slideshows.js"></script>
     <script src="js/guide.js"></script>

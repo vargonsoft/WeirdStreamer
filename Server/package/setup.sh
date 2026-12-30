@@ -10,6 +10,7 @@
 #   ./setup.sh gpu [--check]    set up the graphics card for hardware encoding (--check: only report)
 #   ./setup.sh guide [--check]  set up the Guide's voice-overs (Piper and two voices) and music
 #                               (--check: only report)
+#   ./setup.sh faces [--check]  set up recognizing actors in a scene (OpenCV and its face models)
 #   ./setup.sh upgrade [--check] install the latest release from GitHub over this one (--check: only
 #                               say whether there's a newer one); it backs up the databases first
 #   ./setup.sh restore [FILE] [--with-config]
@@ -790,8 +791,12 @@ guide_setup() {
         fi
     fi
 
-    # The server reads these settings at start
-    if [ "$changed" = 1 ] && [ "$mode" = ask ] && service_installed; then
+    apply_settings "$changed" "$mode"
+}
+
+# The server reads these settings at start: a service of this folder restarts (asking if someone watches).
+apply_settings() { # apply_settings CHANGED MODE
+    if [ "$1" = 1 ] && [ "$2" = ask ] && service_installed; then
         local active
         active=$(active_streams)
         if [ "${active:-0}" -gt 0 ] &&
@@ -800,14 +805,63 @@ guide_setup() {
         else
             restart_service
         fi
-    elif [ "$changed" = 1 ] && [ "$mode" = ask ]; then
+    elif [ "$1" = 1 ] && [ "$2" = ask ]; then
         echo "Restart the server for these to take effect."
     fi
+}
+
+# Recognizing actors (who's in a scene; a library's Recognize actors setting): OpenCV in a Python
+# environment of its own (var/faces) and its two face models (var/face-models, listed with their
+# checksums in guide-extras.tsv), about 120 MB to download. Everything runs on this machine. Modes as
+# guide_setup's.
+opencv_version=5.1.0.95
+
+faces_work() { # faces_work PYTHON MODELS: whether OpenCV opens both models
+    [ -x "$1" ] && "$1" -I -c '
+import sys, cv2
+cv2.FaceDetectorYN.create(sys.argv[1] + "/yunet.onnx", "", (320, 320))
+cv2.FaceRecognizerSF.create(sys.argv[1] + "/sface.onnx", "")' "$2" >/dev/null 2>&1
+}
+
+faces_setup() {
+    local mode=${1:-ask} env="$dir/var/faces" models="$dir/var/face-models" have=0 changed=0
+    guide_have face "$models" && faces_work "$env/bin/python" "$models" && have=1
+    if [ "$mode" = check ]; then
+        if [ $have = 1 ]; then echo "Recognizing actors: OpenCV and its face models are installed ($env)."
+        else echo "Recognizing actors: not set up (./setup.sh faces installs it, about 120 MB)."; fi
+        grep -q '^  facesCommand:' config.yml 2>/dev/null || echo "config.yml has no media.facesCommand: the server doesn't recognize actors."
+        return 0
+    fi
+    [ -f config.yml ] || { echo "There's no config.yml yet: run ./setup.sh first." >&2; return 1; }
+    if [ $have = 1 ]; then
+        echo "Recognizing actors: OpenCV and its face models are installed."
+        if ! grep -q '^  facesCommand:' config.yml; then ./bin/wscli config set-faces "$env/bin/python" "$models" && changed=1; fi
+    elif ask_yes "Set up recognizing actors, for who's in a scene of a movie or episode (about 120 MB; it stays off until a library's settings turn it on)?" n; then
+        if ! python_ok && [ "$mac" = 0 ] && command -v apt-get >/dev/null &&
+            ask_yes "It needs Python 3 with venv: install python3-venv (asks for sudo)?" y; then
+            apt_install python3 python3-venv || echo "Installing it failed: sudo apt install python3-venv installs it." >&2
+        fi
+        if ! python_ok; then
+            echo "It needs Python 3.9 or later with its venv module ($install_hint python3), then ./setup.sh faces."
+        else
+            echo "Installing OpenCV into $env"
+            if { [ -x "$env/bin/pip" ] || python3 -m venv "$env"; } &&
+                "$env/bin/pip" install -q --disable-pip-version-check "opencv-python-headless==$opencv_version" &&
+                echo "Downloading the face models" && fetch_checked face "$models" && faces_work "$env/bin/python" "$models"; then
+                ./bin/wscli config set-faces "$env/bin/python" "$models" && changed=1
+                echo "It's set up: turn on Recognize actors for a movie or TV library in Settings."
+            else
+                echo "Setting it up failed (see above); ./setup.sh faces tries again." >&2
+            fi
+        fi
+    fi
+    apply_settings "$changed" "$mode"
 }
 
 case "${1:-}" in
     service) install_service; exit ;;
     guide) if [ "${2:-}" = --check ]; then guide_setup check; else guide_setup; fi; exit ;;
+    faces) if [ "${2:-}" = --check ]; then faces_setup check; else faces_setup; fi; exit ;;
     upgrade) if [ "${2:-}" = --check ]; then upgrade check; else upgrade; fi; exit ;;
     restore) shift; restore "$@"; exit ;;
     gpu) if [ "${2:-}" = --check ]; then gpu_setup check; else gpu_setup; fi; exit ;;
@@ -924,6 +978,7 @@ fi
 
 echo "== The Guide's voice-overs and music (optional)"
 guide_setup flow || true
+faces_setup flow || true
 
 # The address to open: this machine's, and the one other devices on the network use.
 port=$(sed -n 's/^  port: *\([0-9]*\).*/\1/p' config.yml | head -1)

@@ -37,13 +37,14 @@ type missingFolder struct {
 }
 
 type adminLibraries struct {
-	Libraries []adminLibrary `json:"libraries"`
-	Groups    []string       `json:"groups"`
+	Libraries  []adminLibrary `json:"libraries"`
+	Groups     []string       `json:"groups"`
+	FacesReady bool           `json:"faces_ready"` // face matching is installed (recognizeActors works)
 }
 
 func librariesReply() adminLibraries {
 	cfg := config.GlobalConfig
-	out := adminLibraries{Libraries: []adminLibrary{}, Groups: append([]string{}, cfg.Groups...)}
+	out := adminLibraries{Libraries: []adminLibrary{}, Groups: append([]string{}, cfg.Groups...), FacesReady: media.FacesReady()}
 	for _, p := range cfg.Media.Paths {
 		a := adminLibrary{MediaPath: p, Typed: cfg.InTypedChannel(p.ID), Missing: []missingFolder{}}
 		if a.Groups == nil {
@@ -119,6 +120,7 @@ type libraryBody struct {
 	ShowNewAdditions     string                 `json:"showNewAdditions"`
 	ShowInGuide          string                 `json:"showInGuide"`
 	GuideFiller          bool                   `json:"guideFiller"`
+	RecognizeActors      bool                   `json:"recognizeActors"`
 }
 
 func (b libraryBody) into(p *config.MediaPath) error {
@@ -138,6 +140,7 @@ func (b libraryBody) into(p *config.MediaPath) error {
 	p.Type, p.Groups = b.Type, append([]string{}, b.Groups...)
 	p.ContinueWatchingMode, p.ShowNewAdditions = b.ContinueWatchingMode, b.ShowNewAdditions
 	p.ShowInGuide, p.GuideFiller = b.ShowInGuide, b.GuideFiller
+	p.RecognizeActors = b.RecognizeActors && p.TMDB()
 	return nil
 }
 
@@ -171,6 +174,7 @@ func (h *ConfigHandler) UpdateLibrary(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	before := slices.Clone(c.Media.Paths[i].Folders)
+	recognized := c.Media.Paths[i].RecognizeActors
 	if err := body.into(&c.Media.Paths[i]); err != nil {
 		respondError(w, http.StatusBadRequest, err.Error())
 		return
@@ -186,6 +190,9 @@ func (h *ConfigHandler) UpdateLibrary(w http.ResponseWriter, r *http.Request) {
 	media.FollowLibraries(h.db)
 	if !slices.Equal(before, c.Media.Paths[i].Folders) && h.scan != nil {
 		h.scan()
+	}
+	if recognized != c.Media.Paths[i].RecognizeActors && h.faces != nil {
+		h.faces()
 	}
 	respondJSON(w, http.StatusOK, librariesReply())
 }
@@ -305,6 +312,9 @@ func (h *ConfigHandler) saveLibraries(w http.ResponseWriter, c *config.Config, f
 
 // OnFoldersChanged registers what runs when a library's folders change (a scan).
 func (h *ConfigHandler) OnFoldersChanged(fn func()) { h.scan = fn }
+
+// OnRecognizeChanged registers what runs when a library starts or stops recognizing actors.
+func (h *ConfigHandler) OnRecognizeChanged(fn func()) { h.faces = fn }
 
 func decodeBody(w http.ResponseWriter, r *http.Request, v any) bool {
 	if err := json.NewDecoder(r.Body).Decode(v); err != nil {
