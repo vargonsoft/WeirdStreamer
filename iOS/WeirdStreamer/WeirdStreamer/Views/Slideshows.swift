@@ -1,8 +1,13 @@
 import SwiftUI
 
-// Slideshows: the account's own named lists of photos, videos and songs (the server's /api/slideshow), a row below
-// My Playlist on the home screen, each played as a whole (SlideshowPlayer.swift). Items are added from the menus that
+// Slideshows: the account's own named lists of photos, videos and songs (the server's /api/slideshow), on a
+// screen of their own that a tile after the Guide's opens, each played as a whole (SlideshowPlayer.swift). Items are added from the menus that
 // offer My Playlist, and stay once shown. The editor is My Playlist's (MyPlaylist.swift), with a time per photo.
+
+extension Image {
+    /// An SF Symbol, or the app's own "Slideshow" (the web's and Android's drawing).
+    init(icon: String) { if icon == "Slideshow" { self.init(icon) } else { self.init(systemName: icon) } }
+}
 
 func itemsText(_ n: Int) -> String { n == 1 ? "1 item" : "\(n) items" }
 
@@ -18,7 +23,15 @@ final class Slideshows {
     var deleting: SlideshowSummary?
     @ObservationIgnored private var turn: Task<Void, Never>?
 
-    func clear() { list = []; adding = nil; editing = nil; playing = nil; deleting = nil }
+    /// The Slideshows screen is open, over the server's home screen.
+    var shown = false
+
+    func show() {
+        shown = true
+        if let client = app?.client { Task { await load(client) } }
+    }
+
+    func clear() { shown = false; list = []; adding = nil; editing = nil; playing = nil; deleting = nil }
 
     func load(_ client: ServerClient) async {
         let got: SlideshowList? = try? await client.get("/api/slideshows")
@@ -104,26 +117,27 @@ struct SlideshowMenuItem: View {
     var label = "Add to slideshow…"
 
     var body: some View {
-        Button { model.slideshows.adding = target } label: { Label(label, systemImage: "play.rectangle.on.rectangle") }
+        Button { model.slideshows.adding = target } label: { Label(label, image: "Slideshow") }
     }
 }
 
-/// The home screen's row: each slideshow as one card.
-struct SlideshowRow: View {
+/// Every slideshow as a card, opened by the home screen's tile after the Guide's.
+struct SlideshowsScreen: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
         let shows = model.slideshows
-        if !shows.list.isEmpty {
-            Text("Slideshows").font(.headline)
-                .padding(.top, 12).padding(.bottom, 8)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(alignment: .top, spacing: 12) {
-                    ForEach(shows.list) { SlideshowCard(show: $0) }
-                }
+        ScrollView {
+            if shows.list.isEmpty {
+                Text("No slideshows yet. Add photos, videos, songs and folders to one from their menus (press and hold them).")
+                    .foregroundStyle(Palette.muted).padding(24).frame(maxWidth: .infinity, alignment: .leading)
             }
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 12)], spacing: 14) {
+                ForEach(shows.list) { SlideshowCard(show: $0) }
+            }
+            .padding(12)
         }
+        .refreshable { if let client = model.client { await shows.load(client) } }
     }
 }
 
@@ -135,7 +149,8 @@ struct SlideshowCard: View {
         Button { model.slideshows.play(show.id) } label: {
             VStack(alignment: .leading, spacing: 0) {
                 collage
-                    .frame(width: 200, height: 112.5)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .aspectRatio(16 / 9, contentMode: .fit)
                     .background(Palette.raised)
                     .clipShape(RoundedRectangle(cornerRadius: 8))
                     .overlay(alignment: .topTrailing) {
@@ -150,7 +165,7 @@ struct SlideshowCard: View {
                 Text(show.name).font(.subheadline.weight(.medium)).lineLimit(1).padding(.top, 6)
                 Text(itemsText(show.count ?? 0)).font(.caption2).foregroundStyle(Palette.muted)
             }
-            .frame(width: 200, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .buttonStyle(.plain)
         .contextMenu { menuItems }
@@ -160,7 +175,7 @@ struct SlideshowCard: View {
     @ViewBuilder private var collage: some View {
         let p = Array((show.pictures ?? []).prefix(4))
         switch p.count {
-        case 0: Image(systemName: "play.rectangle.on.rectangle").font(.system(size: 28)).frame(maxWidth: .infinity, maxHeight: .infinity)
+        case 0: Image("Slideshow").resizable().scaledToFit().frame(width: 34).frame(maxWidth: .infinity, maxHeight: .infinity)
         case 1: picture(p[0])
         case 2: HStack(spacing: 2) { picture(p[0]); picture(p[1]) }
         case 3: HStack(spacing: 2) { picture(p[0]); VStack(spacing: 2) { picture(p[1]); picture(p[2]) } }

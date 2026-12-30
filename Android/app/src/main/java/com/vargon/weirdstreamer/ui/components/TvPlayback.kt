@@ -23,7 +23,6 @@ import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.PlaylistRemove
-import androidx.compose.material.icons.filled.Slideshow
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Replay
 import androidx.compose.foundation.relocation.bringIntoViewRequester
@@ -80,7 +79,6 @@ fun TvContinueRow(
     val wanted = buildList {
         if (viewModel.continueItems.isNotEmpty()) add("Continue Watching" to viewModel.continueItems)
         if (viewModel.atFrontPage && viewModel.playlistItems.isNotEmpty()) add(PLAYLIST_HEADING to viewModel.playlistItems)
-        if (viewModel.atFrontPage && viewModel.slideshows.list.isNotEmpty()) add(SLIDESHOWS_HEADING to viewModel.slideshows.list.map { it.asCard() })
         addAll(viewModel.newRows)
     }
     // A focused card that's to go (its video finished) stays until focus is on the one after it: taking it away
@@ -216,8 +214,7 @@ private fun TvVideoRow(
                 }
         ) {
             itemsIndexed(items, key = { _, it -> it.path }) { index, item ->
-                val show = viewModel.slideshows.ofCard(item)
-                val (title, subtitle) = if (show != null) show.name to itemsText(show.count) else item.titleLines
+                val (title, subtitle) = item.titleLines
                 Column(modifier = Modifier.width(260.dp)) {
                     // A press resumes; holding OK opens the card's menu (Resume, Play from start, Jump to
                     // Episode, Remove from Continue Watching or Recently Added). The key
@@ -243,8 +240,7 @@ private fun TvVideoRow(
                                     e.type == KeyEventType.KeyDown && e.nativeKeyEvent.repeatCount > 0 -> {
                                         if (!held) {
                                             held = true
-                                            if (show != null) viewModel.openActions(show.name, slideshowActions(viewModel, show))
-                                            else viewModel.openContinueMenu(item, playlist)
+                                            viewModel.openContinueMenu(item, playlist)
                                         }
                                         true
                                     }
@@ -257,14 +253,13 @@ private fun TvVideoRow(
                             }
                             .tvClickable(shape = MaterialTheme.shapes.medium, focusedScale = 1.06f, borderWidth = 3.dp,
                                 onClick = {
-                                    if (show != null) viewModel.slideshows.play(show.id)
-                                    else if (playlist) viewModel.playPlaylistItem(item) else viewModel.playContinue(item)
+                                    if (playlist) viewModel.playPlaylistItem(item) else viewModel.playContinue(item)
                                 })
                             .clip(MaterialTheme.shapes.medium)
                             .background(MaterialTheme.colorScheme.surfaceVariant)
                     ) {
-                        if (show?.pictures.isNullOrEmpty()) Icon(if (show != null) Icons.Default.Slideshow else if (item.track != null) Icons.Default.MusicNote else Icons.Default.Movie, contentDescription = null, modifier = Modifier.size(40.dp))
-                        if (show != null) SlideshowCollage(viewModel, show) else ContinueImage(viewModel, item, Modifier.fillMaxSize())
+                        Icon(if (item.track != null) Icons.Default.MusicNote else Icons.Default.Movie, contentDescription = null, modifier = Modifier.size(40.dp))
+                        ContinueImage(viewModel, item, Modifier.fillMaxSize())
                         PlaybackOverlay(item.playback, item.duration, barHeight = 5.dp)
                     }
                     Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -345,7 +340,7 @@ fun TvResumeDialog(viewModel: MediaViewModel) {
                     }
                     if (!viewModel.choiceOnPlaylist) TvChoiceButton(playlistAction(viewModel, card.path),
                         if (card.path in viewModel.playlistPaths) Icons.Default.PlaylistRemove else Icons.AutoMirrored.Filled.PlaylistAdd) { viewModel.chooseResume(null) }
-                    TvChoiceButton(slideshowAction(viewModel, card.path, title), Icons.Default.Slideshow) { viewModel.chooseResume(null) }
+                    TvChoiceButton(slideshowAction(viewModel, card.path, title), SlideshowIcon) { viewModel.chooseResume(null) }
                     androidx.tv.material3.Button(shape = tvButtonShape(), colors = tvButtonColors(), onClick = { viewModel.removeChoice() }, modifier = Modifier.fillMaxWidth()) {
                         Icon(androidx.compose.material.icons.Icons.Default.Close, contentDescription = null)
                         androidx.compose.foundation.layout.Spacer(Modifier.width(8.dp))

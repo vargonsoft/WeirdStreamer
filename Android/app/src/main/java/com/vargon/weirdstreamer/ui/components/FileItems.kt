@@ -43,7 +43,7 @@ private fun getIconTint(icon: ImageVector): Color {
     val spec = WeirdStreamerTheme.spec
     val defaultColor = LocalContentColor.current
     return when (icon) {
-        Icons.Default.Folder -> spec.folderIconTint.takeOrElse { defaultColor }
+        Icons.Default.Folder, Icons.Default.LiveTv, SlideshowIcon -> spec.folderIconTint.takeOrElse { defaultColor }
         Icons.Default.Dns -> spec.serverIconTint.takeOrElse { defaultColor }
         Icons.Default.SubdirectoryArrowLeft -> spec.parentIconTint.takeOrElse { defaultColor }
         else -> defaultColor
@@ -127,7 +127,7 @@ fun TileItem(
             // The icon sits under the thumbnail, which covers it once loaded; no load-state
             // bookkeeping (and no extra recomposition) needed.
             val isLargeIcon = icon == Icons.Default.Folder || icon == Icons.Default.Dns || icon == Icons.Default.SubdirectoryArrowLeft ||
-                icon == Icons.Default.LiveTv // the home screen's Guide, as large as a library's folder
+                icon == Icons.Default.LiveTv || icon == SlideshowIcon // the home screen's Guide and Slideshows, as large as a library's folder
             if (icon == Icons.Default.Folder) {
                 FolderPreview(folderThumbnail, getIconTint(Icons.Default.Folder), Modifier.fillMaxHeight(0.92f), kind = folderKind)
             } else {
@@ -138,7 +138,7 @@ fun TileItem(
                         .fillMaxSize(if (isLargeIcon) 0.8f else 0.5f)
                         .padding(if (isLargeIcon) 4.dp else 10.dp)
                         .graphicsLayer(rotationZ = rotateIcon),
-                    tint = getIconTint(if (icon == Icons.Default.LiveTv) Icons.Default.Folder else icon)
+                    tint = getIconTint(icon)
                 )
             }
 
@@ -229,8 +229,7 @@ fun FileRowItem(item: FileItem, thumbnailUrl: String?, modifier: Modifier = Modi
     val infoText = remember(item.isDirectory, isParent, item.size, item.duration) {
         if (!item.isDirectory && !isParent) fileInfoText(item.size, item.duration) else null
     }
-    val icon = when {
-        HomeTiles.isGuide(item) -> Icons.Default.LiveTv // the home screen's Guide
+    val icon = HomeTiles.icon(item) ?: when {
         isParent -> Icons.Default.SubdirectoryArrowLeft
         item.isDirectory -> Icons.Default.Folder
         item.type == "audio" -> Icons.Default.MusicNote
@@ -245,7 +244,7 @@ fun FileRowItem(item: FileItem, thumbnailUrl: String?, modifier: Modifier = Modi
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(modifier = Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-            if (item.isDirectory && !isParent && !HomeTiles.isGuide(item)) {
+            if (item.isDirectory && !isParent && !HomeTiles.isTile(item)) {
                 FolderPreview(thumbnailUrl, getIconTint(Icons.Default.Folder), Modifier.fillMaxSize(), requestSize = 96, kind = item.libraryType)
             } else {
                 Icon(

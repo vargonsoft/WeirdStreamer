@@ -26,7 +26,6 @@ import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.PlaylistRemove
-import androidx.compose.material.icons.filled.Slideshow
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.foundation.layout.Row
 import androidx.compose.material.icons.filled.MoreVert
@@ -157,7 +156,6 @@ fun PhoneContinueRow(viewModel: MediaViewModel, modifier: Modifier = Modifier, s
     Column(modifier = modifier) {
         PhoneVideoRow(viewModel, "Continue Watching", viewModel.continueItems, sidePadding)
         if (viewModel.atFrontPage) PhoneVideoRow(viewModel, PLAYLIST_HEADING, viewModel.playlistItems, sidePadding)
-        if (viewModel.atFrontPage) PhoneVideoRow(viewModel, SLIDESHOWS_HEADING, viewModel.slideshows.list.map { it.asCard() }, sidePadding)
         viewModel.newRows.forEach { (heading, items) -> PhoneVideoRow(viewModel, heading, items, sidePadding) }
         PhoneDownloadsRow(viewModel, downloads, sidePadding)
         // A library's own Guide's row last, just above the folders (the home screen's is a tile among its libraries)
@@ -259,21 +257,19 @@ private fun PhoneVideoRow(viewModel: MediaViewModel, heading: String, items: Lis
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun PhoneContinueCard(viewModel: MediaViewModel, item: ContinueItem, playlist: Boolean) {
-    val show = viewModel.slideshows.ofCard(item)
-    val (title, subtitle) = if (show != null) show.name to itemsText(show.count) else item.titleLines
+    val (title, subtitle) = item.titleLines
     var menu by remember { mutableStateOf(false) }
     Column(modifier = Modifier.width(200.dp).combinedClickable(
         onClick = {
-            if (show != null) viewModel.slideshows.play(show.id)
-            else if (playlist) viewModel.playPlaylistItem(item) else viewModel.playContinue(item)
+            if (playlist) viewModel.playPlaylistItem(item) else viewModel.playContinue(item)
         }, onLongClick = { menu = true })) {
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(8.dp))
                 .background(MaterialTheme.colorScheme.surfaceVariant)
         ) {
-            if (show?.pictures.isNullOrEmpty()) Icon(if (show != null) Icons.Default.Slideshow else if (item.track != null) Icons.Default.MusicNote else Icons.Default.Movie, contentDescription = null, modifier = Modifier.size(32.dp))
-            if (show != null) SlideshowCollage(viewModel, show) else ContinueImage(viewModel, item, Modifier.fillMaxSize())
+            Icon(if (item.track != null) Icons.Default.MusicNote else Icons.Default.Movie, contentDescription = null, modifier = Modifier.size(32.dp))
+            ContinueImage(viewModel, item, Modifier.fillMaxSize())
             PlaybackOverlay(item.playback, item.duration)
             // ⋮ opens the same menu as a long press, at the button
             Box(Modifier.align(Alignment.TopEnd)) {
@@ -286,11 +282,7 @@ private fun PhoneContinueCard(viewModel: MediaViewModel, item: ContinueItem, pla
                             modifier = Modifier.size(16.dp))
                     }
                 }
-                if (show != null) androidx.compose.material3.DropdownMenu(border = phoneMenuBorder(), expanded = menu, onDismissRequest = { menu = false }) {
-                    slideshowActions(viewModel, show).forEach { a ->
-                        androidx.compose.material3.DropdownMenuItem(text = { Text(a.label) }, onClick = { menu = false; a.run() })
-                    }
-                } else PhoneContinueMenu(viewModel, item, playlist, menu) { menu = false }
+                PhoneContinueMenu(viewModel, item, playlist, menu) { menu = false }
             }
         }
         Text(title, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -324,7 +316,7 @@ private fun PhoneContinueMenu(viewModel: MediaViewModel, item: ContinueItem, pla
         entry(item.jumpLabel, Icons.AutoMirrored.Filled.List) { viewModel.jumpToContinue(item) }
         val listed = item.path in viewModel.playlistPaths
         playlistAction(viewModel, item.path).let { entry(it.label, if (listed) Icons.Default.PlaylistRemove else Icons.AutoMirrored.Filled.PlaylistAdd, it.run) }
-        slideshowAction(viewModel, item.path, item.titleLines.first).let { entry(it.label, Icons.Default.Slideshow, it.run) }
+        slideshowAction(viewModel, item.path, item.titleLines.first).let { entry(it.label, SlideshowIcon, it.run) }
         if (playlist) entry("Edit My Playlist", Icons.Default.Edit) { viewModel.editPlaylist() }
         else if (item.addedAt != null) entry("Remove from Recently Added", Icons.Default.Close) { viewModel.removeFromNewAdditions(item) }
         else entry("Remove from Continue Watching", Icons.Default.Close) { viewModel.removeFromContinue(item) }

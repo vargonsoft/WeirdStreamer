@@ -46,7 +46,7 @@ struct ImageViewer: View {
                         .font(.headline).foregroundStyle(.white).lineLimit(1)
                     Spacer()
                     if images.indices.contains(index) {
-                        PlayerIcon(system: "play.rectangle.on.rectangle", label: "Add to slideshow") {
+                        PlayerIcon(system: "Slideshow", label: "Add to slideshow") {
                             model.slideshows.adding = .files([images[index].path])
                         }
                     }

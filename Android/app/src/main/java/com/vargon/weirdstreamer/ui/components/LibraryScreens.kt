@@ -105,7 +105,6 @@ import com.vargon.weirdstreamer.api.models.PlaylistTarget
 import com.vargon.weirdstreamer.api.models.TitleDetail
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.PlaylistRemove
-import androidx.compose.material.icons.filled.Slideshow
 import kotlinx.coroutines.android.awaitFrame
 import java.util.Locale
 
@@ -763,7 +762,7 @@ private fun FileRow(
                             Icon(if (listed) Icons.Default.PlaylistRemove else Icons.AutoMirrored.Filled.PlaylistAdd, contentDescription = toggle.label)
                         }
                         Button(shape = tvButtonShape(), colors = tvButtonColors(), onClick = slideshowAction(viewModel, file.path, file.name).run) {
-                            Icon(Icons.Default.Slideshow, contentDescription = "Add to slideshow")
+                            Icon(SlideshowIcon, contentDescription = "Add to slideshow")
                         }
                         if (viewModel.canFixMatches) {
                             Button(shape = tvButtonShape(), colors = tvButtonColors(), onClick = { viewModel.openMatch(file.path, false, file.name) }) {

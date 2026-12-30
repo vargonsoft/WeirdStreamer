@@ -7,7 +7,7 @@ struct FileBrowserScreen: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        // The home screen: typed libraries (TV Shows, Movies and Music) first, the Guide tile after them, then
+        // The home screen: typed libraries (TV Shows, Movies and Music) first, the Guide's and Slideshows tiles after them, then
         // the others from the next row (Android's HomeTiles; the web's renderMedia).
         let all = model.filteredEntries
         let home = model.listedPath.isEmpty
@@ -23,12 +23,13 @@ struct FileBrowserScreen: View {
                     if model.isGridView {
                         VStack(spacing: 8) {
                             if model.hasTopRows { ContinueRows() }
-                            if !typed.isEmpty || guide {
+                            if !typed.isEmpty || home {
                                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 120), spacing: 8)], spacing: 8) {
                                     ForEach(typed) { item in
                                         FileTile(item: item).id(item.path)
                                     }
-                                    if guide { GuideTile() }
+                                    if guide { SectionTile(name: "Guide", icon: "play.tv") { model.openGuide("") } }
+                                    if home { SectionTile(name: "Slideshows", icon: "Slideshow") { model.slideshows.show() } }
                                 }
                             }
                             LazyVGrid(columns: [GridItem(.adaptive(minimum: 120), spacing: 8)], spacing: 8) {
@@ -47,7 +48,8 @@ struct FileBrowserScreen: View {
                             ForEach(typed) { item in
                                 FileRow(item: item).id(item.path)
                             }
-                            if guide { GuideRow() }
+                            if guide { SectionRow(name: "Guide", icon: "play.tv") { model.openGuide("") } }
+                            if home { SectionRow(name: "Slideshows", icon: "Slideshow") { model.slideshows.show() } }
                             ForEach(rest) { item in
                                 FileRow(item: item).id(item.path)
                             }
@@ -251,7 +253,6 @@ struct ContinueRows: View {
         VStack(alignment: .leading, spacing: 0) {
             VideoRow(heading: "Continue Watching", items: model.continueItems)
             if model.rowsPage == "" { VideoRow(heading: "My Playlist", items: model.playlistItems, playlist: true) }
-            if model.rowsPage == "" { SlideshowRow() }
             ForEach(model.newRows, id: \.heading) { row in
                 VideoRow(heading: row.heading, items: row.items)
             }
@@ -434,19 +435,21 @@ struct IndexBar: View {
     }
 }
 
-/// The home screen's Guide: a tile like a library's folder, after the typed libraries (TV Shows, Movies and Music).
-struct GuideTile: View {
-    @Environment(AppModel.self) private var model
+/// The home screen's Guide or Slideshows: a tile like a library's folder, after the typed libraries (TV Shows, Movies and Music).
+struct SectionTile: View {
+    let name: String
+    let icon: String
+    let action: () -> Void
 
     var body: some View {
-        Button { model.openGuide("") } label: {
+        Button(action: action) {
             VStack(spacing: 4) {
-                Image(systemName: "play.tv")
+                Image(icon: icon)
                     .resizable().scaledToFit()
                     .foregroundStyle(Palette.accent)
                     .padding(14)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                Text("Guide").font(.caption.weight(.medium)).lineLimit(1)
+                Text(name).font(.caption.weight(.medium)).lineLimit(1)
             }
             .padding(8)
             .aspectRatio(1, contentMode: .fit)
@@ -456,16 +459,18 @@ struct GuideTile: View {
     }
 }
 
-/// The home screen's Guide in the list view: a row like a library's.
-struct GuideRow: View {
-    @Environment(AppModel.self) private var model
+/// The home screen's Guide or Slideshows in the list view: a row like a library's.
+struct SectionRow: View {
+    let name: String
+    let icon: String
+    let action: () -> Void
 
     var body: some View {
-        Button { model.openGuide("") } label: {
+        Button(action: action) {
             HStack(spacing: 16) {
-                Image(systemName: "play.tv").font(.system(size: 22)).foregroundStyle(Palette.accent)
+                Image(icon: icon).font(.system(size: 22)).foregroundStyle(Palette.accent)
                     .frame(width: 40, height: 40)
-                Text("Guide").font(.body)
+                Text(name).font(.body)
                 Spacer()
             }
             .padding(.horizontal, 16).padding(.vertical, 10)

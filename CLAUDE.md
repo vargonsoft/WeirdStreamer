@@ -875,8 +875,8 @@ destination that isn't connected, or a failed install, makes it exit non-zero.
   refused, gone, the share failing), which is checked each time, so fixing its permissions brings its thumbnail.
 - **The home screen's libraries** (web `renderMedia`, Android `HomeTiles`, iPhone `FileBrowserScreen`): the typed
   libraries (TV Shows, Movies and Music) come first, in config.yml's order (each client keeps the order the server listed them in; Settings' library list moves them: arrows on the web, phone and iPhone, the TV library dialog's Place in the list, `/api/admin/libraries/order`; `config/file.go` keeps the comment above the first library at the top), each with its kind's icon on its folder (Material movie and
-  TV; in a corner badge over a folder picture; the browse response's `library_type`), then the Guide's tile,
-  then the other libraries from the next row, also in config.yml's order (the TV's grid fills the row with empty cells, as it
+  TV; in a corner badge over a folder picture; the browse response's `library_type`), then the Guide's tile and
+  Slideshows', then the other libraries from the next row, also in config.yml's order (the TV's grid fills the row with empty cells, as it
   moves focus by index; the phone's grid spans a break; the iPhone draws two grids).
 - **Folder pictures:** in folder view every folder shows a picture inside its folder icon (posters are only the Library view's) (web
   `folderPreview`, Android `FolderPreview` in `FolderThumbnails.kt`, iPhone `FolderPreview`): the
@@ -940,7 +940,8 @@ destination that isn't connected, or a failed install, makes it exit non-zero.
   Android `MyPlaylist.kt` (`playlistAction`, `showActions`, `posterActions`) and `PlaylistEditor.kt`, iPhone
   `Views/MyPlaylist.swift`.
 - **Slideshows** (`database/slideshows.go`, `handlers/slideshows.go`; each account's own, any number, named): lists of
-  photos, videos and songs, a row of one card each below My Playlist. `GET /api/slideshows` (name, count, four pictures),
+  photos, videos and songs, a card each on a screen of their own, opened by the home screen's Slideshows tile (after
+  the Guide's, always there; web `SCREENS.slideshows`, Android `SlideshowsModel.shown`, iPhone `SlideshowsScreen`). `GET /api/slideshows` (name, count, four pictures),
   `GET|POST|PUT|DELETE /api/slideshow` (POST: `id` or a new `name`, and a playlist target, with folders' photos too,
   leaving out Live Photos' .MOVs and folder pictures; PUT: `name` or `items` with `seconds`). A photo's `seconds` is 0 for
   the default, `slideshowSeconds` in the handler, sent as `default_seconds`: only the server knows it. Playing: Left and
@@ -1037,7 +1038,8 @@ destination that isn't connected, or a failed install, makes it exit non-zero.
   - The Transcode menu's sizes hold their bitrate (`rate`: the most each takes with its audio): 1080p 5000k, 720p 2500k,
     480p 1200k and 360p 600k, the same on every client. In the apps surround audio stays surround at every size, and
     Dolby stays Dolby: a player turns AC-3 and E-AC-3 down by the level they carry (dialnorm), so as AAC they'd play
-    louder. 1080p and 720p keep the track; 480p and 360p convert it in its own format at 256k and 192k (`smallAudio`),
+    louder; and AAC (Opus, FLAC) stays AAC, since as Dolby the TV or receiver would decode it, at a level of its own.
+    1080p and 720p keep the track; 480p and 360p convert it in its own format at 256k and 192k (`smallAudio`),
     and the server marks converted Dolby audio with the source's level (`media/dialnorm.go`). The web's are stereo.
   - `SlowWatch` looks at the player about twice a second: too slow is 15 s to start (6 s when what arrives is clearly too
     little), a stop of 6 s, or 3 stops in 2 minutes. The speed is the seconds of video that arrived per second times

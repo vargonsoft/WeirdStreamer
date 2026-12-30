@@ -133,6 +133,8 @@ struct RootView: View {
                     }
                     .padding()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else if model.slideshows.shown {
+                    SlideshowsScreen()
                 } else if model.isLibraryView, let music = model.music {
                     MusicScreen(music: music)
                 } else if model.isLibraryView {
@@ -206,7 +208,9 @@ struct TopBar: View {
                         Text(model.barTitle).font(.title3.weight(.medium)).lineLimit(1).truncationMode(.tail)
                             .padding(.leading, 4)
                         Spacer(minLength: 4)
-                        BarButton(system: model.viewModeIcon, label: "Switch View") { model.toggleViewMode() }
+                        if !model.slideshows.shown {
+                            BarButton(system: model.viewModeIcon, label: "Switch View") { model.toggleViewMode() }
+                        }
                     }
                     OverflowMenu(showSettings: $showSettings)
                 }
@@ -260,7 +264,7 @@ struct OverflowMenu: View {
             if !model.isSourceList && !model.isLibraryView && !model.isServerRoot {
                 Button { showDownloadFolder = true } label: { Label("Download this folder", systemImage: "arrow.down.circle") }
             }
-            if model.canRegenerateThumbnails {
+            if model.canRegenerateThumbnails && !model.slideshows.shown {
                 Button { model.confirmRegenerate = true } label: { Label("Regenerate thumbnails", systemImage: "photo.on.rectangle.angled") }
             }
             Button { showSettings = true } label: { Label("Settings", systemImage: "gearshape") }

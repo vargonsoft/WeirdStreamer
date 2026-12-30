@@ -39,7 +39,7 @@ private fun getPhoneIconTint(icon: ImageVector): Color {
     val spec = WeirdStreamerTheme.spec
     val defaultColor = LocalContentColor.current
     return when (icon) {
-        Icons.Default.Folder -> if (spec.folderIconTint != Color.Unspecified) spec.folderIconTint else defaultColor
+        Icons.Default.Folder, Icons.Default.LiveTv, SlideshowIcon -> if (spec.folderIconTint != Color.Unspecified) spec.folderIconTint else defaultColor
         Icons.Default.Dns -> if (spec.serverIconTint != Color.Unspecified) spec.serverIconTint else defaultColor
         Icons.Default.SubdirectoryArrowLeft -> if (spec.parentIconTint != Color.Unspecified) spec.parentIconTint else defaultColor
         else -> defaultColor
@@ -76,8 +76,7 @@ fun PhoneFileRowItem(item: FileItem, modifier: Modifier = Modifier, onClick: () 
         }
     }
 
-    val icon = when {
-        HomeTiles.isGuide(item) -> Icons.Default.LiveTv // the home screen's Guide
+    val icon = HomeTiles.icon(item) ?: when {
         isParent -> Icons.Default.SubdirectoryArrowLeft
         item.isDirectory -> Icons.Default.Folder
         item.type == "audio" -> Icons.Default.MusicNote
@@ -113,7 +112,7 @@ fun PhoneFileRowItem(item: FileItem, modifier: Modifier = Modifier, onClick: () 
                 val folderThumbnail = if (item.isDirectory && !isParent) item.thumbnailUrl else null
                 val thumbnailUrl = if (item.isDirectory) null else item.thumbnailUrl ?: if (!isParent) item.path else null
 
-                if (item.isDirectory && !isParent && !HomeTiles.isGuide(item)) {
+                if (item.isDirectory && !isParent && !HomeTiles.isTile(item)) {
                     FolderPreview(folderThumbnail, getPhoneIconTint(Icons.Default.Folder), Modifier.fillMaxSize(), requestSize = 80, kind = item.libraryType)
                 } else if (!isImageLoaded) {
                     Icon(
@@ -310,7 +309,7 @@ internal fun fixMatchTarget(viewModel: MediaViewModel, item: FileItem, isParent:
 
 /** The home screen's Guide: a tile like a library's folder, after the typed libraries (TV Shows, Movies and Music). */
 @Composable
-fun PhoneGuideTile(modifier: Modifier = Modifier, onClick: () -> Unit) {
+fun PhoneSectionTile(name: String, icon: ImageVector, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Card(
         modifier = modifier.fillMaxWidth().aspectRatio(1f).combinedClickable(onClick = onClick),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f))
@@ -318,11 +317,11 @@ fun PhoneGuideTile(modifier: Modifier = Modifier, onClick: () -> Unit) {
         Column(Modifier.fillMaxSize().padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center) {
             Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                Icon(Icons.Default.LiveTv, contentDescription = null, tint = getPhoneIconTint(Icons.Default.Folder),
+                Icon(icon, contentDescription = null, tint = getPhoneIconTint(Icons.Default.Folder),
                     modifier = Modifier.fillMaxHeight(0.8f).aspectRatio(1f))
             }
             Spacer(modifier = Modifier.height(4.dp))
-            Text("Guide", style = MaterialTheme.typography.labelMedium, maxLines = 1)
+            Text(name, style = MaterialTheme.typography.labelMedium, maxLines = 1)
         }
     }
 }

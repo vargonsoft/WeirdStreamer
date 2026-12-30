@@ -1,5 +1,5 @@
-// Slideshows: the account's own named lists of photos, videos and songs, a row below My Playlist on the home
-// screen, each played as a whole. Items are added from the same menus as My Playlist's, and from photos'; the Edit
+// Slideshows: the account's own named lists of photos, videos and songs, on a page of their own that a
+// tile after the Guide's opens, each played as a whole. Items are added from the same menus as My Playlist's, and from photos'; the Edit
 // window puts them in order and gives a photo a time of its own (0, shown empty: the server's default). Playing
 // one shows each item in turn over the page: a photo for its time, a video or song to its end. Left and Right (a
 // swipe on a touch screen) go to the previous or next item; nothing skips within a video, no progress is saved,
@@ -65,7 +65,7 @@ async function openAddToSlideshow(target, name, suggested = target.paths ? '' : 
             const r = await api.addToSlideshow(to, target);
             close();
             toast(r.added === 0 ? `Already in ${r.name}` : r.added === 1 ? `Added to ${r.name}` : `Added ${r.added} items to ${r.name}`);
-            refreshSlideshowsRow();
+            refreshSlideshows();
         } catch (error) {
             $('.music-fix-message').textContent = error.message;
             modal.querySelectorAll('button').forEach(b => { b.disabled = false; });
@@ -96,7 +96,7 @@ function itemCount(n) {
 }
 
 // ---------------------------------------------------------------------------------------------
-// The home screen's row
+// The page of them
 
 // Its first four items' pictures: one fills it, two side by side, three one tall and two stacked, four 2×2.
 function slideshowCollage(s) {
@@ -113,52 +113,72 @@ function slideshowCollage(s) {
     return box;
 }
 
-async function createSlideshowsRow() {
+// The home screen's Slideshows tile, after the Guide's: opens the page of them.
+function createSlideshowsTile() {
+    const div = el('div', 'media-item directory-item guide-tile');
+    div.onclick = () => showSlideshows();
+    const thumbnail = el('div', 'media-thumbnail folder-thumbnail');
+    thumbnail.innerHTML = placeholderIcon('slideshow');
+    div.append(thumbnail, el('div', 'media-name', 'Slideshows'));
+    return div;
+}
+
+const slideshowsScreen = document.getElementById('slideshows-screen');
+document.getElementById('close-slideshows-btn').onclick = () => closeScreen('slideshows');
+
+async function showSlideshows(pushHistory = true) {
+    if (pushHistory) pushScreenHistory('slideshows');
+    mainScreen.classList.remove('active');
+    slideshowsScreen.classList.add('active');
+    window.scrollTo(0, 0);
+    await refreshSlideshows();
+}
+
+function hideSlideshows() {
+    slideshowsScreen.classList.remove('active');
+    mainScreen.classList.add('active');
+}
+
+// The page's cards, when it's open.
+async function refreshSlideshows() {
+    if (!slideshowsScreen.classList.contains('active')) return;
+    const grid = slideshowsScreen.querySelector('.slideshows-grid');
     let data;
     try {
         data = await api.slideshows();
     } catch (error) {
-        return null;
+        grid.replaceChildren(el('p', 'slideshows-empty', `The slideshows couldn't be loaded: ${error.message}`));
+        return;
     }
-    if (!data.slideshows.length) return null;
-    const section = el('section', 'continue-row slideshows-row');
-    section.appendChild(el('h2', 'library-section', 'Slideshows'));
-    const row = el('div', 'continue-items');
-    data.slideshows.forEach(s => {
-        const card = el('div', 'continue-card');
-        card.tabIndex = 0;
-        const thumb = slideshowCollage(s);
-        const badge = el('span', 'slideshow-badge');
-        badge.innerHTML = iconSvg('slideshow');
-        thumb.appendChild(badge);
-        const menu = () => showCardMenu(s.name, [
-            ['play', 'Play', () => playSlideshow(s.id)],
-            ['edit', 'Edit', () => openSlideshowEditor(s.id)],
-            ['delete', 'Delete', () => deleteSlideshow(s)],
-        ]);
-        const more = el('button', 'card-action continue-more');
-        more.type = 'button';
-        more.title = 'More';
-        more.setAttribute('aria-label', 'More');
-        more.innerHTML = iconSvg('moreVert');
-        more.onclick = (e) => { e.stopPropagation(); menu(); };
-        thumb.appendChild(more);
-        card.oncontextmenu = (e) => { e.preventDefault(); menu(); };
-        card.append(thumb, el('div', 'continue-title', s.name), el('div', 'continue-subtitle', itemCount(s.count)));
-        card.onclick = () => playSlideshow(s.id);
-        card.onkeydown = (e) => {
-            if (e.target !== card) return;
-            if (e.key === 'Enter') playSlideshow(s.id);
-            else if (e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey)) { e.preventDefault(); menu(); }
-        };
-        row.appendChild(card);
-    });
-    section.appendChild(withScrollButtons(row));
-    return section;
+    grid.replaceChildren(...(data.slideshows.length ? data.slideshows.map(createSlideshowCard)
+        : [el('p', 'slideshows-empty', 'No slideshows yet. Add photos, videos, songs and folders to one from their menus (right-click).')]));
 }
 
-function refreshSlideshowsRow() {
-    return refreshHomeRow('.slideshows-row', createSlideshowsRow, ['.playlist-row', '.continue-watching']);
+function createSlideshowCard(s) {
+    const card = el('div', 'continue-card');
+    card.tabIndex = 0;
+    const thumb = slideshowCollage(s);
+    const menu = () => showCardMenu(s.name, [
+        ['play', 'Play', () => playSlideshow(s.id)],
+        ['edit', 'Edit', () => openSlideshowEditor(s.id)],
+        ['delete', 'Delete', () => deleteSlideshow(s)],
+    ]);
+    const more = el('button', 'card-action continue-more');
+    more.type = 'button';
+    more.title = 'More';
+    more.setAttribute('aria-label', 'More');
+    more.innerHTML = iconSvg('moreVert');
+    more.onclick = (e) => { e.stopPropagation(); menu(); };
+    thumb.appendChild(more);
+    card.oncontextmenu = (e) => { e.preventDefault(); menu(); };
+    card.append(thumb, el('div', 'continue-title', s.name), el('div', 'continue-subtitle', itemCount(s.count)));
+    card.onclick = () => playSlideshow(s.id);
+    card.onkeydown = (e) => {
+        if (e.target !== card) return;
+        if (e.key === 'Enter') playSlideshow(s.id);
+        else if (e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey)) { e.preventDefault(); menu(); }
+    };
+    return card;
 }
 
 async function deleteSlideshow(s) {
@@ -168,7 +188,7 @@ async function deleteSlideshow(s) {
     } catch (error) {
         toast(`${s.name} couldn't be deleted: ${error.message}`);
     }
-    refreshSlideshowsRow();
+    refreshSlideshows();
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -193,7 +213,7 @@ async function openSlideshowEditor(id) {
         clearText: `Remove everything from ${name}?`,
         save: paths => api.changeSlideshow({ id, items: paths.map(path => ({ path, seconds: seconds.get(path) || 0 })) }),
         failed: error => toast(`${name} couldn't be saved: ${error.message}`),
-        closed: refreshSlideshowsRow,
+        closed: refreshSlideshows,
         extra: (item, changed) => {
             if (item.type !== 'image') return null;
             const label = el('label', 'slideshow-seconds');
@@ -327,7 +347,7 @@ async function playSlideshow(id) {
         document.removeEventListener('keydown', onKey, true);
         if (document.fullscreenElement === box) document.exitFullscreen().catch(() => {});
         box.remove();
-        refreshSlideshowsRow(); // an item gone meanwhile
+        refreshSlideshows(); // an item gone meanwhile
     };
     // An item that can't be shown is passed over; when none can, the slideshow closes.
     const failed = (request, step) => {

@@ -5630,22 +5630,26 @@ body.has-music-bar .az-bar { top: calc(50% - 40px); max-height: calc(100vh - 120
 .slideshow-collage.of-4 { grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); }
 .slideshow-collage.of-3 > img:first-child { grid-row: span 2; }
 
-.slideshow-badge {
-    position: absolute;
-    left: 8px;
-    bottom: 8px;
-    width: 28px;
-    height: 28px;
-    padding: 5px;
-    border-radius: 6px;
-    background: rgba(0, 0, 0, 0.6);
-    color: #fff;
-    line-height: 0;
+.slideshows-container {
+    background: var(--card-bg);
+    padding: 20px;
+    border-radius: 10px;
 }
 
-.slideshow-badge svg {
-    width: 18px;
-    height: 18px;
+.slideshows-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr));
+    gap: 20px 16px;
+}
+
+.slideshows-grid .continue-card {
+    width: auto;
+}
+
+.slideshows-empty {
+    grid-column: 1 / -1;
+    margin: 24px 0;
+    color: var(--muted-text);
 }
 
 .slideshow-pick-cover {

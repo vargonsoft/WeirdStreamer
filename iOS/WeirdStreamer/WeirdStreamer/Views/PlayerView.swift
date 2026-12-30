@@ -1746,7 +1746,7 @@ struct PlayerIcon: View {
 
     var body: some View {
         Button(action: action) {
-            Image(systemName: system).font(.system(size: size)).foregroundStyle(.white)
+            Image(icon: system).font(.system(size: size)).foregroundStyle(.white)
                 .frame(width: max(48, size + 8), height: max(48, size + 8))
                 .contentShape(Rectangle()) // the whole square, not only the symbol's strokes (pause's gap, the disc's hole)
         }

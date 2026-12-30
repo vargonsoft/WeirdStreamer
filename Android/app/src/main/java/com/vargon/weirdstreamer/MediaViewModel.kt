@@ -900,7 +900,7 @@ class MediaViewModel(application: Application) : AndroidViewModel(application) {
 
     /** Whether the page leads with rows: Continue Watching, My Playlist, Recently Added, the Guide's. */
     // (the home screen's Guide is a tile among its libraries, HomeTiles; a library's own page has a Guide row)
-    val hasTopRows: Boolean get() = continueItems.isNotEmpty() || (atFrontPage && (playlistItems.isNotEmpty() || slideshows.list.isNotEmpty())) || newRows.isNotEmpty() || !guideRow.isNullOrEmpty()
+    val hasTopRows: Boolean get() = continueItems.isNotEmpty() || (atFrontPage && playlistItems.isNotEmpty()) || newRows.isNotEmpty() || !guideRow.isNullOrEmpty()
 
     // ---- The Guide (docs/GUIDE.md): live channels the server plans ----
 
@@ -1414,6 +1414,12 @@ class MediaViewModel(application: Application) : AndroidViewModel(application) {
         selectionMap[parentPath] = childPath
     }
 
+    /** The home screen's tile [path] opens a screen of its own: the TV's Back returns to it. */
+    fun leavingFrom(path: String) {
+        recordSelection(currentPath, path)
+        toolbarKeepsFocus = false
+    }
+
     fun getSelection(parentPath: String): String? {
         return selectionMap[parentPath]
     }
@@ -1711,6 +1717,7 @@ class MediaViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun returnToSourceSelection() {
+        slideshows.hide()
         currentSource = null
         currentPath = ""
         folderScroll.clear()

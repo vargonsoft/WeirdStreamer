@@ -63,6 +63,7 @@ fun PhoneMediaBrowser(viewModel: MediaViewModel, onOpenSettings: () -> Unit) {
     // Back closes a title page, then leaves Library view for the server's libraries, else goes up.
     BackHandler(enabled = currentSource != null) {
         when {
+            viewModel.slideshows.shown -> viewModel.slideshows.hide()
             viewModel.openTitle != null -> viewModel.closeLibraryTitle()
             viewModel.openCollection != null -> viewModel.closeCollection()
             viewModel.openUserCollection != null -> viewModel.closeUserCollection()
@@ -101,6 +102,7 @@ fun PhoneMediaBrowser(viewModel: MediaViewModel, onOpenSettings: () -> Unit) {
                     Column {
                         if (currentSource != null) {
                             val display = when {
+                                viewModel.slideshows.shown -> SLIDESHOWS_HEADING
                                 viewModel.openTitle != null -> viewModel.openTitle!!.title
                                 viewModel.openCollection != null -> viewModel.openCollection!!.name
                                 viewModel.openUserCollection != null -> viewModel.openUserCollection!!.name
@@ -135,7 +137,7 @@ fun PhoneMediaBrowser(viewModel: MediaViewModel, onOpenSettings: () -> Unit) {
                         }
                     }
                     // Not on the server list, which has one layout.
-                    if (currentSource != null) IconButton(onClick = { viewModel.toggleViewMode() }) {
+                    if (currentSource != null && !viewModel.slideshows.shown) IconButton(onClick = { viewModel.toggleViewMode() }) {
                         // Shows the mode it switches to: list -> grid -> library (movie/tv libraries) -> list
                         Icon(
                             when {
@@ -186,7 +188,7 @@ fun PhoneMediaBrowser(viewModel: MediaViewModel, onOpenSettings: () -> Unit) {
                                     onClick = { menuOpen = false; showDownloadFolder = true }
                                 )
                             }
-                            if (currentSource != null && !viewModel.isLibraryView && viewModel.supportsThumbnailRegeneration) {
+                            if (currentSource != null && !viewModel.isLibraryView && !viewModel.slideshows.shown && viewModel.supportsThumbnailRegeneration) {
                                 DropdownMenuItem(
                                     text = { Text("Regenerate thumbnails") },
                                     leadingIcon = { Icon(Icons.Default.Refresh, contentDescription = null) },
@@ -254,6 +256,7 @@ fun PhoneMediaBrowser(viewModel: MediaViewModel, onOpenSettings: () -> Unit) {
                 currentSource == null -> {
                     PhoneSourceSelectionScreen(viewModel)
                 }
+                viewModel.slideshows.shown -> PhoneSlideshowsScreen(viewModel)
                 viewModel.isLibraryView -> {
                     val title = viewModel.openTitle
                     val collection = viewModel.openCollection
@@ -434,7 +437,7 @@ private fun PhoneFileBrowserScreen(viewModel: MediaViewModel) {
             items(shown, span = { if (HomeTiles.isRowEnd(it)) GridItemSpan(maxLineSpan) else GridItemSpan(1) }) { item ->
                 when {
                     HomeTiles.isRowEnd(item) -> Spacer(Modifier.height(0.dp)) // the rest start a row of their own
-                    HomeTiles.isGuide(item) -> PhoneGuideTile { viewModel.openGuide("") }
+                    HomeTiles.isTile(item) -> PhoneSectionTile(item.name, HomeTiles.icon(item)!!) { HomeTiles.open(viewModel, item) }
                     else -> PhoneFileTileItem(item) { handlePhoneFileClick(viewModel, item) }
                 }
             }
@@ -451,7 +454,7 @@ private fun PhoneFileBrowserScreen(viewModel: MediaViewModel) {
                 }
             }
             items(shown) { item ->
-                if (HomeTiles.isGuide(item)) PhoneFileRowItem(item) { viewModel.openGuide("") }
+                if (HomeTiles.isTile(item)) PhoneFileRowItem(item) { HomeTiles.open(viewModel, item) }
                 else PhoneFileRowItem(item) { handlePhoneFileClick(viewModel, item) }
             }
         }
@@ -625,6 +628,6 @@ private fun PhoneAuthDialog(host: String, onDismiss: () -> Unit, initialUsername
     )
 }
 
-/** The home screen's libraries as HomeTiles arranges them (TV Shows, Movies and Music, the Guide, then the rest); elsewhere [items]. */
+/** The home screen's libraries as HomeTiles arranges them (TV Shows, Movies and Music, the Guide, Slideshows, then the rest); elsewhere [items]. */
 private fun homeItems(viewModel: MediaViewModel, items: List<FileItem>, columns: Int?): List<FileItem> =
     if (viewModel.atFrontPage) HomeTiles.arrange(items, viewModel.guideRow == "", columns) else items

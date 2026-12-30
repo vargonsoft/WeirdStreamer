@@ -111,6 +111,7 @@ fun MediaBrowser(viewModel: MediaViewModel, onOpenSettings: () -> Unit) {
 
     val goBack: () -> Unit = {
         when {
+            viewModel.slideshows.shown -> viewModel.slideshows.hide()
             viewModel.openTitle != null -> viewModel.closeLibraryTitle()
             viewModel.openCollection != null -> viewModel.closeCollection()
             viewModel.openUserCollection != null -> viewModel.closeUserCollection()
@@ -193,6 +194,7 @@ fun MediaBrowser(viewModel: MediaViewModel, onOpenSettings: () -> Unit) {
                 Column(modifier = Modifier.weight(1f)) {
                     if (currentSource != null) {
                         val display = when {
+                            viewModel.slideshows.shown -> SLIDESHOWS_HEADING
                             viewModel.openTitle != null -> viewModel.openTitle!!.title
                             viewModel.openCollection != null -> viewModel.openCollection!!.name
                             viewModel.openUserCollection != null -> viewModel.openUserCollection!!.name
@@ -239,7 +241,7 @@ fun MediaBrowser(viewModel: MediaViewModel, onOpenSettings: () -> Unit) {
                 }
 
                 // Not on the server list, which has one layout.
-                if (currentSource != null) {
+                if (currentSource != null && !viewModel.slideshows.shown) {
                     Button(shape = tvButtonShape(), colors = tvButtonColors(), onClick = { viewModel.toggleViewMode() }) {
                         // Shows the mode it switches to: list -> grid -> library (movie/tv libraries) -> list
                         Icon(
@@ -259,7 +261,7 @@ fun MediaBrowser(viewModel: MediaViewModel, onOpenSettings: () -> Unit) {
                     Spacer(modifier = Modifier.width(16.dp))
                 }
 
-                if (currentSource != null) {
+                if (currentSource != null && !viewModel.slideshows.shown) {
                     if (viewModel.supportsThumbnailRegeneration) {
                         Button(shape = tvButtonShape(), colors = tvButtonColors(), onClick = { showRegenerateThumbnailsDialog = true }) {
                             Icon(Icons.Default.Refresh, contentDescription = "Regenerate Thumbnails")
@@ -340,6 +342,7 @@ fun MediaBrowser(viewModel: MediaViewModel, onOpenSettings: () -> Unit) {
                 currentSource == null -> {
                     SourceSelectionScreen(viewModel)
                 }
+                viewModel.slideshows.shown -> TvSlideshowsScreen(viewModel, if (miniPlayerShown) miniPlayerFocus else upFocusRequester, contentEntry)
                 viewModel.isLibraryView -> {
                     val title = viewModel.openTitle
                     val collection = viewModel.openCollection
@@ -639,7 +642,7 @@ private fun FileBrowserScreen(
         { visible -> viewModel.requestMetadataFor(visible.filterNot(HomeTiles::isTile)) }
     }
     // TV has an Up button on the toolbar instead of a ".." entry. The home screen leads with the TV
-    // Shows and Movies libraries and the Guide's tile (HomeTiles), the rest of their row left empty.
+    // Shows and Movies libraries and the Guide's and Slideshows tiles (HomeTiles), the rest of their row left empty.
     val allItems = viewModel.getFilteredFileList()
     val homeGuide = viewModel.atFrontPage && viewModel.guideRow == ""
     val items = remember(allItems, homeGuide, isGridView, viewModel.atFrontPage) {
@@ -698,9 +701,9 @@ private fun FileBrowserScreen(
                 Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f)) // the typed row's empty cells
                 return@BrowserGrid
             }
-            if (HomeTiles.isGuide(item)) {
-                if (isGridView) TileItem(title = "Guide", icon = Icons.Default.LiveTv, modifier = modifier) { viewModel.openGuide("") }
-                else FileRowItem(item, null, modifier = modifier) { viewModel.openGuide("") }
+            HomeTiles.icon(item)?.let { icon ->
+                if (isGridView) TileItem(title = item.name, icon = icon, modifier = modifier) { HomeTiles.open(viewModel, item) }
+                else FileRowItem(item, null, modifier = modifier) { HomeTiles.open(viewModel, item) }
                 return@BrowserGrid
             }
             val thumbnailUrl = remember(item.path, item.thumbnailUrl) { viewModel.thumbnailSourceFor(item) }

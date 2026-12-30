@@ -615,7 +615,7 @@ async function loadMedia(pushHistory = true, refresh = false) {
             rows.then(late => {
                 if (navigation !== navigations) return;
                 directoryList.replaceChildren(...late.above);
-                if (late.guide) addGuideTile(late.guide);
+                addSectionTiles(late.tiles);
             });
         }
         if (rowsAt) restoreRowPositions(directoryList, rowsAt);
@@ -629,19 +629,19 @@ async function loadMedia(pushHistory = true, refresh = false) {
 }
 
 // What goes above a folder's tiles: the server's front page leads with what's in progress in every library,
-// then My Playlist and what arrived last, and has the Guide's tile among its libraries; a library's own page
+// then My Playlist and what arrived last, and has the Guide's and Slideshows tiles among its libraries; a library's own page
 // has its own, with the Guide's button last. Every other folder has nothing.
 async function loadFolderRows(path) {
     const parts = path.split('/').filter(p => p);
     if (parts.length > 1) {
         await playlistReady();
-        return { above: [], guide: null };
+        return { above: [], tiles: [] };
     }
     const lib = parts[0] || '';
     const [guide, ...rows] = await Promise.all(lib
         ? [null, createContinueRow(lib), createNewAdditionsRow(lib), createGuideRow(lib), playlistReady().then(() => null)]
-        : [createGuideTile(), createContinueRow(), createPlaylistRow(), createSlideshowsRow(), createNewAdditionsRows()]);
-    return { above: rows.flat().filter(Boolean), guide };
+        : [createGuideTile(), createContinueRow(), createPlaylistRow(), createNewAdditionsRows()]);
+    return { above: rows.flat().filter(Boolean), tiles: lib ? [] : [guide, createSlideshowsTile()].filter(Boolean) };
 }
 
 // How far along each sideways row in container is, by its heading, and putting them back there.
@@ -707,11 +707,12 @@ function updateBreadcrumb() {
     }
 }
 
-// The Guide's tile goes after the typed libraries, at the end of their row.
-function addGuideTile(tile) {
+// The Guide's and Slideshows tiles go after the typed libraries, at the end of their row.
+function addSectionTiles(tiles) {
+    if (!tiles.length) return;
     let rowEnd = mediaGrid.querySelector('.grid-row-end');
     if (!rowEnd) mediaGrid.prepend(rowEnd = el('div', 'grid-row-end'));
-    rowEnd.before(tile);
+    rowEnd.before(...tiles);
 }
 
 // rows: loadFolderRows' reply, or null when it's still to come.
@@ -729,7 +730,7 @@ function renderMedia(rows) {
     const rowEnd = home ? el('div', 'grid-row-end') : null;
     if (rowEnd && typed.length) mediaGrid.appendChild(rowEnd);
     rest.forEach(dir => mediaGrid.appendChild(createDirectoryElement(dir)));
-    if (rows && rows.guide) addGuideTile(rows.guide);
+    if (rows) addSectionTiles(rows.tiles);
 
     state.mediaItems.forEach(item => {
         // Videos have filmstrip edges here, telling them from photos in the same folder.
@@ -2927,7 +2928,7 @@ const MATERIAL_ICONS = {
     featureSearch: { viewBox: '0 -960 960 960', d: 'm772-604 128 128-56 56-128-128q-21 12-45 20t-51 8q-75 0-127.5-52.5T440-700q0-75 52.5-127.5T620-880q75 0 127.5 52.5T800-700q0 27-8 51t-20 45Zm-81-25q29-29 29-71t-29-71q-29-29-71-29t-71 29q-29 29-29 71t29 71q29 29 71 29t71-29ZM160-80q-33 0-56.5-23.5T80-160v-560q0-33 23.5-56.5T160-800h220q-11 25-15 51.5t-4 52.5q0 109 77 182t183 73q19 0 38-2.5t39-8.5l102 102v190q0 33-23.5 56.5T720-80H160Z' },
     subtitles: 'M20 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zM4 12h4v2H4v-2zm10 6H4v-2h10v2zm6 0h-4v-2h4v2zm0-4H10v-2h10v2z',
     play: 'M8 5v14l11-7z',
-    slideshow: 'M10 8v8l5-4-5-4zm9-5H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 16H5V5h14v14z',
+    slideshow: 'M4.5 3.6 H19.5 A2.4 2.4 0 0 1 21.9 6 V10.5 A0.9 0.9 0 0 1 20.1 10.5 V6 A0.6 0.6 0 0 0 19.5 5.4 H4.5 A0.6 0.6 0 0 0 3.9 6 V17.5 A0.6 0.6 0 0 0 4.5 18.1 H11 A0.9 0.9 0 0 1 11 19.9 H4.5 A2.4 2.4 0 0 1 2.1 17.5 V6 A2.4 2.4 0 0 1 4.5 3.6 Z M5 16.6 L9 10.5 L11.3 13.5 L12.9 12 L11.3 16.6 Z M14.4 8.3 A1.4 1.4 0 1 0 17.2 8.3 A1.4 1.4 0 1 0 14.4 8.3 Z M13.2 17 A4.8 4.8 0 1 0 22.8 17 A4.8 4.8 0 1 0 13.2 17 Z M16.6 14.5 L20.7 17 L16.6 19.5 Z', // our own: a picture with a play badge, the same in the apps
     pause: 'M6 19h4V5H6v14zm8-14v14h4V5h-4z',
     volumeUp: 'M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z',
     volumeOff: 'M16.5 12c0-1.77-1.02-3.29-2.5-4.03v2.21l2.45 2.45c.03-.2.05-.41.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51C20.63 14.91 21 13.5 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3L3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06c1.38-.31 2.63-.95 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4L9.91 6.09 12 8.18V4z',
@@ -3627,6 +3628,7 @@ function hideSettings() {
 const SCREENS = {
     settings: { element: () => settingsScreen, show: (s) => showSettings(false, s && s.tab), hide: hideSettings },
     guide: { element: () => guideScreen, show: (s) => showGuide(s && s.guideLib !== undefined ? s.guideLib : guide.lib, false), hide: () => hideGuide() }, // js/guide.js
+    slideshows: { element: () => document.getElementById('slideshows-screen'), show: () => showSlideshows(false), hide: () => hideSlideshows() }, // js/slideshows.js
 };
 
 function openScreen() {

@@ -1,5 +1,27 @@
 package com.vargon.weirdstreamer.ui.components
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -35,17 +57,13 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import retrofit2.Response
 
-// Slideshows: the account's own named lists of photos, videos and songs (the server's /api/slideshow), a row below
-// My Playlist on the home screen, each played as a whole (SlideshowPlayer.kt). Items are added from the menus that
+// Slideshows: the account's own named lists of photos, videos and songs (the server's /api/slideshow), a section
+// of their own that a tile after the Guide's opens (HomeTiles), each played as a whole (SlideshowPlayer.kt). Items are added from the menus that
 // offer My Playlist, and stay once shown. The editor is My Playlist's (PlaylistEditor.kt), with a time per photo.
 
 const val SLIDESHOWS_HEADING = "Slideshows"
 
 fun itemsText(n: Int) = if (n == 1) "1 item" else "$n items"
-
-/** A slideshow as a card of the home screen's rows. */
-private const val CARD = "slideshow:"
-fun SlideshowSummary.asCard() = ContinueItem(path = "$CARD$id", name = name, libraryId = "")
 
 /** What's added to a slideshow, while the user picks which. */
 class SlideshowChoice(val target: PlaylistTarget, val title: String) {
@@ -66,10 +84,21 @@ class SlideshowsModel(private val scope: CoroutineScope, private val server: () 
     /** The slideshow about to be deleted, once confirmed. */
     var deleting by mutableStateOf<SlideshowSummary?>(null)
 
-    fun ofCard(item: ContinueItem): SlideshowSummary? =
-        if (item.path.startsWith(CARD)) list.firstOrNull { it.id == item.path.removePrefix(CARD).toLongOrNull() } else null
+    /** The Slideshows screen is open, over the server's home screen. */
+    var shown by mutableStateOf(false)
+        private set
+    /** TV: the card focus was last on, to come back to. */
+    var lastFocused: Long? = null
 
-    fun clear() { list = emptyList(); adding = null; editing = null; playing = null; deleting = null }
+    fun show() {
+        shown = true
+        lastFocused = null
+        server()?.let { scope.launch { load(it) } }
+    }
+
+    fun hide() { shown = false }
+
+    fun clear() { shown = false; list = emptyList(); adding = null; editing = null; playing = null; deleting = null }
 
     suspend fun load(repo: ServerRepository) {
         val got = runCatching { repo.api.slideshows().body() }.getOrNull() ?: return
@@ -175,6 +204,104 @@ fun SlideshowCollage(viewModel: MediaViewModel, s: SlideshowSummary, modifier: M
                 column.forEach { RemoteImage(it, Modifier.weight(1f).fillMaxWidth()) }
             }
         }
+    }
+}
+
+private const val NO_SLIDESHOWS = "No slideshows yet. Add photos, videos, songs and folders to one from their menus"
+
+/** TV: every slideshow as a card: OK plays it, holding OK opens its menu. */
+@Composable
+fun TvSlideshowsScreen(viewModel: MediaViewModel, toolbarFocusRequester: FocusRequester, contentEntry: ContentEntry) {
+    val model = viewModel.slideshows
+    val shows = model.list
+    val columns = GRID_COLUMNS
+    val start = shows.indexOfFirst { it.id == model.lastFocused }.coerceAtLeast(0)
+    val first = remember { FocusRequester() }
+    androidx.compose.runtime.DisposableEffect(contentEntry) {
+        val focusTop = { first.tryFocus() }
+        contentEntry.focusTop = focusTop
+        onDispose { if (contentEntry.focusTop === focusTop) contentEntry.focusTop = null }
+    }
+    // On the card last on; one deleted takes focus with it: onto the first
+    LaunchedEffect(shows.size) {
+        repeat(10) { withFrameNanos { }; if ((if (shows.isEmpty()) toolbarFocusRequester else first).tryFocus()) return@LaunchedEffect }
+    }
+    if (shows.isEmpty()) { TvNote("$NO_SLIDESHOWS (hold OK on them)."); return }
+    val tv = androidx.tv.material3.MaterialTheme
+    LazyVerticalGrid(
+        columns = GridCells.Fixed(columns),
+        state = rememberLazyGridState(start),
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(20.dp),
+        verticalArrangement = Arrangement.spacedBy(20.dp)
+    ) {
+        itemsIndexed(shows, key = { _, s -> s.id }) { i, s ->
+            Column(Modifier.fillMaxWidth()) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f)
+                        .then(if (i == start) Modifier.focusRequester(first) else Modifier)
+                        .then(if (i < columns) Modifier.focusProperties { up = toolbarFocusRequester } else Modifier)
+                        .onFocusChanged { if (it.isFocused) model.lastFocused = s.id }
+                        .onHoldOk { viewModel.openActions(s.name, slideshowActions(viewModel, s)) }
+                        .tvClickable(shape = tv.shapes.medium, focusedScale = 1.06f, borderWidth = 3.dp, onClick = { model.play(s.id) })
+                        .clip(tv.shapes.medium).background(tv.colorScheme.surfaceVariant)
+                ) {
+                    if (s.pictures.isNullOrEmpty()) androidx.tv.material3.Icon(SlideshowIcon, contentDescription = null, modifier = Modifier.size(40.dp))
+                    SlideshowCollage(viewModel, s)
+                }
+                androidx.tv.material3.Text(s.name, style = tv.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
+                androidx.tv.material3.Text(itemsText(s.count), style = tv.typography.bodySmall, color = tv.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+/** Phone: every slideshow as a card: a tap plays it, a long press or its ⋮ opens its menu. */
+@Composable
+fun PhoneSlideshowsScreen(viewModel: MediaViewModel) {
+    val model = viewModel.slideshows
+    if (model.list.isEmpty()) { PhoneMessage("$NO_SLIDESHOWS (press and hold them)."); return }
+    LazyVerticalGrid(
+        state = rememberKeptGrid(viewModel, "slideshows"),
+        columns = GridCells.Adaptive(150.dp),
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        items(model.list, key = { it.id }) { s -> PhoneSlideshowCard(viewModel, s) }
+    }
+}
+
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun PhoneSlideshowCard(viewModel: MediaViewModel, s: SlideshowSummary) {
+    var menu by remember { mutableStateOf(false) }
+    val theme = androidx.compose.material3.MaterialTheme
+    Column(Modifier.fillMaxWidth().combinedClickable(onClick = { viewModel.slideshows.play(s.id) }, onLongClick = { menu = true })) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(8.dp)).background(theme.colorScheme.surfaceVariant)
+        ) {
+            if (s.pictures.isNullOrEmpty()) androidx.compose.material3.Icon(SlideshowIcon, contentDescription = null, modifier = Modifier.size(32.dp))
+            SlideshowCollage(viewModel, s)
+            Box(Modifier.align(Alignment.TopEnd)) {
+                androidx.compose.material3.IconButton(onClick = { menu = true }, modifier = Modifier.size(36.dp)) {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.size(26.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.6f))) {
+                        androidx.compose.material3.Icon(Icons.Default.MoreVert, contentDescription = "More", tint = Color.White, modifier = Modifier.size(16.dp))
+                    }
+                }
+                androidx.compose.material3.DropdownMenu(border = phoneMenuBorder(), expanded = menu, onDismissRequest = { menu = false }) {
+                    slideshowActions(viewModel, s).forEach { a ->
+                        androidx.compose.material3.DropdownMenuItem(text = { Text(a.label) }, onClick = { menu = false; a.run() })
+                    }
+                }
+            }
+        }
+        Text(s.name, style = theme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
+        Text(itemsText(s.count), style = theme.typography.labelSmall, color = theme.colorScheme.onSurfaceVariant)
     }
 }
 

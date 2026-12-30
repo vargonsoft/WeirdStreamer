@@ -358,6 +358,7 @@ final class AppModel {
         currentAddress = nil
         currentAccount = nil
         client = nil
+        slideshows.clear()
         path = ""
         pathDisplayName = nil
         entries = []
@@ -471,6 +472,7 @@ final class AppModel {
 
     /// The title in the bar: the title page's, the library's, else the folder's ("/" at the top).
     var barTitle: String {
+        if slideshows.shown { return "Slideshows" }
         if isLibraryView, let music { return music.title }
         if let openTitle { return openTitle.title }
         if let openCollection { return openCollection.name }
@@ -656,6 +658,7 @@ final class AppModel {
 
     /// Back: closes a title page, then leaves Library view for the libraries, else goes up.
     func navigateBack() {
+        if slideshows.shown { slideshows.shown = false; return }
         if openTitle != nil {
             openTitle = nil
             if libraryStale { libraryStale = false; loadLibrary(); loadContinueWatching() } // played from its page
@@ -959,7 +962,7 @@ final class AppModel {
     // MARK: Continue Watching and Recently Added
 
     // (the home screen's Guide is a tile after its typed libraries (TV Shows, Movies and Music); a library's own page has a Guide row)
-    var hasTopRows: Bool { !continueItems.isEmpty || (rowsPage == "" && !(playlistItems.isEmpty && slideshows.list.isEmpty)) || !newRows.isEmpty || !(guideRow ?? "").isEmpty }
+    var hasTopRows: Bool { !continueItems.isEmpty || (rowsPage == "" && !playlistItems.isEmpty) || !newRows.isEmpty || !(guideRow ?? "").isEmpty }
 
     func openGuide(_ library: String) {
         MusicPlayer.shared.pause()

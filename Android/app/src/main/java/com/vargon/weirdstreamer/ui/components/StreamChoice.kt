@@ -113,17 +113,20 @@ class AudioOutput private constructor(
 /**
  * The audio for a stream in the order to try it: the track as it is if the device plays it, the
  * best 5.1 its output takes, then stereo. A small stream keeps only audio that stays small; the [smallest] converts
- * surround too, in the same format where it can: as stereo it would play louder (a receiver or TV mixes 5.1 down
- * more quietly than ffmpeg), and the sound would stop for the output to change.
+ * surround too, decoded by what decodes the original (Dolby stays Dolby, AAC stays AAC): anything else plays it louder or
+ * quieter, and the sound would stop for the output to change.
  */
 fun audioLadder(track: AudioTrackInfo?, output: AudioOutput, small: Boolean, smallest: Boolean = false): List<AudioStep> = buildList {
     val surround = track != null && track.channels > 2
     if (track != null && output.plays(track) && !(small && track.codec in setOf("flac", "dts")) && !(smallest && surround)) add(AudioStep.KEEP)
     if (track != null && surround) {
+        // Decoded here as the original was: as Dolby the TV or receiver would decode it, at a level of its own
+        val decodedHere = smallest && track.codec in setOf("aac", "opus", "flac") && output.plays(track) && !AudioFallback.stereo
+        if (decodedHere) add(AudioStep.AAC_SURROUND)
         if (smallest && output.eac3 && track.codec == "eac3") add(AudioStep.EAC3)
         if (output.ac3 && (smallest || track.codec != "ac3")) add(AudioStep.AC3)
         if (output.eac3 && track.codec != "eac3") add(AudioStep.EAC3)
-        if (output.aacSurround && !AudioFallback.stereo) add(AudioStep.AAC_SURROUND)
+        if (!decodedHere && output.aacSurround && !AudioFallback.stereo) add(AudioStep.AAC_SURROUND)
     }
     add(AudioStep.STEREO)
 }
