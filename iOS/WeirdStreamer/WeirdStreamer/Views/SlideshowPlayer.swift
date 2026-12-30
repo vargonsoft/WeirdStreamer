@@ -185,12 +185,12 @@ final class SlideshowPlayback {
         if let track = item.track { return [MusicPlayer.conversion(for: track.codec ?? "", quality: "original"), MusicPlayer.fallback(for: track)] }
         let last = "transcode=1&audiocodec=aac&channels=2"
         if isDiscPath(item.path) { return [last] }
+        let track = codecs?.audio?.first { $0.default == true } ?? codecs?.audio?.first
         // A connection too slow for the file a while ago: a size that fits
-        let mode = TranscodeMode.all[Bandwidth.startSize(server: server, rate: codecs?.bitrate ?? 0) ?? 0]
+        let mode = TranscodeMode.all[Bandwidth.startSize(server: server, rate: codecs?.bitrate ?? 0, sound: TranscodeMode.dolbyRate(track)) ?? 0]
         let size = mode.bitrate.flatMap { b in mode.resolution.map { "&bitrate=\(b)&resolution=\($0)" } } ?? ""
         let video = codecs?.video
         let copy = mode.rate == 0 && video?.codec == "h264" && ["yuv420p", "yuvj420p"].contains(video?.pixFmt ?? "")
-        let track = codecs?.audio?.first { $0.default == true } ?? codecs?.audio?.first
         let original = mode.rate == 0 && codecs.map { OfflinePlayback.of($0, path: item.path).plays } == true
         return (original ? [""] : []) + [(copy ? "transcode=audio" : "transcode=1" + size) + "&" + mode.audio(track), last + size]
     }

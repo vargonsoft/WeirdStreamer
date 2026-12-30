@@ -130,11 +130,15 @@ class GuideModel(
         }
     }
 
+    /** What the item's audio takes where a small size keeps it (dolbyRate). */
+    private fun sound(codecs: com.vargon.weirdstreamer.api.models.CodecsInfo?): Long =
+        dolbyRate(context, codecs?.audio?.let { list -> list.firstOrNull { it.index == audioTrack } ?: list.firstOrNull { it.isDefault } ?: list.firstOrNull() })
+
     /** What the item starts as: smaller at once when the connection was too slow for it a while ago. */
     private suspend fun startSize(n: GuideNow) {
         slowSize = 0
         val path = n.path?.takeIf { quality == null && adjusts() && n.channel.kind != "music" } ?: return
-        slowSize = Bandwidth.startSize(repo.streamUrlFor(path), codecsFor(path)?.bitrate ?: 0) ?: 0
+        slowSize = codecsFor(path).let { Bandwidth.startSize(repo.streamUrlFor(path), it?.bitrate ?: 0, sound(it)) } ?: 0
     }
 
     /** The Guide's player and its streams (GuidePlayer's), for changing size without a break. */
@@ -155,8 +159,8 @@ class GuideModel(
         val left = n.end - serverNow()
         if (quality != null || !adjusts() || n.channel.kind == "music" || left < 20_000) return
         val speed = slow.speed(s.rate)
-        val smaller = slow.size(slowSize, s.rate) ?: return
-        Bandwidth.remember(s.url, smaller, speed, slow.played)
+        val smaller = slow.size(slowSize, s.rate, sound(codecs)) ?: return
+        Bandwidth.remember(s.url, smaller, speed, slow.played, sound(codecs))
         // still playing, and what's arrived lasts nearly to the item's end: only the next one starts smaller
         val player = streams?.player
         if (player?.playbackState == Player.STATE_READY && left < player.bufferedPosition - player.currentPosition + 10_000) return
@@ -188,7 +192,7 @@ class GuideModel(
         val (ask, begins) = (if (up) SwitchPoint.up(StreamChoice.forStream(kind.url), position(), kind.original || kind.copies)
             else SwitchPoint.down(position(), buffered())?.let { it to it }) ?: return null
         val s = streamFor(n, path, whole, mode, at = ask).let { if (it.original) it else it.copy(fileStartMs = begins) }
-        return StreamSwitch(up, mode, null, s.url, ask, begins, original = s.original, guide = s, rate = s.rate)
+        return StreamSwitch(up, mode, null, s.url, ask, begins, original = s.original, guide = s, rate = s.rate, sound = sound(codecs))
     }
 
     /** Size [mode] from where the channel is, with the break that takes. */
@@ -220,7 +224,7 @@ class GuideModel(
         val n = now ?: return null
         val s = stream ?: return null
         if (quality != null || slowSize == 0 || !adjusts() || n.channel.kind == "music") return null
-        return Smaller(s.url, slowSize, 0, codecs?.takeIf { codecsPath == n.path }?.bitrate ?: 0, n.end - serverNow())
+        return Smaller(s.url, slowSize, 0, codecs?.takeIf { codecsPath == n.path }?.bitrate ?: 0, n.end - serverNow(), sound(codecs))
     }
 
     /** The connection is fast enough again for [mode]. */
@@ -607,7 +611,7 @@ class GuideModel(
         val copy = !whole && burnIn < 0 && video?.codec == "h264" && video.pixFmt in listOf("yuv420p", "yuvj420p")
         val track = codecs?.audio?.let { list -> list.firstOrNull { it.index == audioTrack } ?: list.firstOrNull { it.isDefault } ?: list.firstOrNull() }
         val audio = if (transcode) AudioStep.STEREO // what's left after a failure
-            else audioLadder(track, AudioOutput.current(context), small = mode.rate > 0, smallest = mode.smallAudio).first()
+            else audioLadder(track, AudioOutput.current(context), mode).first()
         val start = offset
         val query = buildString {
             append(if (copy) "&transcode=audio" else "&transcode=1")
@@ -619,7 +623,7 @@ class GuideModel(
         }
         val key = "${n.channel.number}|${n.start}|$transcode|$audioTrack|$burnIn|$size|$turn"
         return GuideStream(repo.streamUrlFor(path, query), 0, key, fileStartMs = if (start > 1000) start else 0,
-            rate = if (copy) codecs?.bitrate ?: 0 else mode.rate, copies = copy)
+            rate = if (copy) codecs?.bitrate ?: 0 else mode.takes(sound(codecs)), copies = copy)
     }
 
     /** The audio tracks of the item playing, for the menu's Audio (more than one). */

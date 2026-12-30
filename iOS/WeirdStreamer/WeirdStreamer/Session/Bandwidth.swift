@@ -49,22 +49,23 @@ enum Bandwidth {
 
     /// The size (its place in TranscodeMode.all) to go down to from mode `current`, for a connection of `speed` bits
     /// a second (nil: not known). `rate` is what the stream now takes (0: not known): only a size well under it
-    /// helps. Nil when there's none.
-    static func smaller(than current: Int, rate: Double, speed: Double?, share: Double = Bandwidth.share) -> Int? {
+    /// helps. `sound` is what a Dolby track the small sizes keep takes (TranscodeMode.dolbyRate). Nil when there's none.
+    static func smaller(than current: Int, rate: Double, speed: Double?, share: Double = Bandwidth.share, sound: Double = 0) -> Int? {
         let modes = TranscodeMode.all
         let sized = modes[current].rate > 0
         let sizes = modes.indices.filter { i in
-            modes[i].rate > 0 && (!sized || i > current) && (rate <= 0 || modes[i].rate < rate * Bandwidth.share)
+            modes[i].rate > 0 && (sound > 0 || !modes[i].smallDolby) && (!sized || i > current)
+                && (rate <= 0 || modes[i].takes(sound) < rate * Bandwidth.share)
         }
-        if let speed { return sizes.first { modes[$0].rate <= speed * share } ?? sizes.last }
+        if let speed { return sizes.first { modes[$0].takes(sound) <= speed * share } ?? sizes.last }
         return sizes.first { sized || modes[$0].name != "1080p" }
     }
 
     /// The size a file of `rate` bits a second (0: not known) from `server` starts as; nil: as it is.
-    static func startSize(server: String, rate: Double, now: Date = Date()) -> Int? {
+    static func startSize(server: String, rate: Double, sound: Double = 0, now: Date = Date()) -> Int? {
         guard let known = slow[server], now < known.until else { return nil }
         if (rate > 0 ? rate : unknownRate) <= known.speed * share { return nil }
-        return smaller(than: 0, rate: rate, speed: known.speed)
+        return smaller(than: 0, rate: rate, speed: known.speed, sound: sound)
     }
 
     /// What a change of size says: the size's name, but a video smaller than that keeps its own size at another
@@ -78,12 +79,12 @@ enum Bandwidth {
 
     /// What size `current` can go back up to with `speed`: `full` (the mode before it was made smaller) when the
     /// file's `rate` (0: not known) fits, else the largest size that does; nil when none is larger.
-    static func larger(than current: Int, full: Int, rate: Double, speed: Double) -> Int? {
+    static func larger(than current: Int, full: Int, rate: Double, speed: Double, sound: Double = 0) -> Int? {
         let room = speed * upShare
         if (rate > 0 ? rate : unknownRate) <= room { return full }
         let modes = TranscodeMode.all
         return modes.indices.first { i in
-            i < current && modes[i].rate > 0 && modes[i].rate <= room && (rate <= 0 || modes[i].rate < rate * share)
+            i < current && modes[i].rate > 0 && modes[i].takes(sound) <= room && (rate <= 0 || modes[i].takes(sound) < rate * share)
         }
     }
 
@@ -91,7 +92,7 @@ enum Bandwidth {
     /// and `played` how many seconds the stream had played. One that played well for a while is likely to be only
     /// briefly slow, so it's measured again after a minute, others after 3; one that had just gone up waits longer
     /// each time.
-    static func remember(server: String, size: Int, speed: Double?, played: Double = 0, now: Date = Date()) {
+    static func remember(server: String, size: Int, speed: Double?, played: Double = 0, sound: Double = 0, now: Date = Date()) {
         let was = slow[server]
         let wait: TimeInterval
         if let was, let rose = was.roseAt, now.timeIntervalSince(rose) < 600 {
@@ -101,7 +102,7 @@ enum Bandwidth {
         } else {
             wait = played >= 300 ? 60 : 180
         }
-        slow[server] = Known(speed: speed ?? TranscodeMode.all[size].rate / share + 1, until: now.addingTimeInterval(kept),
+        slow[server] = Known(speed: speed ?? TranscodeMode.all[size].takes(sound) / share + 1, until: now.addingTimeInterval(kept),
                              downAt: now, wait: wait, tryAt: now.addingTimeInterval(wait))
     }
 
@@ -110,7 +111,7 @@ enum Bandwidth {
 
     /// The connection to `server` managed `speed` (nil: it couldn't be measured) beside a stream of size `current`:
     /// what to go up to (as `larger`), once two measurements in a row agree; else nil.
-    static func measured(server: String, current: Int, full: Int, rate: Double, speed: Double?, now: Date = Date()) -> Int? {
+    static func measured(server: String, current: Int, full: Int, rate: Double, speed: Double?, sound: Double = 0, now: Date = Date()) -> Int? {
         guard var known = slow[server] else { return nil }
         defer { slow[server] = known }
         if let speed {
@@ -120,7 +121,7 @@ enum Bandwidth {
         let first = known.good
         known.good = nil
         known.tryAt = now.addingTimeInterval(120)
-        guard let speed, let size = larger(than: current, full: full, rate: rate, speed: min(first ?? speed, speed)) else { return nil }
+        guard let speed, let size = larger(than: current, full: full, rate: rate, speed: min(first ?? speed, speed), sound: sound) else { return nil }
         if first == nil {
             known.good = speed
             known.tryAt = now.addingTimeInterval(15)
@@ -203,7 +204,7 @@ private final class SpeedTest: NSObject, URLSessionDataDelegate, @unchecked Send
 /// What a stream made smaller by itself could go back up to: its size `current` and the mode before it, `full`
 /// (places in TranscodeMode.all), the file's bits a second (0: not known) and the seconds left to play.
 struct Smaller {
-    let current: Int, full: Int, rate: Double, left: Double
+    let current: Int, full: Int, rate: Double, left: Double, sound: Double
 }
 
 /// Measures the connection beside a smaller stream now and then, for going back up.

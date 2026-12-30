@@ -28,7 +28,8 @@ import androidx.media3.exoplayer.upstream.Allocator
 @OptIn(UnstableApi::class)
 class StreamSwitch(val up: Boolean, val mode: Int, val plan: StreamChoice.Plan?, val url: String, val askMs: Long, val beginsMs: Long,
                    val original: Boolean = plan == null, val guide: GuideStream? = null, // guide: the Guide's, which has no plan
-                   val rate: Long = 0) // the bits a second it takes, 0 not known
+                   val rate: Long = 0, // the bits a second it takes, 0 not known
+                   val sound: Long = 0) // what the file's Dolby track takes where a small size keeps it (dolbyRate)
 
 /** A player's streams of one video: [play] starts one, [queue] has the next follow it without a break. [keeps]: the player
  *  keeps what it played for a while (KeepingPeriod), so [holds] can tell what a skip needn't ask the server for. */
@@ -84,7 +85,7 @@ class SeamlessStreams(val player: ExoPlayer, private val sources: MediaSource.Fa
             val (ask, begins) = (if (up) SwitchPoint.up(c, position(), original || plan?.copiesVideo == true)
                 else SwitchPoint.down(position(), buffered())?.let { it to it }) ?: return@goOver null
             StreamSwitch(up, mode, plan, url(plan, ask), ask, begins,
-                rate = if (original || plan?.copiesVideo == true) c.fileRate else transcodeModes[mode].rate)
+                rate = if (original || plan?.copiesVideo == true) c.fileRate else transcodeModes[mode].takes(c.sound(context)), sound = c.sound(context))
         }
     }
 

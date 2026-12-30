@@ -244,7 +244,7 @@ fun PhoneVideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -
         c.load()
         val saved = AudioMemory.get(context, subtitleVideo)?.let { AudioMemory.resolve(it, audioLabels(c.audioTracks)) } ?: c.preferredTrack
         // a connection too slow for the file a while ago: a size that fits
-        val size = if (viewModel.adjustBandwidth.videos) Bandwidth.startSize(path, c.fileRate) else null
+        val size = if (viewModel.adjustBandwidth.videos) Bandwidth.startSize(path, c.fileRate, c.sound(context, saved)) else null
         when {
             size != null -> { if (saved >= 0 && !c.originalPlays(context, saved)) fullMode = 1; chooseTranscode(size, track = saved) }
             tooBigToDecode -> chooseTranscode(1, track = saved)
@@ -592,7 +592,7 @@ fun PhoneVideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -
     WatchBandwidth(exoPlayer, viewModel.adjustBandwidth.videos && !isSmbSource && !isLocal && !modeByHand, smaller = {
         if (transcodeModes[transcodeModeIndex].rate <= 0 || switching) null
         else Smaller(path, transcodeModeIndex, if (burnIn >= 0) maxOf(fullMode, 1) else fullMode, choice?.fileRate ?: 0,
-            (fullDuration - playbackPosition).takeIf { fullDuration > 0 })
+            (fullDuration - playbackPosition).takeIf { fullDuration > 0 }, choice?.sound(context) ?: 0)
     }, onFaster = { mode ->
         if (!switching) goTo(mode, up = true)
     }, streams = streams) { slow ->
@@ -602,11 +602,12 @@ fun PhoneVideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -
             return@WatchBandwidth
         }
         val mode = transcodeModes[transcodeModeIndex]
-        val rate = if (!enableTranscode || choice?.copiesVideo == true) choice?.fileRate ?: 0 else mode.rate
+        val sound = choice?.sound(context) ?: 0
+        val rate = if (!enableTranscode || choice?.copiesVideo == true) choice?.fileRate ?: 0 else mode.takes(sound)
         val speed = slow.speed(rate)
-        val size = slow.size(transcodeModeIndex, rate)
+        val size = slow.size(transcodeModeIndex, rate, sound)
         if (size != null && !switching) {
-            Bandwidth.remember(path, size, speed, slow.played)
+            Bandwidth.remember(path, size, speed, slow.played, sound)
             if (mode.rate <= 0) fullMode = transcodeModeIndex
             goTo(size, up = false, orElseNow = !slow.early) // one that still plays isn't stopped for it
         }

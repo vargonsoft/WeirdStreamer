@@ -17,6 +17,26 @@ struct BandwidthTests {
         #expect(Bandwidth.smaller(than: mode("360p"), rate: 792_000, speed: 1e5) == nil)
     }
 
+    /// A Dolby track is kept, and counted, at every size but the last, which only such a video uses.
+    @Test func dolbyKeepsItsSound() {
+        let track = { (codec: String, channels: Int) in
+            AudioTrackInfo(index: 0, codec: codec, channels: channels, language: nil, title: nil, default: true)
+        }
+        let sound = TranscodeMode.dolbyRate(track("eac3", 6))
+        #expect(sound == 768_000 && TranscodeMode.dolbyRate(track("aac", 6)) == 0 && TranscodeMode.dolbyRate(track("eac3", 2)) == 0)
+        func size(_ speed: Double) -> String? { name(Bandwidth.smaller(than: 0, rate: 15.5e6, speed: speed, sound: sound)) }
+        #expect(size(2.7e6) == "480p")
+        #expect(size(2e6) == "360p") // 480p's video fits, but not with that sound
+        #expect(size(1.2e6) == "360p, smaller sound")
+        #expect(name(Bandwidth.smaller(than: mode("360p"), rate: 1_368_000, speed: 1e6, sound: sound)) == "360p, smaller sound")
+        #expect(name(Bandwidth.larger(than: mode("360p, smaller sound"), full: 0, rate: 15.5e6, speed: 2.5e6, sound: sound)) == "360p")
+        #expect(name(Bandwidth.smaller(than: 0, rate: 15.5e6, speed: 1e5)) == "360p")
+        #expect(Bandwidth.smaller(than: mode("360p"), rate: 0, speed: 1e5) == nil)
+        #expect(TranscodeMode.all[mode("360p")].audio(track("eac3", 6)) == "audiocodec=copy")
+        #expect(TranscodeMode.all[mode("360p")].audio(track("aac", 6)) == "audiocodec=aac")
+        #expect(TranscodeMode.all.last?.audio(track("eac3", 6)) == "audiocodec=eac3")
+    }
+
     @Test func aSlowServerIsRemembered() {
         let now = Date()
         #expect(Bandwidth.startSize(server: "test", rate: 15.5e6, now: now) == nil)
@@ -164,8 +184,8 @@ struct BandwidthTests {
         }
         func audio(_ size: String, _ codec: String, _ channels: Int) throws -> String { TranscodeMode.all[mode(size)].audio(try track(codec, channels)) }
         #expect(try audio("720p", "ac3", 6) == "audiocodec=copy")
-        #expect(try audio("480p", "ac3", 6) == "audiocodec=ac3")
-        #expect(try audio("360p", "eac3", 6) == "audiocodec=eac3")
+        #expect(try audio("480p", "ac3", 6) == "audiocodec=copy")
+        #expect(try audio("360p", "eac3", 6) == "audiocodec=copy")
         #expect(try audio("360p", "ac3", 2) == "audiocodec=copy")
         #expect(try audio("720p", "flac", 6) == "audiocodec=aac")
         #expect(try audio("Compatibility (Auto)", "flac", 6) == "audiocodec=copy")

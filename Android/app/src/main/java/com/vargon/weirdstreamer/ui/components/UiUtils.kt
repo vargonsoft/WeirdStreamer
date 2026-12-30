@@ -11,7 +11,21 @@ data class TranscodeMode(
     val safe: Boolean = false, // keeps nothing: H.264 and stereo AAC, whatever the device says
     val rate: Long = 0, // the most a size's stream takes of the connection, in bits a second, its audio too
     val smallAudio: Boolean = false, // too small for the file's own surround audio: the server makes 5.1 of 192 or 256 kb/s
-)
+    val smallDolby: Boolean = false, // of Dolby too, which the other sizes keep: converted, a TV or receiver may play it at another level
+) {
+    /** What the size's stream takes, with a surround Dolby track of [sound] bits a second kept (0: none, [dolbyRate]). */
+    fun takes(sound: Long): Long =
+        if (sound > 0 && smallAudio && !smallDolby) (bitrate?.removeSuffix("k")?.toLongOrNull() ?: 0) * 1000 + sound else rate
+}
+
+/** The most a surround Dolby track takes, in bits a second: what the small sizes keep beside their video. 0: nothing is kept. */
+fun dolbyRate(context: android.content.Context, track: com.vargon.weirdstreamer.api.models.AudioTrackInfo?): Long = when {
+    track == null || track.channels <= 2 || track.codec !in DOLBY || !AudioOutput.current(context).plays(track) -> 0
+    track.codec == "eac3" -> 768_000
+    else -> 640_000
+}
+
+val DOLBY = setOf("ac3", "eac3")
 
 val transcodeModes = listOf(
     TranscodeMode("Original", isOriginal = true),
@@ -24,7 +38,8 @@ val transcodeModes = listOf(
     TranscodeMode("1080p", bitrate = "5000k", resolution = "1080", rate = 5_640_000),
     TranscodeMode("720p", bitrate = "2500k", resolution = "720", rate = 3_140_000),
     TranscodeMode("480p", bitrate = "1200k", resolution = "480", rate = 1_456_000, smallAudio = true),
-    TranscodeMode("360p", bitrate = "600k", resolution = "360", rate = 792_000, smallAudio = true)
+    TranscodeMode("360p", bitrate = "600k", resolution = "360", rate = 792_000, smallAudio = true),
+    TranscodeMode("360p, smaller sound", bitrate = "600k", resolution = "360", rate = 792_000, smallAudio = true, smallDolby = true)
 )
 
 fun formatTime(ms: Long): String {

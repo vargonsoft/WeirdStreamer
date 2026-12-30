@@ -1039,8 +1039,10 @@ destination that isn't connected, or a failed install, makes it exit non-zero.
     480p 1200k and 360p 600k, the same on every client. In the apps surround audio stays surround at every size, and
     Dolby stays Dolby: a player turns AC-3 and E-AC-3 down by the level they carry (dialnorm), so as AAC they'd play
     louder; and AAC (Opus, FLAC) stays AAC, since as Dolby the TV or receiver would decode it, at a level of its own.
-    1080p and 720p keep the track; 480p and 360p convert it in its own format at 256k and 192k (`smallAudio`),
-    and the server marks converted Dolby audio with the source's level (`media/dialnorm.go`). The web's are stereo.
+    1080p and 720p keep the track; 480p and 360p convert AAC's at 256k and 192k (`smallAudio`) but keep a Dolby track as it
+    is and count it in what they take (`takes`, `dolbyRate`: 768k E-AC-3, 640k AC-3): converted to a lower Dolby rate it's
+    no longer Atmos, and a TV played it much quieter. Only the apps' last size, "360p, smaller sound" (`smallDolby`; chosen
+    by itself only for such a video), converts it, marked with the source's level (`media/dialnorm.go`). The web's are stereo.
   - `SlowWatch` looks at the player about twice a second: too slow is 15 s to start (6 s when what arrives is clearly too
     little), a stop of 6 s, or 3 stops in 2 minutes. The speed is the seconds of video that arrived per second times
     the stream's rate (the codecs report's `bitrate` for an original or a copy). The next stream is the largest size

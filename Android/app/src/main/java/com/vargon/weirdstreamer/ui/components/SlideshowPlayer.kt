@@ -297,13 +297,13 @@ private suspend fun streamsOf(context: Context, repo: ServerRepository, item: Co
     val codecs = repo.codecs(item.path)
     val url = repo.streamUrlFor(item.path)
     // A connection too slow for the file a while ago: a size that fits
-    val mode = transcodeModes[Bandwidth.startSize(url, codecs?.bitrate ?: 0) ?: 0]
+    val mode = transcodeModes[Bandwidth.startSize(url, codecs?.bitrate ?: 0, dolbyRate(context, codecs?.audio?.let { list -> list.firstOrNull { it.isDefault } ?: list.firstOrNull() })) ?: 0]
     return buildList {
         if (mode.rate == 0L && codecs != null && OfflinePlayback.of(context, codecs, 0, 0).plays) add(url)
         val video = codecs?.video
         val copy = mode.rate == 0L && video?.codec == "h264" && video.pixFmt in listOf("yuv420p", "yuvj420p")
         val track = codecs?.audio?.let { list -> list.firstOrNull { it.isDefault } ?: list.firstOrNull() }
-        val audio = audioLadder(track, AudioOutput.current(context), small = mode.rate > 0, smallest = mode.smallAudio).first()
+        val audio = audioLadder(track, AudioOutput.current(context), mode).first()
         add(url + (if (copy) "&transcode=audio" else "&transcode=1" + transcodeQuery(mode)) + audio.query)
         add(url + last + if (mode.rate > 0) transcodeQuery(mode) else "")
     }.distinct()

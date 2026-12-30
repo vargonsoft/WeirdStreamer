@@ -107,8 +107,8 @@ final class GuideModel {
             if coming.up { again(n, path: path) } else { switchNow(coming.mode, up: false) }
             return
         }
-        guard !joining, let smaller = Bandwidth.smaller(than: slowSize, rate: streamRate, speed: speed, share: slow.share) else { return }
-        Bandwidth.remember(server: client.baseURL.absoluteString, size: smaller, speed: speed, played: slow.played)
+        guard !joining, let smaller = Bandwidth.smaller(than: slowSize, rate: streamRate, speed: speed, share: slow.share, sound: sound) else { return }
+        Bandwidth.remember(server: client.baseURL.absoluteString, size: smaller, speed: speed, played: slow.played, sound: sound)
         // still playing, and what's arrived lasts nearly to the item's end: only the next one starts smaller
         let ahead = streams.arrived(relay) - player.currentTime().seconds
         if player.timeControlStatus == .playing, Double(n.end - serverNow()) / 1000 < ahead + 10 { return }
@@ -118,9 +118,9 @@ final class GuideModel {
     /// The connection is too slow for the size that's to take over as well: a smaller one instead, or after going up the
     /// one that plays, from where what has arrived of it ends.
     private func joinTooSlow(_ coming: StreamSwitch, speed: Double, played: Double) {
-        guard let size = coming.up ? slowSize : Bandwidth.smaller(than: coming.mode, rate: 0, speed: speed, share: Bandwidth.earlyShare) else { return }
+        guard let size = coming.up ? slowSize : Bandwidth.smaller(than: coming.mode, rate: 0, speed: speed, share: Bandwidth.earlyShare, sound: sound) else { return }
         streams.drop()
-        Bandwidth.remember(server: client.baseURL.absoluteString, size: size, speed: speed, played: played)
+        Bandwidth.remember(server: client.baseURL.absoluteString, size: size, speed: speed, played: played, sound: sound)
         goTo(size, up: false, onlySeamless: true)
     }
 
@@ -208,7 +208,7 @@ final class GuideModel {
     /// What plays when a slow connection made it smaller, for going back up; nil when it didn't.
     private func smallerStream() -> Smaller? {
         guard adjusts, quality == nil, slowSize > 0, hasQuality, let n = now else { return nil }
-        return Smaller(current: slowSize, full: 0, rate: fileRate, left: Double(n.end - serverNow()) / 1000)
+        return Smaller(current: slowSize, full: 0, rate: fileRate, left: Double(n.end - serverNow()) / 1000, sound: sound)
     }
 
     /// The connection is fast enough again: mode `index` from where the channel is.
@@ -430,7 +430,7 @@ final class GuideModel {
         guard !Task.isCancelled && channel == n.channel.number else { return }
         // A connection too slow for the file a while ago: a size that fits, from the start.
         if adjusts, quality == nil, slowSize == 0, !transcode {
-            slowSize = Bandwidth.startSize(server: client.baseURL.absoluteString, rate: codecs?.bitrate ?? 0) ?? 0
+            slowSize = Bandwidth.startSize(server: client.baseURL.absoluteString, rate: codecs?.bitrate ?? 0, sound: Self.sound(codecs)) ?? 0
         }
         let mode = TranscodeMode.all[size]
         let key = Self.key(n, transcode: transcode, size: size)
@@ -473,6 +473,12 @@ final class GuideModel {
         player.play()
     }
 
+    /// What a file's audio takes where a small size keeps it (TranscodeMode.dolbyRate).
+    private static func sound(_ codecs: CodecsInfo?) -> Double {
+        TranscodeMode.dolbyRate(codecs?.audio?.first { $0.default == true } ?? codecs?.audio?.first)
+    }
+    private var sound: Double { Self.sound(fileCodecs) }
+
     /// How a file plays in `mode`: as it is, or the server's stream (its URL parameters, without where it starts; whether
     /// it copies the video) and what it takes of the connection, in bits a second (0: not known).
     private func plan(_ codecs: CodecsInfo?, path: String, mode: TranscodeMode, transcode: Bool)
@@ -487,7 +493,7 @@ final class GuideModel {
         if let b = mode.bitrate, let r = mode.resolution { parts.append("bitrate=\(b)&resolution=\(r)") }
         parts.append(transcode ? "audiocodec=aac&channels=2" : mode.audio(track))
         // (a transcode of no given size: the encoder decides)
-        return (false, parts.joined(separator: "&"), copy, mode.rate > 0 ? mode.rate : copy ? fileRate : 0)
+        return (false, parts.joined(separator: "&"), copy, mode.rate > 0 ? mode.takes(Self.sound(codecs)) : copy ? fileRate : 0)
     }
 
     /// A music channel's track, from where the channel is: the original where AVPlayer plays it, else converted whole into

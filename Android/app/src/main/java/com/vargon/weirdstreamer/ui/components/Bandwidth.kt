@@ -63,14 +63,14 @@ object Bandwidth {
     /**
      * The size (its place in transcodeModes) to go down to from mode [current], for a connection of [speed] bits a
      * second (null: not known). [rate] is what the stream now takes (0: not known): only a size well under it
-     * helps. Null when there's none.
+     * helps. [sound] is what a Dolby track the small sizes keep takes (dolbyRate). Null when there's none.
      */
-    fun smaller(current: Int, rate: Long, speed: Long?, share: Double = SHARE): Int? {
+    fun smaller(current: Int, rate: Long, speed: Long?, share: Double = SHARE, sound: Long = 0): Int? {
         val sizes = transcodeModes.indices.filter { i ->
-            val r = transcodeModes[i].rate
-            r > 0 && (transcodeModes[current].rate == 0L || i > current) && (rate <= 0 || r < rate * SHARE)
+            val r = transcodeModes[i].takes(sound)
+            r > 0 && (sound > 0 || !transcodeModes[i].smallDolby) && (transcodeModes[current].rate == 0L || i > current) && (rate <= 0 || r < rate * SHARE)
         }
-        if (speed != null) return sizes.firstOrNull { transcodeModes[it].rate <= speed * share } ?: sizes.lastOrNull()
+        if (speed != null) return sizes.firstOrNull { transcodeModes[it].takes(sound) <= speed * share } ?: sizes.lastOrNull()
         return sizes.firstOrNull { transcodeModes[current].rate > 0 || transcodeModes[it].name != "1080p" }
     }
 
@@ -85,19 +85,19 @@ object Bandwidth {
 
     /** What size [current] can go back up to with [speed]: [full] (the mode before it was made smaller) when the
      *  file's [rate] (0: not known) fits, else the largest size that does; null when none is larger. */
-    fun larger(current: Int, full: Int, rate: Long, speed: Long): Int? {
+    fun larger(current: Int, full: Int, rate: Long, speed: Long, sound: Long = 0): Int? {
         val room = speed * UP_SHARE
         if ((if (rate > 0) rate else UNKNOWN_RATE) <= room) return full
         return (0 until current).firstOrNull { i ->
-            val r = transcodeModes[i].rate
+            val r = transcodeModes[i].takes(sound)
             r > 0 && r <= room && (rate <= 0 || r < rate * SHARE)
         }
     }
 
     /** The size a file of [rate] bits a second (0: not known) from [url]'s server starts as; null: as it is. */
-    fun startSize(url: String, rate: Long, now: Long = SystemClock.elapsedRealtime()): Int? {
+    fun startSize(url: String, rate: Long, sound: Long, now: Long = SystemClock.elapsedRealtime()): Int? {
         val known = servers[server(url)]?.takeIf { now <= it.until } ?: return null
-        return if ((if (rate > 0) rate else UNKNOWN_RATE) <= known.speed * SHARE) null else smaller(0, rate, known.speed)
+        return if ((if (rate > 0) rate else UNKNOWN_RATE) <= known.speed * SHARE) null else smaller(0, rate, known.speed, sound = sound)
     }
 
     /**
@@ -106,9 +106,9 @@ object Bandwidth {
      * briefly slow, so it's measured again after a minute, others after 3; one that had just gone up waits longer
      * each time.
      */
-    fun remember(url: String, size: Int, speed: Long?, played: Long = 0, now: Long = SystemClock.elapsedRealtime()) {
+    fun remember(url: String, size: Int, speed: Long?, played: Long = 0, sound: Long = 0, now: Long = SystemClock.elapsedRealtime()) {
         val was = servers[server(url)]
-        val k = Known(speed ?: (transcodeModes[size].rate / SHARE).toLong() + 1, now + KEPT_MS)
+        val k = Known(speed ?: (transcodeModes[size].takes(sound) / SHARE).toLong() + 1, now + KEPT_MS)
         k.wait = when {
             was != null && was.rose && now - was.roseAt < 10 * 60_000 -> (was.wait * 2).coerceIn(5 * 60_000L, 30 * 60_000L)
             was != null && now - was.downAt < 2 * 60_000 -> was.wait // another step down
@@ -125,13 +125,13 @@ object Bandwidth {
 
     /** The connection to [url]'s server managed [speed] (null: it couldn't be measured) beside a stream of size
      *  [current]: what to go up to (as [larger]), once two measurements in a row agree; else null. */
-    fun measured(url: String, current: Int, full: Int, rate: Long, speed: Long?, now: Long = SystemClock.elapsedRealtime()): Int? {
+    fun measured(url: String, current: Int, full: Int, rate: Long, speed: Long?, sound: Long, now: Long = SystemClock.elapsedRealtime()): Int? {
         val k = servers[server(url)] ?: return null
         if (speed != null) { k.speed = speed; k.until = now + KEPT_MS }
         val first = k.good
         k.good = 0
         k.tryAt = now + 2 * 60_000
-        val size = speed?.let { larger(current, full, rate, if (first > 0) minOf(first, it) else it) } ?: return null
+        val size = speed?.let { larger(current, full, rate, if (first > 0) minOf(first, it) else it, sound) } ?: return null
         if (first == 0L) { k.good = speed; k.tryAt = now + 15_000; return null }
         k.rose = true
         k.roseAt = now
@@ -181,8 +181,8 @@ class SlowWatch {
         fun speed(rate: Long): Long? = (speed ?: ratio?.let { (it * rate).toLong() })?.takeIf { it > 0 }
 
         /** The size to go down to from [current], whose stream takes [rate] bits a second. */
-        fun size(current: Int, rate: Long): Int? =
-            Bandwidth.smaller(from ?: current, if (from != null) 0 else rate, speed(rate), if (early) Bandwidth.EARLY_SHARE else Bandwidth.SHARE)
+        fun size(current: Int, rate: Long, sound: Long): Int? =
+            Bandwidth.smaller(from ?: current, if (from != null) 0 else rate, speed(rate), if (early) Bandwidth.EARLY_SHARE else Bandwidth.SHARE, sound)
     }
 
     var played = 0L
@@ -321,8 +321,9 @@ class JoinWatch {
 }
 
 /** What a stream made smaller by itself could go back up to: its size [current] and the mode before it, [full] (places
- *  in transcodeModes), the file's bits a second (0: not known) and how much is left to play (null: not known). */
-class Smaller(val url: String, val current: Int, val full: Int, val fileRate: Long, val left: Long?)
+ *  in transcodeModes), the file's bits a second (0: not known), how much is left to play (null: not known) and what the
+ *  sound kept takes (dolbyRate). */
+class Smaller(val url: String, val current: Int, val full: Int, val fileRate: Long, val left: Long?, val sound: Long)
 
 /** Has [onSlow] called when [player] can't keep up with what it plays, while [on] (with [streams], which can change
  *  size without a break, already when it's about to); and, while what plays is a
@@ -369,7 +370,7 @@ fun WatchBandwidth(player: Player, on: Boolean, smaller: () -> Smaller?, onFaste
                     val small = smallerNow()
                     streams.unqueue()
                     if (small != null) Bandwidth.remember(small.url, small.current, speed)
-                } else if (next.mode < transcodeModes.lastIndex) {
+                } else if (Bandwidth.smaller(next.mode, 0, speed, Bandwidth.EARLY_SHARE, next.sound) != null) {
                     streams.unqueue()
                     slowNow(SlowWatch.Slow(null, watch.played, speed, early = true, from = next.mode))
                 }
@@ -388,7 +389,7 @@ fun WatchBandwidth(player: Player, on: Boolean, smaller: () -> Smaller?, onFaste
                 val speed = Bandwidth.measure(small.url)
                 val still = smallerNow()
                 if (player.currentMediaItem != item || still == null || still.current != small.current) return@launch
-                Bandwidth.measured(still.url, still.current, still.full, still.fileRate, speed)?.let { fasterNow(it) }
+                Bandwidth.measured(still.url, still.current, still.full, still.fileRate, speed, still.sound)?.let { fasterNow(it) }
             }
         } } finally { player.removeListener(listener) }
     }

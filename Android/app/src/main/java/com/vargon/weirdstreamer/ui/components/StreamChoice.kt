@@ -112,12 +112,15 @@ class AudioOutput private constructor(
 
 /**
  * The audio for a stream in the order to try it: the track as it is if the device plays it, the
- * best 5.1 its output takes, then stereo. A small stream keeps only audio that stays small; the [smallest] converts
- * surround too, decoded by what decodes the original (Dolby stays Dolby, AAC stays AAC): anything else plays it louder or
- * quieter, and the sound would stop for the output to change.
+ * best 5.1 its output takes, then stereo. A small stream ([mode]) keeps only audio that stays small. The smallest convert
+ * surround too, decoded by what decodes the original (AAC stays AAC): anything else plays it louder or quieter, and the
+ * sound would stop for the output to change. They keep a Dolby track, though: even as Dolby of a lower rate, a TV or
+ * receiver may play it at another level (it's no longer Atmos). Only the last size converts it (smallDolby).
  */
-fun audioLadder(track: AudioTrackInfo?, output: AudioOutput, small: Boolean, smallest: Boolean = false): List<AudioStep> = buildList {
+fun audioLadder(track: AudioTrackInfo?, output: AudioOutput, mode: TranscodeMode): List<AudioStep> = buildList {
     val surround = track != null && track.channels > 2
+    val small = mode.bitrate != null || mode.resolution != null
+    val smallest = mode.smallAudio && (mode.smallDolby || track == null || track.codec !in DOLBY || !output.plays(track))
     if (track != null && output.plays(track) && !(small && track.codec in setOf("flac", "dts")) && !(smallest && surround)) add(AudioStep.KEEP)
     if (track != null && surround) {
         // Decoded here as the original was: as Dolby the TV or receiver would decode it, at a level of its own
@@ -172,6 +175,9 @@ class StreamChoice(private val api: ApiService, private val encodedPath: String)
     /** The whole file's bits a second, once the server has said (0: unknown). */
     val fileRate: Long get() = codecs?.bitrate ?: 0
 
+    /** What the audio track playing takes where a small size keeps it (dolbyRate). */
+    fun sound(context: Context, index: Int = audioTrack): Long = dolbyRate(context, track(index))
+
     /** Whether the original can take over partway without a break (SeamlessStreams): its container leads the player
      *  straight to a keyframe, and it starts with the audio track wanted by itself. */
     fun originalJoins(): Boolean = SwitchPoint.indexed(codecs?.container) && (audioTrack < 0 || track() === defaultTrack())
@@ -205,7 +211,7 @@ class StreamChoice(private val api: ApiService, private val encodedPath: String)
         val all = when {
             info == null -> emptyList()
             mode.safe -> listOf(AudioStep.STEREO)
-            else -> audioLadder(track(track), AudioOutput.current(context), small = mode.bitrate != null || mode.resolution != null, smallest = mode.smallAudio)
+            else -> audioLadder(track(track), AudioOutput.current(context), mode)
         }
         val steps = if (failed == FailedSide.AUDIO) all - AudioStep.KEEP else all
         return Plan(copy, steps.firstOrNull(), steps, track)
