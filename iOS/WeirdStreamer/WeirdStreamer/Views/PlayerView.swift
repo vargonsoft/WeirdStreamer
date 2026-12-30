@@ -84,7 +84,7 @@ final class PlaybackModel {
     private(set) var duration: Double = 0
     private(set) var trickplay: [TrickplayFrame] = []
     private(set) var segments: MediaSegments?
-    private(set) var scenes: VideoScenes? // who's on screen when (nil: nobody recognised, a disc or a download)
+    private(set) var scenes: VideoScenes? // who's on screen when (nil: nobody recognised, another of a disc's titles or a download)
     /// Started from My Playlist: the entry after it, asked for as it starts (a finished one leaves the list).
     private var playlistNext: ContinueItem?
     private var hasNext: Bool {
@@ -106,6 +106,7 @@ final class PlaybackModel {
     private(set) var discAudio = 0
     private(set) var discSubtitle = -1
     @ObservationIgnored private var allTrickplay: TrickplayInfo?
+    @ObservationIgnored private var allScenes: VideoScenes? // a disc's
     var speedIndex = 3
     var title: String
 
@@ -210,6 +211,10 @@ final class PlaybackModel {
             await open(at: request.startAt)
             if let info: TrickplayInfo = try? await client.get("/api/media/trickplay", query: [("path", encoded)]) {
                 allTrickplay = info
+                applyDiscTrickplay()
+            }
+            if let found: VideoScenes = try? await client.get("/api/media/scenes", query: [("path", encoded)]), !found.people.isEmpty {
+                allScenes = found
                 applyDiscTrickplay()
             }
             return
@@ -929,13 +934,12 @@ final class PlaybackModel {
         Task { await open(at: at) }
     }
 
-    /// A disc's frames are of its main feature: none while another title plays.
+    /// A disc's frames, and who's in them, are of its main feature: none while another title plays.
     private func applyDiscTrickplay() {
-        guard let info = allTrickplay else { return }
-        let made = info.title ?? 0
         let main = disc?.mainTitle
-        let fits = made == 0 || discTitle == made || (discTitle == 0 && (main == nil || main == made))
-        trickplay = fits ? (info.frames ?? []) : []
+        func fits(_ made: Int) -> Bool { made == 0 || discTitle == made || (discTitle == 0 && (main == nil || main == made)) }
+        if let info = allTrickplay { trickplay = fits(info.title ?? 0) ? (info.frames ?? []) : [] }
+        if let found = allScenes { scenes = fits(found.title ?? 0) ? found : nil }
     }
 
     // MARK: Progress

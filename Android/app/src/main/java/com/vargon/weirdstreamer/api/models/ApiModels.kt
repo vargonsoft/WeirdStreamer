@@ -171,6 +171,8 @@ data class PlaybackSync(@SerializedName("items") val items: List<SyncedPlayback>
 /** Who's on screen when in a video (GET /api/media/scenes), in the cast's order. */
 data class VideoScenes(
     @SerializedName("library_id") val libraryId: String = "",
+    // a disc's: the title they're in (its main feature); 0 for files
+    @SerializedName("title") val title: Int = 0,
     @SerializedName("people") val people: List<ScenePerson> = emptyList()
 )
 
@@ -196,7 +198,13 @@ data class TrickplayInfo(
 
 /** The frames to show while [discTitle] of a disc plays (0: its main feature), or all of a video's. */
 fun TrickplayInfo.forDiscTitle(discTitle: Int, mainTitle: Int?): TrickplayInfo? =
-    takeIf { title == 0 || discTitle == title || (discTitle == 0 && (mainTitle == null || mainTitle == title)) }
+    takeIf { madeForTitle(title, discTitle, mainTitle) }
+
+fun VideoScenes.forDiscTitle(discTitle: Int, mainTitle: Int?): VideoScenes? =
+    takeIf { madeForTitle(title, discTitle, mainTitle) }
+
+private fun madeForTitle(made: Int, discTitle: Int, mainTitle: Int?) =
+    made == 0 || discTitle == made || (discTitle == 0 && (mainTitle == null || mainTitle == made))
 
 data class Directory(
     // `path` JSON key now carries the root ID or the relative id-based path

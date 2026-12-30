@@ -9,7 +9,7 @@ const SCENE_NEAR = 12;
 async function loadScenes(p) {
     try {
         const scenes = await api.getScenes(p.item.path);
-        if (player !== p) return;
+        if ((player || disc) !== p) return;
         p.scenes = scenes;
         updateScenePeople();
     } catch (e) { /* nobody to show */ }
@@ -17,7 +17,8 @@ async function loadScenes(p) {
 
 function updateScenePeople() {
     const box = document.getElementById('player-scene');
-    const p = player;
+    // A disc's are in one title (its preview frames'): nobody while another plays.
+    const p = player || (disc && disc.scenes && disc.scenes.title === disc.title ? disc : null);
     const all = (p && p.scenes && p.scenes.people) || [];
     const shown = all.length > 0 && videoPlayer.paused && !videoPlayer.ended && !skipHold && videoPlayer.readyState >= 2;
     const at = shown ? playerPosition() : 0;
@@ -48,7 +49,7 @@ function updateScenePeople() {
             openPersonDialog(p.scenes.library_id, { tmdb_id: c.id, name: c.name, profile: c.photo }, {
                 heading: 'Scenes in this video', starts: c.scenes, frames: p.frames,
                 play: t => {
-                    if (player !== p) return;
+                    if ((player || disc) !== p) return;
                     seekTo(t);
                     if (skipHold) skipHold.plays = true; // once it's there
                     else videoPlayer.play().catch(() => {});

@@ -67,6 +67,18 @@ func TestResolveFileTV(t *testing.T) {
 	}
 }
 
+// An unpacked DVD is named by the folder its VIDEO_TS is in.
+func TestResolveFileDVDFolder(t *testing.T) {
+	useVideoFormats(t, ".mkv")
+	root, _ := filepath.Abs(filepath.FromSlash("/media/movies"))
+	lib := config.MediaPath{Folders: config.Merged(root), ID: "m", Type: config.LibraryTypeMovie}
+	for path, key := range map[string]string{"Ender's Game/VIDEO_TS": LookupKey("Ender's Game", 0), "Annie (1982)/VIDEO_TS": LookupKey("Annie", 1982)} {
+		if ref, ok := ResolveFile(lib, filepath.Join(root, filepath.FromSlash(path))); !ok || ref.Key != key {
+			t.Errorf("%s: %q (%v), want %q", path, ref.Key, ok, key)
+		}
+	}
+}
+
 func TestResolveFileMovie(t *testing.T) {
 	useVideoFormats(t, ".mkv", ".mp4")
 	root, _ := filepath.Abs(filepath.FromSlash("/media/movies"))

@@ -510,6 +510,8 @@ struct SeekPoint: Decodable {
 /// Who's on screen when in a video (GET /api/media/scenes), in the cast's order.
 struct VideoScenes: Decodable {
     let libraryId: String
+    /// A disc's: the title they're in (its main feature); nil for files.
+    let title: Int?
     let people: [ScenePerson]
 
     /// The people recognised around `seconds`. The preview frames are 10 seconds apart: someone seen in the one

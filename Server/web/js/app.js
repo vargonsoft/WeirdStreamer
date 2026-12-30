@@ -2835,6 +2835,7 @@ async function playDisc(item, startAt = 0, fromFolder = false) {
     disc.info = info;
     disc.title = info.main_title;
     loadTrickplay(disc);
+    loadScenes(disc);
     playerTitle.textContent = item.name;
     if (!fromFolder) {
         const now = disc;

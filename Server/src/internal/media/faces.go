@@ -121,7 +121,7 @@ func (j *FacesJob) runOnce(ctx context.Context) string {
 			return ""
 		}
 		key, ok := config.ClientPath(p)
-		if !ok || !config.RecognizesActors(p) || IsDiscImage(p) { // (a disc's frames are one title's)
+		if !ok || !config.RecognizesActors(p) {
 			continue
 		}
 		wanted[key] = true
@@ -192,7 +192,8 @@ type trickplayAt struct {
 	file string
 }
 
-// trickplayFrames lists a video's frames in order; none until all of them are made.
+// trickplayFrames lists a video's frames in order (a disc's are its main title's, TrickplayTitle); none until
+// all of them are made.
 func trickplayFrames(path string) []trickplayAt {
 	root := config.GlobalConfig.Media.TrickplayPath
 	if root == "" || !HasTrickplay(path) {

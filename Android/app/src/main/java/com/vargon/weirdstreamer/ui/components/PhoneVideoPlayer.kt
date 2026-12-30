@@ -673,7 +673,7 @@ fun PhoneVideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -
             if (!viewModel.playAfterCredits(path, playbackPosition, segments.next)) onBack(path)
         }
     }
-    val scenes = if (isSmbSource || isDisc) null else rememberVideoScenes(viewModel, path)
+    val scenes = if (isSmbSource) null else rememberVideoScenes(viewModel, path)?.forDiscTitle(discTitle, discInfo?.mainTitle)
     var scenePerson by remember { mutableStateOf<com.vargon.weirdstreamer.api.models.ScenePerson?>(null) }
     val skip = if (isSmbSource || isDisc) null else rememberSkipPrompt(viewModel, path, playbackPosition, showControls, doSkip)
 

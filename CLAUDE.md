@@ -794,7 +794,8 @@ destination that isn't connected, or a failed install, makes it exit non-zero.
   a library's setting changes, every 6 hours) matches the faces in a video's trickplay frames (nothing else is read, no
   picture is kept) with its title's cast photos (`handlers/scenes.go` `castOf`; the whole stored cast's, up to 20,
   `headshotsPerCredits`), and stores who's in which frame in `actor_scenes` (`database/scenes.go`: by client path, people
-  as JSON, `source` a hash of the version, frames and photos, so a change is done again). Never discs, nor anyone but
+  as JSON, `source` a hash of the version, frames and photos, so a change is done again). A disc's are its main title's (the frames'):
+  `/api/media/scenes` gives its `title`, and the players show nobody while another title plays. Never anyone but
   the title's listed cast. Turning it off for a library forgets its videos'. The matching is `media/faces.py`
   (embedded), run by `media.facesCommand`, a Python with OpenCV (YuNet finds faces, SFace compares them; the models in
   `media.facesModels`), JSON in and out: a clear match (over 0.42, 0.1 ahead of the next) names a face; a plain one (0.363)

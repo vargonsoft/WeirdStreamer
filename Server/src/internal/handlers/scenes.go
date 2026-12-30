@@ -86,7 +86,8 @@ func (h *MediaHandler) GetScenes(w http.ResponseWriter, r *http.Request) {
 	}
 	resp := struct {
 		LibraryID string        `json:"library_id"`
-		People    []scenePerson `json:"people"` // in the cast's order
+		Title     int           `json:"title,omitempty"` // a disc's: the title they're in (its frames')
+		People    []scenePerson `json:"people"`          // in the cast's order
 	}{People: []scenePerson{}}
 	lib, found := libraryForPath(path)
 	if found && lib.RecognizeActors && lib.TMDB() {
@@ -97,6 +98,7 @@ func (h *MediaHandler) GetScenes(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if len(scenes) > 0 {
+			resp.Title = media.TrickplayTitle(path)
 			for _, c := range h.castOf(path) {
 				if at := scenes[c.TMDBID]; len(at) > 0 {
 					sort.Ints(at)

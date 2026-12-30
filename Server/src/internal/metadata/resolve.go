@@ -175,6 +175,9 @@ func ResolveFile(lib config.MediaPath, path string) (Ref, bool) {
 	root := libraryRoot(lib, path)
 	switch lib.Type {
 	case config.LibraryTypeMovie:
+		if parent := filepath.Dir(path); config.IsDVDFolder(path) && parent != root {
+			path = parent // an unpacked DVD (VIDEO_TS) is named by the folder it's in
+		}
 		title, year := ParseTitleYear(filepath.Base(path))
 		if title == "" {
 			return Ref{}, false

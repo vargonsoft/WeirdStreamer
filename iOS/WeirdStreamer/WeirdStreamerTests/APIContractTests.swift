@@ -46,7 +46,8 @@ struct APIContractTests {
         {"library_id":"m1","people":[{"id":31,"name":"Ann","character":"Eve","photo":"/artwork/person/31.jpg","times":[10,20,400],"scenes":[10,400]},
          {"id":7,"name":"Bo","times":[30],"scenes":[30]}]}
         """)
-        #expect(s.libraryId == "m1" && s.people[0].scenes == [10, 400] && s.people[1].photo == nil)
+        #expect(s.libraryId == "m1" && s.people[0].scenes == [10, 400] && s.people[1].photo == nil && s.title == nil)
+        #expect(try decode(VideoScenes.self, #"{"library_id":"m1","title":3,"people":[]}"#).title == 3) // a disc's
         #expect(s.at(25).map(\.id) == [31, 7] && s.at(33).map(\.id) == [7] && s.at(100).isEmpty)
     }
 

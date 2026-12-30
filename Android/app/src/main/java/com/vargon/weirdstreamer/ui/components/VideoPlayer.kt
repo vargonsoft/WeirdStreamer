@@ -222,7 +222,7 @@ fun VideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -> Uni
     var toolbarFocusedButton by remember { mutableIntStateOf(0) }
     val hasAudioChoice = (choice?.audioTracks?.size ?: 0) > 1
     // Who's on screen: shown while paused, and the toolbar's In this scene opens them
-    val scenes = if (isSmbSource || isDisc) null else rememberVideoScenes(viewModel, path)
+    val scenes = if (isSmbSource) null else rememberVideoScenes(viewModel, path)?.forDiscTitle(discTitle, discInfo?.mainTitle)
     var showSceneDialog by remember { mutableStateOf(false) }
     var scenePerson by remember { mutableStateOf<com.vargon.weirdstreamer.api.models.ScenePerson?>(null) }
     val toolbarIds = toolbarButtons(isSmbSource, isDisc, hasAudioChoice, scenes != null)
