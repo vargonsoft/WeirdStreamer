@@ -76,8 +76,7 @@ interface MediaRepository {
     suspend fun regenerateThumbnails(path: String): Result<Boolean> = Result.failure(UnsupportedOperationException())
     
     // Trickplay support
-    fun supportsTrickplay(): Boolean = false
-    suspend fun getTrickplayInfo(id: Long): Result<TrickplayInfo> = Result.failure(UnsupportedOperationException())
+    suspend fun getTrickplayInfo(originalPath: String): Result<TrickplayInfo> = Result.failure(UnsupportedOperationException())
 
     // Auth requirements
     fun isAuthRequired(exception: Throwable): Boolean

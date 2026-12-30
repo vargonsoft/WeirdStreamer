@@ -2307,21 +2307,9 @@ class MediaViewModel(application: Application) : AndroidViewModel(application) {
         return fileList.find { it.path == path } ?: playbackQueue.find { it.path == path }
     }
 
-    suspend fun fetchTrickplayInfo(id: Long): TrickplayInfo? {
-        val repo = currentRepository ?: return null
-        if (!repo.supportsTrickplay()) return null
-        
-        Log.d("MediaViewModel", "Fetching trickplay info for ID: $id")
-        val result = repo.getTrickplayInfo(id)
-        if (result.isFailure) {
-            Log.e("MediaViewModel", "Failed to fetch trickplay info: ${result.exceptionOrNull()?.message}")
-        }
-        return result.getOrNull()
-    }
-
-    suspend fun fetchTrickplayInfo(item: FileItem): TrickplayInfo? {
-        return item.id?.let { fetchTrickplayInfo(it) }
-    }
+    /** A server video's preview frames, by its path: its ID changes each time a scan saves it again. */
+    suspend fun fetchTrickplayInfo(item: FileItem): TrickplayInfo? =
+        item.originalPath?.let { currentRepository?.getTrickplayInfo(it)?.getOrNull() }
 
     /**
      * Downloads [path] to a temp file of its own (viewers load neighbours at once, so names can't

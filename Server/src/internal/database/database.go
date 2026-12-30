@@ -466,20 +466,6 @@ func (db *DB) FolderPreviewItem(dir string) (url, path string) {
 	return url, path
 }
 
-func (db *DB) GetMediaItemByID(id int64) (*models.MediaItem, error) {
-	item := &models.MediaItem{}
-	err := db.mediaConn.QueryRow(`
-		SELECT id, path, name, type, size, mime_type, thumbnail_url, duration, width, height, format, created_at, updated_at
-		FROM media_items WHERE id = ?
-	`, id).Scan(&item.ID, &item.Path, &item.Name, &item.Type, &item.Size, &item.MimeType,
-		&item.ThumbnailURL, &item.Duration, &item.Width, &item.Height, &item.Format, &item.CreatedAt, &item.UpdatedAt)
-
-	if err != nil {
-		return nil, err
-	}
-	return item, nil
-}
-
 // GetMediaItemByPathHash finds the media item whose thumbnail/trickplay files use hash.
 func (db *DB) GetMediaItemByPathHash(hash string) (*models.MediaItem, error) {
 	item := &models.MediaItem{}

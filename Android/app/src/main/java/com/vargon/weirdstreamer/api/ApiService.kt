@@ -79,10 +79,7 @@ interface ApiService {
     @POST("/api/media/regenerate-thumbnails")
     suspend fun regenerateThumbnails(@Query("path") path: String): Response<Map<String, String>>
 
-    @GET("/api/media/trickplay/{id}")
-    suspend fun getTrickplayInfo(@Path("id") id: Long): Response<TrickplayInfo>
-
-    /** A file's trickplay frames by its path, for downloads (which keep the path, not the ID). */
+    /** A video's trickplay frames. */
     @GET("/api/media/trickplay")
     suspend fun getTrickplayByPath(@Query("path") path: String): Response<TrickplayInfo>
 

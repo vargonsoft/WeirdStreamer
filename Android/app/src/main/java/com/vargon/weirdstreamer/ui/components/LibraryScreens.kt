@@ -692,7 +692,7 @@ private fun CastRow(viewModel: MediaViewModel, title: TitleDetail, cast: List<Cr
  * A title's files, one per row: the video thumbnail (which plays it) with the full file name, its
  * size and a Play button to the right.
  */
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun FileRow(
     viewModel: MediaViewModel,
@@ -740,7 +740,8 @@ private fun FileRow(
                         Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurface)
                     }
                     // Play (an icon), or Resume with where it picks up; Play from start; Mark watched.
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    // They wrap: beside a poster, a long resume time leaves no room for all of them.
+                    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         val resumeAt = file.playback?.resumeAt ?: 0.0
                         Button(shape = tvButtonShape(), colors = tvButtonColors(),
                             onClick = { viewModel.playLibraryFile(file, queue) },

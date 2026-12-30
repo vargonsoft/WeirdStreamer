@@ -2174,9 +2174,8 @@ function setupSubtitleStyle() {
 // Trickplay frames, for the picture over the seek bar: [{ time, url }] by time.
 // For a video playing (player) or a disc (disc): a disc's are for one title (framesTitle).
 async function loadTrickplay(p) {
-    if (!p.item.id) return;
     try {
-        const info = await api.request(`/api/media/trickplay/${p.item.id}`);
+        const info = await api.request(`/api/media/trickplay?path=${encodeURIComponent(api.encodePath(p.item.path))}`);
         if (player === p || disc === p) {
             p.frames = info.frames || [];
             p.framesTitle = info.title || 0;
@@ -6312,7 +6311,6 @@ function createUnmatchedCard(f) {
 }
 
 function libraryFileItem(f) {
-    // id: for its trickplay frames (the pictures over the seek bar)
     return { id: f.id, path: f.path, name: f.name, type: 'video', size: f.size || 0, duration: f.duration || 0,
              thumbnail_url: f.thumbnail_url || '', metadata: f.match || null, playback: f.playback || null };
 }

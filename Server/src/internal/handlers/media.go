@@ -225,48 +225,9 @@ func (h *MediaHandler) GetMediaInfo(w http.ResponseWriter, r *http.Request) {
 	respondJSON(w, http.StatusOK, clientItem(item))
 }
 
-// GetTrickplayInfo godoc
-// @Summary Get trickplay frames
-// @Description Get URLs for trickplay frames for a given media ID
-// @Tags media
-// @Produce json
-// @Param id path int true "Media ID"
-// @Success 200 {object} models.TrickplayInfo
-// @Failure 404 {object} models.ErrorResponse
-// @Security BearerAuth
-// @Router /api/media/trickplay/{id} [get]
+// GetTrickplayInfo lists a video's trickplay frames: GET /api/media/trickplay?path=<base64>. By path: a
+// scan that saves a video again gives it a new ID.
 func (h *MediaHandler) GetTrickplayInfo(w http.ResponseWriter, r *http.Request) {
-	vars := mux.Vars(r)
-	idStr := vars["id"]
-
-	id, err := strconv.ParseInt(idStr, 10, 64)
-	if err != nil {
-		log.Printf("[TRICKPLAY] Invalid ID: %s", idStr)
-		respondError(w, http.StatusBadRequest, "Invalid media ID")
-		return
-	}
-
-	// Get media item from database
-	item, err := h.db.GetMediaItemByID(id)
-	if err != nil {
-		log.Printf("[TRICKPLAY] Media ID %d not found in DB", id)
-		respondError(w, http.StatusNotFound, "Media not found")
-		return
-	}
-
-	// Check access
-	if !h.canAccessPath(r, item.Path) {
-		respondError(w, http.StatusForbidden, "Access denied")
-		return
-	}
-
-	log.Printf("[TRICKPLAY] Request for media ID %d: %s", id, item.Name)
-	h.respondTrickplay(w, item.Path, item.Name)
-}
-
-// GetTrickplayInfoByPath is GetTrickplayInfo for a file by its path, for a download (which keeps
-// the path, not the ID): GET /api/media/trickplay?path=<base64>
-func (h *MediaHandler) GetTrickplayInfoByPath(w http.ResponseWriter, r *http.Request) {
 	path, ok := h.decodeMediaPath(w, r, r.URL.Query().Get("path"))
 	if !ok {
 		return

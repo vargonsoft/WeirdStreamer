@@ -489,10 +489,9 @@ class ServerRepository(
         } catch (e: Exception) { Result.failure(e) }
     }
 
-    override fun supportsTrickplay(): Boolean = true
-    override suspend fun getTrickplayInfo(id: Long): Result<TrickplayInfo> = withContext(Dispatchers.IO) {
+    override suspend fun getTrickplayInfo(originalPath: String): Result<TrickplayInfo> = withContext(Dispatchers.IO) {
         try {
-            val response = apiService.getTrickplayInfo(id)
+            val response = apiService.getTrickplayByPath(encode(originalPath))
             if (response.isSuccessful && response.body() != null) {
                 val info = response.body()!!
                 // Prepend server URL to frame URLs if they are relative
@@ -500,7 +499,7 @@ class ServerRepository(
                     if (frame.url.startsWith("http")) frame
                     else frame.copy(url = "$requestBase${if (frame.url.startsWith("/")) "" else "/"}${frame.url}")
                 }
-                Result.success(TrickplayInfo(absoluteFrames))
+                Result.success(info.copy(frames = absoluteFrames))
             } else {
                 Result.failure(Exception("Trickplay not found"))
             }
