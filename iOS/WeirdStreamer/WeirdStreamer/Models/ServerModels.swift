@@ -88,7 +88,7 @@ struct ContinueMetadata: Decodable, Hashable {
         if kind == "episode", let season, let episode {
             return [showTitle, String(format: "S%02dE%02d", season, episode), title].compactMap { $0 }.joined(separator: " · ")
         }
-        if kind == "movie", let title { return title + (year.map { " (\($0))" } ?? "") }
+        if kind == "movie", let title { return title + (year.map { " (\($0))" } ?? "") + (showTitle.map { " · \($0)" } ?? "") }
         return nil
     }
 }
@@ -143,7 +143,7 @@ struct ContinueItem: Decodable, Hashable {
         if let md = metadata, md.kind == "episode", let season = md.season, let episode = md.episode {
             return (md.showTitle ?? md.title ?? name, String(format: "S%02dE%02d · %@", season, episode, md.title ?? ""))
         }
-        if let title = metadata?.title { return (title + (metadata?.year.map { " (\($0))" } ?? ""), name) }
+        if let title = metadata?.title { return (title + (metadata?.year.map { " (\($0))" } ?? ""), metadata?.showTitle ?? name) } // (an extra's movie)
         return (name, nil)
     }
 }
@@ -201,6 +201,7 @@ struct LibraryFile: Decodable, Hashable {
     let count: Int?           // a folder of several files (unmatched): not playable as one
     var dir: String? = nil    // that folder (nil: loose in the library)
     let match: FileMatch?
+    var group: String? = nil  // what an extra is listed under on its title's page ("Focus Point"; nil: nothing)
     let playback: Playback?
 
     var stableID: String { path }
@@ -305,6 +306,15 @@ struct TitleDetail: Decodable {
     let otherFiles: [LibraryFile]?
     let autoSkip: Bool?
     let theme: Bool?          // it has theme music (GET /api/library/theme)
+
+    /// Its extras by group, those in none first (the server's order).
+    var extraGroups: [(name: String, files: [LibraryFile])] {
+        var out: [(name: String, files: [LibraryFile])] = []
+        for f in otherFiles ?? [] {
+            if let i = out.firstIndex(where: { $0.name == f.group ?? "" }) { out[i].files.append(f) } else { out.append((f.group ?? "", [f])) }
+        }
+        return out
+    }
 }
 
 /// A progress report for the player (`POST /api/streams/progress`).

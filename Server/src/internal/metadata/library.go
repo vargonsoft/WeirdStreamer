@@ -19,12 +19,13 @@ var ErrNotInLibrary = errors.New("title not found in this library")
 // libraryIndex is a library's video files grouped by title lookup key, as found by a sync.
 type libraryIndex struct {
 	files     map[string][]string // lookup key -> files (TV: episode files)
-	other     map[string][]string // tv: show key -> files in its folder that aren't episodes
+	other     map[string][]string // the title's key -> its extras (tv: files in the show's folder that aren't episodes)
+	groups    map[string]string   // an extra -> what it's listed under (extraGroup)
 	unmatched []string            // files that resolve to no title
 }
 
 func newLibraryIndex() *libraryIndex {
-	return &libraryIndex{files: map[string][]string{}, other: map[string][]string{}}
+	return &libraryIndex{files: map[string][]string{}, other: map[string][]string{}, groups: map[string]string{}}
 }
 
 // FileInfo fills in what's known about a file (size, duration, thumbnail); set by the server.
@@ -208,6 +209,7 @@ func (s *Service) Title(ctx context.Context, lib config.MediaPath, kind string, 
 		for _, path := range files {
 			detail.Files = append(detail.Files, info(path))
 		}
+		s.addExtras(lib, idx, keys, detail, info)
 		return detail, nil
 	}
 
@@ -260,18 +262,29 @@ func (s *Service) Title(ctx context.Context, lib config.MediaPath, kind string, 
 		return a < b
 	})
 
+	s.addExtras(lib, idx, keys, detail, info)
+	return detail, nil
+}
+
+// addExtras lists the extras of the title keys stand for, group by group (those in none first).
+func (s *Service) addExtras(lib config.MediaPath, idx *libraryIndex, keys []string, detail *models.TitleDetail, info FileInfo) {
 	var other []string
 	for _, k := range keys {
 		other = append(other, idx.other[k]...)
 	}
-	sort.Strings(other)
+	sort.Slice(other, func(i, j int) bool {
+		if a, b := idx.groups[other[i]], idx.groups[other[j]]; a != b {
+			return config.NaturalLess(a, b)
+		}
+		return config.NaturalLess(other[i], other[j])
+	})
 	d := s.newDescriber()
 	for _, path := range other {
 		f := info(path)
 		f.Match = d.extraSummary(lib, path) // a TV movie or special fixed by hand
+		f.Group = idx.groups[path]
 		detail.OtherFiles = append(detail.OtherFiles, f)
 	}
-	return detail, nil
 }
 
 // titleDetails returns a movie's or show's metadata with credits.

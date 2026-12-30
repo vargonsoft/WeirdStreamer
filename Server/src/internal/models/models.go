@@ -72,7 +72,8 @@ type ItemMetadata struct {
 	Backdrop  string `json:"backdrop,omitempty"`
 	Logo      string `json:"logo,omitempty"`
 	Still     string `json:"still,omitempty"`
-	ShowTitle string `json:"show_title,omitempty"`
+	ShowTitle string `json:"show_title,omitempty"` // an episode's show, or the title an extra goes with
+	Extra     bool   `json:"extra,omitempty"`      // it's in an extras folder or named as one; Title is its own name
 	Season    *int   `json:"season,omitempty"`
 	Episode   *int   `json:"episode,omitempty"`
 }
@@ -242,8 +243,10 @@ type LibraryFile struct {
 	// Dir is the folder all of an unmatched show's files are in, as a client path; "" when that's the library itself.
 	Dir string `json:"dir,omitempty"`
 	// Match is the movie a TV library file that isn't an episode was matched to by hand.
-	Match    *ItemMetadata `json:"match,omitempty"`
-	Playback *Playback     `json:"playback,omitempty"`
+	Match *ItemMetadata `json:"match,omitempty"`
+	// Group is what an extra is listed under on its title's page ("Focus Point"); "" for none.
+	Group    string    `json:"group,omitempty"`
+	Playback *Playback `json:"playback,omitempty"`
 }
 
 // TitleDetail is a title page: the full metadata plus the library's files for it.
@@ -251,7 +254,7 @@ type TitleDetail struct {
 	MediaDetails
 	Files      []LibraryFile   `json:"files,omitempty"`       // movies
 	Seasons    []LibrarySeason `json:"seasons,omitempty"`     // shows: seasons with episodes on disk
-	OtherFiles []LibraryFile   `json:"other_files,omitempty"` // shows: files that aren't episodes
+	OtherFiles []LibraryFile   `json:"other_files,omitempty"` // extras: a movie's, or a show's files that aren't episodes, by group
 	AutoSkip   bool            `json:"auto_skip,omitempty"`   // shows: the user has intros and credits skipped by themselves
 	// It has theme music for its page (GET /api/library/theme)
 	Theme bool `json:"theme,omitempty"`

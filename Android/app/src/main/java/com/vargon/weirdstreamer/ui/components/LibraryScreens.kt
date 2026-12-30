@@ -40,6 +40,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
@@ -522,6 +524,7 @@ fun TitleScreen(viewModel: MediaViewModel, title: TitleDetail) {
                             FileRow(viewModel, files, files, playRequester, Modifier.padding(top = 16.dp), thumbnailWidth = 220.dp)
                         }
                     }
+                    extrasSection(viewModel, title, canFix = false)
                 } else {
                     item(key = "hero") { TitleHero(viewModel, title, onCastFocused = scrollToTop) }
                     // Bring the whole hero back whenever focus reaches the season picker or the cast,
@@ -700,7 +703,8 @@ private fun FileRow(
     queue: List<LibraryFile>,
     firstRequester: FocusRequester?,
     modifier: Modifier = Modifier,
-    thumbnailWidth: Dp = 200.dp
+    thumbnailWidth: Dp = 200.dp,
+    canFix: Boolean = true
 ) {
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(16.dp)) {
         files.forEachIndexed { index, file ->
@@ -767,7 +771,7 @@ private fun FileRow(
                         Button(shape = tvButtonShape(), colors = tvButtonColors(), onClick = slideshowAction(viewModel, file.path, file.name).run) {
                             Icon(SlideshowIcon, contentDescription = "Add to slideshow")
                         }
-                        if (viewModel.canFixMatches) {
+                        if (canFix && viewModel.canFixMatches) {
                             Button(shape = tvButtonShape(), colors = tvButtonColors(), onClick = { viewModel.openMatch(file.path, false, file.name) }) {
                                 Icon(Icons.Default.Edit, contentDescription = "Fix match")
                             }
@@ -779,7 +783,25 @@ private fun FileRow(
     }
 }
 
-/** TV: a season picker, the season's episodes, and other files. */
+/** A title's extras by group, those in none first; OK on a group's name opens or closes it. A movie's follow its match. */
+private fun androidx.compose.foundation.lazy.LazyListScope.extrasSection(viewModel: MediaViewModel, title: TitleDetail, canFix: Boolean) {
+    val groups = title.extraGroups
+    if (groups.isEmpty()) return
+    item(key = "extras-header") { Text("Extras (${title.otherFiles.orEmpty().size})", style = MaterialTheme.typography.titleLarge) }
+    groups.forEach { (name, files) ->
+        val open = viewModel.extrasOpen(title, name)
+        if (name.isNotEmpty()) item(key = "extras:$name") {
+            TvSecondaryButton(onClick = { viewModel.toggleExtras(title, name) }) {
+                Icon(if (open) Icons.Default.ExpandLess else Icons.Default.ExpandMore, contentDescription = if (open) "Close" else "Open")
+                Spacer(Modifier.width(8.dp))
+                Text("$name (${files.size})")
+            }
+        }
+        if (open) items(files.size, key = { "extra:" + files[it].path }) { FileRow(viewModel, listOf(files[it]), files, null, canFix = canFix) }
+    }
+}
+
+/** TV: a season picker, the season's episodes, and its extras. */
 private fun androidx.compose.foundation.lazy.LazyListScope.showSections(
     viewModel: MediaViewModel,
     title: TitleDetail,
@@ -793,11 +815,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.showSections(
             SeasonsAndEpisodes(viewModel, title, playRequester)
         }
     }
-    val other = title.otherFiles.orEmpty()
-    if (other.isNotEmpty()) {
-        item(key = "other-header") { Text("Other files", style = MaterialTheme.typography.titleLarge) }
-        item(key = "other") { FileRow(viewModel, other, other, null) }
-    }
+    extrasSection(viewModel, title, canFix = true)
 }
 
 @Composable

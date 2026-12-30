@@ -229,6 +229,9 @@ func (h *MediaHandler) SetWatched(w http.ResponseWriter, r *http.Request) {
 			respondError(w, http.StatusNotFound, "Title not found")
 			return
 		}
+		if detail.Kind == "movie" {
+			detail.OtherFiles = nil // its extras are marked one by one
+		}
 		for _, files := range titleFiles(detail) {
 			for _, f := range files {
 				paths = append(paths, f.Path)
@@ -242,6 +245,7 @@ func (h *MediaHandler) SetWatched(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// titleFiles is every file on a title's page, extras too.
 func titleFiles(t *models.TitleDetail) [][]models.LibraryFile {
 	out := [][]models.LibraryFile{t.Files, t.OtherFiles}
 	for _, s := range t.Seasons {

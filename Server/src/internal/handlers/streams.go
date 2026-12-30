@@ -107,6 +107,8 @@ func (h *MediaHandler) streamTitle(path string) string {
 	switch {
 	case d.Kind == "episode" && d.Season != nil && d.Episode != nil:
 		return fmt.Sprintf("%s S%02dE%02d · %s", d.ShowTitle, *d.Season, *d.Episode, d.Title)
+	case d.Extra:
+		return d.Title + " · " + d.ShowTitle
 	case d.Year > 0:
 		return fmt.Sprintf("%s (%d)", d.Title, d.Year)
 	}

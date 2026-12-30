@@ -1397,6 +1397,17 @@ class MediaViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /** Plays a title's file from [atMs] (one of a person's scenes). */
+    // Title pages' groups of extras opened or closed by hand, by title and group
+    private val extrasToggled = androidx.compose.runtime.mutableStateMapOf<String, Boolean>()
+
+    /** Whether a group of a title's extras shows its files: those in none always, else open unless there are many in all. */
+    fun extrasOpen(title: TitleDetail, group: String): Boolean =
+        group.isEmpty() || extrasToggled["${title.kind}:${title.tmdbId}/$group"] ?: (title.otherFiles.orEmpty().size <= 12)
+
+    fun toggleExtras(title: TitleDetail, group: String) {
+        extrasToggled["${title.kind}:${title.tmdbId}/$group"] = !extrasOpen(title, group)
+    }
+
     fun playLibraryFileAt(file: LibraryFile, queue: List<LibraryFile>, atMs: Long) {
         val repo = serverRepository ?: return
         playbackQueue = queue.map { repo.fileItemFor(it) }

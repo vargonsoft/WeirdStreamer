@@ -239,16 +239,14 @@ struct TitleScreen: View {
                     SectionHeader(text: files.count > 1 ? "Files" : "File")
                     let label = title.title + (title.year.map { " (\($0))" } ?? "")
                     ForEach(files, id: \.path) { LibraryFileRow(file: $0, titleLabel: label) }
+                    ExtrasSection(title: title, canFix: false)
                 } else {
                     if let seasons = title.seasons, !seasons.isEmpty {
                         SeasonsSection(title: title, seasons: seasons)
                     } else {
                         PhoneMessage(text: "No episodes found.")
                     }
-                    if let other = title.otherFiles, !other.isEmpty {
-                        SectionHeader(text: "Other files")
-                        ForEach(other, id: \.path) { LibraryFileRow(file: $0, titleLabel: title.title) }
-                    }
+                    ExtrasSection(title: title, canFix: true)
                 }
             }
             .padding(.bottom, 24)
@@ -256,6 +254,40 @@ struct TitleScreen: View {
         }
         .refreshable { model.reloadTitle() }
         .titleThemeMusic(title, model: model)
+    }
+}
+
+/// A title's extras by group, those in none first; a tap on a group's name opens or closes it. A movie's follow
+/// its match (`canFix` false).
+struct ExtrasSection: View {
+    let title: TitleDetail
+    let canFix: Bool
+    @State private var toggled: [String: Bool] = [:]
+
+    var body: some View {
+        let groups = title.extraGroups, count = title.otherFiles?.count ?? 0
+        if count > 0 {
+            SectionHeader(text: "Extras (\(count))")
+            ForEach(groups, id: \.name) { group in
+                let open = group.name.isEmpty || toggled[group.name] ?? (count <= 12)
+                if !group.name.isEmpty {
+                    Button { toggled[group.name] = !open } label: {
+                        HStack {
+                            Text("\(group.name) (\(group.files.count))").font(.subheadline.weight(.semibold))
+                            Spacer()
+                            Image(systemName: open ? "chevron.up" : "chevron.down")
+                        }
+                        .padding(.horizontal, 16).padding(.vertical, 12).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+                if open {
+                    ForEach(group.files, id: \.path) {
+                        LibraryFileRow(file: $0, titleLabel: "\(($0.name as NSString).deletingPathExtension) · \(title.title)", canFix: canFix)
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -404,10 +436,47 @@ struct PhoneMessage: View {
 
 /// A movie's file: the thumbnail (tap to play) with the match, full name, size, time left, and
 /// Play (or Resume with Play from start beside it) and the watched check.
+/// Views in a row that go on to the next line where they don't fit.
+struct WrappingRow: Layout {
+    var spacing: CGFloat = 4
+
+    private func lines(_ width: CGFloat, _ subviews: Subviews) -> [[(index: Int, size: CGSize)]] {
+        var out: [[(index: Int, size: CGSize)]] = [[]], x: CGFloat = 0
+        for i in subviews.indices {
+            let size = subviews[i].sizeThatFits(.unspecified)
+            if x > 0, x + size.width > width { out.append([]); x = 0 }
+            out[out.count - 1].append((i, size))
+            x += size.width + spacing
+        }
+        return out
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let rows = lines(proposal.width ?? .infinity, subviews)
+        let widths = rows.map { row in row.reduce(0) { $0 + $1.size.width } + spacing * CGFloat(max(row.count - 1, 0)) }
+        let heights = rows.map { row in row.map(\.size.height).max() ?? 0 }
+        return CGSize(width: widths.max() ?? 0, height: heights.reduce(0, +) + spacing * CGFloat(rows.count - 1))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var y = bounds.minY
+        for row in lines(bounds.width, subviews) {
+            let height = row.map(\.size.height).max() ?? 0
+            var x = bounds.minX
+            for (i, size) in row {
+                subviews[i].place(at: CGPoint(x: x, y: y + (height - size.height) / 2), proposal: ProposedViewSize(size))
+                x += size.width + spacing
+            }
+            y += height + spacing
+        }
+    }
+}
+
 struct LibraryFileRow: View {
     @Environment(AppModel.self) private var model
     let file: LibraryFile
     let titleLabel: String
+    var canFix = true
 
     var body: some View {
         HStack(alignment: .center, spacing: 12) {
@@ -434,11 +503,11 @@ struct LibraryFileRow: View {
                 if let left = timeLeftText(file.playback, file.duration) {
                     Text(left).font(.caption2).foregroundStyle(Palette.accent)
                 }
-                HStack(spacing: 4) {
+                WrappingRow(spacing: 4) {
                     let resumeAt = file.playback?.resumeAt ?? 0
                     if resumeAt > 0 {
                         Button { model.playLibraryFile(file, title: titleLabel) } label: {
-                            Label("Resume \(clockText(resumeAt))", systemImage: "play.fill")
+                            Label("Resume \(clockText(resumeAt))", systemImage: "play.fill").lineLimit(1).fixedSize()
                         }
                         .buttonStyle(TonalButtonStyle())
                         IconButton(system: "arrow.counterclockwise", label: "Play from start") {
@@ -456,7 +525,7 @@ struct LibraryFileRow: View {
                     DownloadButton(request: DownloadRequest(path: file.path, name: file.name,
                                                             title: file.match?.label ?? titleLabel,
                                                             thumb: file.thumbnailUrl, size: file.size ?? 0))
-                    if model.canFixMatches {
+                    if canFix, model.canFixMatches {
                         IconButton(system: "pencil", label: "Fix match") {
                             model.openMatch(path: file.path, isDir: false, name: file.name)
                         }

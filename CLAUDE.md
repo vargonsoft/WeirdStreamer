@@ -838,6 +838,17 @@ destination that isn't connected, or a failed install, makes it exit non-zero.
   collections → TMDB collections → list; `isCollectionsView`, `openCollection`; Back goes from a title to its collection, then the
   collections): phone `PhoneCollectionsScreen`/`PhoneCollectionScreen`, TV `TvCollectionsScreen`/
   `TvCollectionScreen`, iPhone `CollectionsScreen`/`CollectionScreen`. Missing films are dimmed and open nothing.
+- **Extras** (`metadata/extras.go`): a movie's featurettes, deleted scenes, trailers and so on are listed on its title page
+  (`other_files`, each with its `group`), never looked up as titles, aired by the Guide, listed in Recently Added or marked
+  with the movie. One is known by a folder above it (Extras, Featurettes, Behind the Scenes, Deleted Scenes, Interviews,
+  Trailers, Scenes, Shorts, Other…; never at the library's top level) or its name's end (`-trailer`, `-featurette`,
+  `-deleted`…), and goes with the nearest folder above whose own videos are one movie; with none it's a movie of its own
+  (a trailer or sample: nothing). In a TV library every file in a show's folder that isn't an episode goes with the show,
+  as before; its match can be fixed, a movie's extra's can't. The group is the folders between the title's and the file
+  ("Focus Point", "Season 1 · Scenes"), plain ones (Extras, Bonus) left out. Samples show only in folder view. An extra's
+  metadata has its own name as `title`, the movie's or show's as `show_title`, and `extra`; its details have the title's
+  cast, so actors are recognized in it. Clients show "Extras (n)" by group, the groups closed at first when there are
+  more than 12 files (web `createExtrasSection`, Android `extrasSection` and `phoneExtras`, iPhone `ExtrasSection`).
 - **An unmatched show's tile** (Library view, TV libraries) opens the folder its files are in (`LibraryFile.dir`, a
   client path, `commonFolder`; loose in the library itself there's none, and it plays the first). In the apps Library
   view covers a whole library, so that folder is an exception (`openUnmatched`, `inUnmatchedFolder`); Back goes to the

@@ -82,6 +82,8 @@ func (s *Service) Annotate(lib config.MediaPath, folder string, dirs []models.Di
 		}
 		if md := d.extraSummary(lib, items[i].Path); md != nil {
 			items[i].Metadata = md
+		} else if _, extra := s.extraRef(lib, items[i].Path); extra {
+			items[i].Metadata = d.extraOf(lib, items[i].Path)
 		} else if ref, ok := ResolveFile(lib, items[i].Path); ok {
 			items[i].Metadata = d.summary(ref, items[i].Path, false)
 		}
@@ -95,14 +97,17 @@ func (s *Service) Details(lib config.MediaPath, path string, isDir bool) (*model
 		return nil, err
 	}
 	var ref Ref
-	var ok bool
+	var ok, isExtra bool
 	if isDir {
 		ref, ok = ResolveFolder(lib, path, folderKeyFor(lib, path, keys))
 	} else {
 		ref, ok = ResolveFile(lib, path)
-		if extra, isExtra := ExtraRef(lib, path); isExtra {
+		if owner, found := s.extraRef(lib, path); found {
+			ref, ok, isExtra = owner, true, true
+		}
+		if extra, found := ExtraRef(lib, path); found {
 			if l, err := s.db.GetLookup(extra.Kind, extra.LibraryID, extra.Key); err == nil && l != nil && l.Status == "matched" {
-				ref, ok = extra, true // a TV-library file matched by hand to a movie
+				ref, ok, isExtra = extra, true, false // a TV-library file matched by hand to a movie
 			}
 		}
 	}
@@ -110,7 +115,12 @@ func (s *Service) Details(lib config.MediaPath, path string, isDir bool) (*model
 		return nil, nil
 	}
 	d := s.newDescriber()
-	summary := d.summary(ref, path, isDir)
+	var summary *models.ItemMetadata
+	if isExtra {
+		summary = d.extraOf(lib, path) // with its title's credits
+	} else {
+		summary = d.summary(ref, path, isDir)
+	}
 	if summary == nil {
 		return nil, nil
 	}

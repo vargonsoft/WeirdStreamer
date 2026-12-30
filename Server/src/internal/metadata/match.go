@@ -13,7 +13,7 @@ import (
 
 // ErrNotFixable is returned for files and folders that don't stand for one title (collection
 // folders, non-episode TV files) and so can't be matched by hand.
-var ErrNotFixable = errors.New("this item doesn't stand for a single title; fix the files inside it instead")
+var ErrNotFixable = errors.New("this item doesn't stand for a single title; fix the files inside it instead (an extra follows its movie)")
 
 // ErrBadMatchKind is returned for a match of a kind the title can't use: movie library titles
 // match movies or TV shows (TV movies), TV shows match TV shows, and TV-library files that
@@ -53,6 +53,9 @@ type SearchHit struct {
 // title fixes every file in the library that resolves to it. A TV season folder fixes its show.
 func (s *Service) MatchTarget(lib config.MediaPath, path string, isDir bool) (Ref, error) {
 	if !isDir {
+		if _, extra := s.extraRef(lib, path); extra && lib.Type == config.LibraryTypeMovie {
+			return Ref{}, ErrNotFixable // it follows its movie
+		}
 		ref, ok := ResolveFile(lib, path)
 		if !ok || (ref.Kind == config.LibraryTypeTV && !ref.IsEpisode) {
 			// A TV-library file that isn't an episode is fixed on its own, as a movie.

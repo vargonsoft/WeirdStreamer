@@ -118,7 +118,9 @@ func (h *MediaHandler) titleTheme(ctx context.Context, lib config.MediaPath, det
 			files = append(files, e.Files...)
 		}
 	}
-	files = append(files, detail.OtherFiles...)
+	if detail.Kind == "show" {
+		files = append(files, detail.OtherFiles...)
+	}
 	if len(files) == 0 {
 		return ""
 	}
@@ -594,7 +596,7 @@ func (h *MediaHandler) newAdditions(r *http.Request, libs []config.MediaPath) ([
 			continue
 		}
 		item := h.continueEntry(a.lib, a.Path)
-		if item == nil {
+		if item == nil || (item.Metadata != nil && item.Metadata.Extra) { // extras come with their movie
 			continue
 		}
 		item.Playback = pb[a.Path]

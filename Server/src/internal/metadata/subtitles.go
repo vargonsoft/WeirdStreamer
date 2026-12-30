@@ -15,6 +15,9 @@ func (s *Service) SubtitleQuery(lib config.MediaPath, path string) subtitles.Que
 	if !lib.TMDB() {
 		return q
 	}
+	if _, extra := s.extraRef(lib, path); extra && lib.Type == config.LibraryTypeMovie {
+		return q // not the movie's
+	}
 	ref, ok := ResolveFile(lib, path)
 	if !ok || (ref.Kind == config.LibraryTypeTV && !ref.IsEpisode) {
 		if ref, ok = ExtraRef(lib, path); !ok {

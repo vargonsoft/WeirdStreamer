@@ -197,6 +197,50 @@ func TestServiceSyncMatchesAndAnnotates(t *testing.T) {
 		showPage.Seasons[0].Episodes[0].Files[0].Path != episodePath || showPage.Cast[0].Name != "Helen Mirren" {
 		t.Errorf("show page = %+v, %v", showPage, err)
 	}
+	// Extras go with the movie or show they're under, not into the library as titles.
+	movieDir, pixar := filepath.Dir(moviePath), filepath.Join(movies, "Pixar", "Shorts")
+	extras := []string{filepath.Join(movieDir, "Extras", "Making Armor.mkv"), filepath.Join(movieDir, "Extras", "Focus Point", "Lance 10.mkv"),
+		filepath.Join(movieDir, "Extras", "Focus Point", "Lance 9.mkv"), filepath.Join(movieDir, "Tale-trailer.mkv")}
+	sample, short, clip := filepath.Join(movieDir, "Sample.mkv"), filepath.Join(pixar, "Luxo.mkv"), filepath.Join(season, "Scenes", "Clip.mkv")
+	for _, f := range append([]string{sample, short, clip}, extras...) {
+		os.MkdirAll(filepath.Dir(f), 0755)
+		os.WriteFile(f, nil, 0644)
+	}
+	s.SyncAll(ctx)
+	page, err = s.Title(ctx, movieLib, "movie", 9476, fileInfo)
+	var got []string
+	if err == nil {
+		for _, f := range page.OtherFiles {
+			got = append(got, f.Group+"/"+f.Name)
+		}
+	}
+	if want := "/Making Armor.mkv Focus Point/Lance 9.mkv Focus Point/Lance 10.mkv Trailers/Tale-trailer.mkv"; err != nil ||
+		strings.Join(got, " ") != want || len(page.Files) != 1 {
+		t.Errorf("extras %q (files %+v, %v), want %q", got, page.Files, err, want)
+	}
+	if d, err := s.Details(movieLib, extras[2], false); err != nil || d == nil || d.Title != "Lance 9" || d.ShowTitle != "A Knight's Tale" ||
+		!d.Extra || len(d.Cast) == 0 || d.Cast[0].Name != "Heath Ledger" {
+		t.Errorf("extra details = %+v, %v", d, err)
+	}
+	if _, err := s.MatchTarget(movieLib, extras[0], false); err != ErrNotFixable {
+		t.Errorf("an extra can be matched: %v", err)
+	}
+	if l, _ := db.GetLookup("movie", "m", LookupKey("Making Armor", 0)); l != nil {
+		t.Errorf("an extra was looked up: %+v", l)
+	}
+	if _, err := s.MatchTarget(movieLib, short, false); err != nil {
+		t.Errorf("a short with no movie above it isn't a movie: %v", err)
+	}
+	showPage, err = s.Title(ctx, tvLib, "show", 157744, fileInfo)
+	if err != nil || len(showPage.OtherFiles) != 1 || showPage.OtherFiles[0].Group != "Season 1 · Scenes" {
+		t.Errorf("show's extras = %+v, %v", showPage.OtherFiles, err)
+	}
+	for _, dir := range []string{filepath.Join(movieDir, "Extras"), filepath.Dir(pixar), filepath.Dir(clip)} {
+		os.RemoveAll(dir)
+	}
+	os.Remove(sample)
+	os.Remove(extras[3])
+
 	// A file added later shows up as unmatched once its lookup finds nothing.
 	stray := filepath.Join(movies, "Unknown Film.mkv")
 	os.WriteFile(stray, nil, 0644)

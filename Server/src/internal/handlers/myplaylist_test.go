@@ -7,6 +7,8 @@ import (
 	"time"
 
 	"github.com/weirdstreamer/server/internal/database"
+
+	"github.com/weirdstreamer/server/internal/config"
 )
 
 func TestMyPlaylistStore(t *testing.T) {
@@ -68,7 +70,7 @@ func TestNaturalLess(t *testing.T) {
 	want := []string{"l/show/e2.mkv", "l/show/E10.mkv", "l/show/season 2/1.mkv", "l/show/season 10/1.mkv", "l/zoo.mkv"}
 	got := []string{want[4], want[3], want[1], want[2], want[0]}
 	slices.SortFunc(got, func(a, b string) int {
-		if naturalLess(a, b) {
+		if config.NaturalLess(a, b) {
 			return -1
 		}
 		return 1

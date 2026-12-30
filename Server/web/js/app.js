@@ -1046,7 +1046,7 @@ function showPlayerTitle(now, md) {
     if (md.kind === 'episode' && md.season != null && md.episode != null) {
         title = [md.show_title, episodeCode(md.season, md.episode), md.title].filter(Boolean).join(' · ');
     } else if (md.kind === 'movie' && md.title) {
-        title = md.title + (md.year ? ` (${md.year})` : '');
+        title = md.title + (md.year ? ` (${md.year})` : '') + (md.extra ? ` · ${md.show_title}` : '');
     }
     if (!title) return;
     playerTitle.textContent = title;
@@ -4895,7 +4895,7 @@ function describeMatch(md) {
         case 'season':
             return `${md.show_title} · ${md.title}`;
         default:
-            return md.title + year;
+            return md.extra ? `${md.title} · ${md.show_title}` : md.title + year;
     }
 }
 
@@ -6357,13 +6357,14 @@ async function showTitle(libId, kind, id, push = true, keepScroll = false) {
     if (kind === 'movie' || (t.files || []).length) {
         state.mediaItems = (t.files || []).map(libraryFileItem);
         container.appendChild(createFilesSection(t.files.length > 1 ? 'Files' : '', t.files || []));
+        if ((t.other_files || []).length) container.appendChild(createExtrasSection(t.other_files, false));
     } else {
         state.mediaItems = [];
         (t.seasons || []).forEach(se => se.episodes.forEach(ep => ep.files.forEach(f => state.mediaItems.push(libraryFileItem(f)))));
         (t.other_files || []).forEach(f => state.mediaItems.push(libraryFileItem(f)));
         container.appendChild(createSeasonsSection(t));
         if ((t.other_files || []).length) {
-            container.appendChild(createFilesSection('Other files', t.other_files));
+            container.appendChild(createExtrasSection(t.other_files, true));
         }
     }
     // Admins add a movie library's title to their collections
@@ -6597,7 +6598,36 @@ async function openPersonDialog(libId, cast, scenes = null) {
 }
 
 // The square video thumbnails with a Play button under each (clicking the thumbnail plays too).
-function createFilesSection(heading, files) {
+// A title's extras by group (the folder they're in: "Focus Point"), those in none first. The groups start closed
+// when there are more than EXTRAS_OPEN in all. A jump to one (jumpToContinue) opens its group. A movie's follow
+// the movie's match (canFix false).
+const EXTRAS_OPEN = 12;
+const extrasToggled = new Map(); // the groups opened or closed, by their first file: a refresh draws the page again
+
+function createExtrasSection(files, canFix) {
+    const section = el('section', 'title-files title-extras');
+    section.appendChild(el('h2', 'library-section', `Extras (${files.length})`));
+    const focus = files.some(f => f.path === state.titleFocusPath) ? state.titleFocusPath : null;
+    if (focus) state.titleFocusPath = null;
+    const groups = new Map();
+    files.forEach(f => groups.set(f.group || '', [...(groups.get(f.group || '') || []), f]));
+    groups.forEach((list, name) => {
+        const rows = createFilesSection('', list, canFix).firstElementChild;
+        if (name) {
+            const box = el('details', 'extras-group');
+            if (list.some(f => f.path === focus)) extrasToggled.set(list[0].path, true);
+            box.open = extrasToggled.get(list[0].path) ?? files.length <= EXTRAS_OPEN;
+            box.ontoggle = () => extrasToggled.set(list[0].path, box.open);
+            box.append(el('summary', '', `${name} (${list.length})`), rows);
+            section.appendChild(box);
+        } else section.appendChild(rows);
+        const i = list.findIndex(f => f.path === focus);
+        if (i >= 0) markJumpTarget(rows.children[i]);
+    });
+    return section;
+}
+
+function createFilesSection(heading, files, canFix = true) {
     const section = document.createElement('section');
     section.className = 'title-files';
     if (heading) {
@@ -6652,7 +6682,7 @@ function createFilesSection(heading, files) {
         actions.appendChild(createWatchedToggle([item], 'btn secondary icon-btn watched-btn'));
         actions.appendChild(createPlaylistToggle({ paths: [item.path] }, [item.path], 'btn secondary icon-btn'));
         actions.appendChild(createSlideshowButton({ paths: [item.path] }, item.name, 'btn secondary icon-btn'));
-        if (canFixMatches()) actions.appendChild(createFixIconButton(f));
+        if (canFix && canFixMatches()) actions.appendChild(createFixIconButton(f));
         text.appendChild(actions);
         row.append(still, text);
         list.appendChild(row);
@@ -7152,7 +7182,7 @@ function continueTitle(item) {
     if (md && md.kind === 'episode') {
         return { title: md.show_title, subtitle: `${episodeCode(md.season, md.episode)} · ${md.title}` };
     }
-    if (md && md.title) return { title: md.title + (md.year ? ` (${md.year})` : ''), subtitle: item.name };
+    if (md && md.title) return { title: md.title + (md.year ? ` (${md.year})` : ''), subtitle: md.extra ? md.show_title : item.name };
     return { title: item.name, subtitle: '' };
 }
 

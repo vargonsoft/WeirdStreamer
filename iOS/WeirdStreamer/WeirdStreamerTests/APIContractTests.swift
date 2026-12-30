@@ -41,6 +41,16 @@ struct APIContractTests {
     }
 
     /// Who's on screen: the reply, and the people around a moment (the preview frames are 10 seconds apart).
+    @Test func extras() throws {
+        let t = try decode(TitleDetail.self, """
+        {"kind":"movie","tmdb_id":1,"title":"Alien","files":[{"path":"m/a.mkv","name":"a.mkv"}],"other_files":[{"path":"m/x/b.mkv","name":"b.mkv"},
+         {"path":"m/x/f/c.mkv","name":"c.mkv","group":"Focus Point"},{"path":"m/x/f/d.mkv","name":"d.mkv","group":"Focus Point"}]}
+        """)
+        #expect(t.extraGroups.map(\.name) == ["", "Focus Point"] && t.extraGroups[1].files.count == 2)
+        let md = try decode(ContinueMetadata.self, #"{"kind":"movie","tmdb_id":1,"title":"Making Armor","show_title":"Alien","extra":true}"#)
+        #expect(md.playerTitle == "Making Armor · Alien")
+    }
+
     @Test func scenes() throws {
         let s = try decode(VideoScenes.self, """
         {"library_id":"m1","people":[{"id":31,"name":"Ann","character":"Eve","photo":"/artwork/person/31.jpg","times":[10,20,400],"scenes":[10,400]},

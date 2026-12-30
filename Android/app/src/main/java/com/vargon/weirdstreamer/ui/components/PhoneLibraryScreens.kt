@@ -36,6 +36,8 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
@@ -258,6 +260,7 @@ fun PhoneTitleScreen(viewModel: MediaViewModel, title: TitleDetail) {
             item(key = "files-header") { PhoneSectionHeader(if (files.size > 1) "Files" else "File") }
             val label = title.title + (title.year?.let { " ($it)" } ?: "")
             items(files, key = { "file:" + it.path }) { PhoneFileRow(viewModel, it, files, label) }
+            phoneExtras(viewModel, title, canFix = false)
         } else {
             phoneShowSections(viewModel, title)
         }
@@ -423,7 +426,8 @@ internal fun PhoneSectionHeader(text: String) {
 /** A file: its thumbnail (tap to play) with the full name, size, and play and download buttons. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun PhoneFileRow(viewModel: MediaViewModel, file: LibraryFile, queue: List<LibraryFile>, titleLabel: String? = null) {
+private fun PhoneFileRow(viewModel: MediaViewModel, file: LibraryFile, queue: List<LibraryFile>, titleLabel: String? = null,
+                         canFix: Boolean = true) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)
@@ -478,13 +482,31 @@ private fun PhoneFileRow(viewModel: MediaViewModel, file: LibraryFile, queue: Li
                 PhonePlaylistButton(viewModel, file.path, file.name)
                 val label = file.match?.let { m -> m.title + (m.year?.let { " ($it)" } ?: "") } ?: titleLabel
                 DownloadButton(viewModel, DownloadRequest.of(viewModel, file, label))
-                PhoneFixButton(viewModel, file)
+                if (canFix) PhoneFixButton(viewModel, file)
             }
         }
     }
 }
 
-/** TV: a season picker, the chosen season's episodes, and the show's other files. */
+/** A title's extras by group, those in none first; a tap on a group's name opens or closes it. A movie's follow its match. */
+private fun androidx.compose.foundation.lazy.LazyListScope.phoneExtras(viewModel: MediaViewModel, title: TitleDetail, canFix: Boolean) {
+    val groups = title.extraGroups
+    if (groups.isEmpty()) return
+    item(key = "extras-header") { PhoneSectionHeader("Extras (${title.otherFiles.orEmpty().size})") }
+    groups.forEach { (name, files) ->
+        val open = viewModel.extrasOpen(title, name)
+        if (name.isNotEmpty()) item(key = "extras:$name") {
+            Row(Modifier.fillMaxWidth().clickable { viewModel.toggleExtras(title, name) }.padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Text("$name (${files.size})", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                Icon(if (open) Icons.Default.ExpandLess else Icons.Default.ExpandMore, contentDescription = if (open) "Close" else "Open")
+            }
+        }
+        if (open) items(files, key = { "extra:" + it.path }) { PhoneFileRow(viewModel, it, files, "${it.name.substringBeforeLast('.')} · ${title.title}", canFix) }
+    }
+}
+
+/** TV: a season picker, the chosen season's episodes, and the show's extras. */
 private fun androidx.compose.foundation.lazy.LazyListScope.phoneShowSections(viewModel: MediaViewModel, title: TitleDetail) {
     val seasons = title.seasons.orEmpty()
     if (seasons.isEmpty()) {
@@ -492,11 +514,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.phoneShowSections(vie
     } else {
         item(key = "seasons") { PhoneSeasons(viewModel, title) }
     }
-    val other = title.otherFiles.orEmpty()
-    if (other.isNotEmpty()) {
-        item(key = "other-header") { PhoneSectionHeader("Other files") }
-        items(other, key = { "other:" + it.path }) { PhoneFileRow(viewModel, it, other, title.title) }
-    }
+    phoneExtras(viewModel, title, canFix = true)
 }
 
 @Composable

@@ -894,14 +894,46 @@ func (s *Service) syncFolders(lib config.MediaPath, filesByFolder map[string][]s
 	showKeyCounts := map[string]map[string]int{} // tv: show folder -> episode key -> count
 	index := newLibraryIndex()
 	otherByShowFolder := map[string][]string{} // tv: non-episode files, by show folder
+	folderKeys := map[string]string{}          // movies: a folder (client path) whose videos are all one movie -> its key
+	setMovieFolder := func(folder string, files []string) error {
+		key := movieFolderKey(lib, files)
+		if key == "" || config.IsLibraryRoot(folder) {
+			return nil
+		}
+		folderKeys[clientPath(folder)], keepFolders[clientPath(folder)] = key, true
+		return s.setFolderKey(lib, folder, lib.Type, key)
+	}
+	if lib.Type == config.LibraryTypeMovie { // first, for the extras to find theirs
+		for folder, files := range filesByFolder {
+			if err := setMovieFolder(folder, withoutExtras(files)); err != nil {
+				return err
+			}
+		}
+	}
 	for folder, files := range filesByFolder {
-		if lib.Type == config.LibraryTypeMovie && !config.IsLibraryRoot(folder) {
-			if folderKey := movieFolderKey(lib, files); folderKey != "" {
-				keepFolders[clientPath(folder)] = true
-				if err := s.setFolderKey(lib, folder, lib.Type, folderKey); err != nil {
+		if lib.Type == config.LibraryTypeMovie {
+			var titles []string
+			for _, f := range files {
+				if within, ok := looksLikeExtra(f); ok {
+					if owner, key := extraOwner(within, folderKeys); key != "" {
+						if !isSample(f) { // (samples show only in folder view)
+							index.other[key] = append(index.other[key], f)
+							index.groups[f] = extraGroup(owner, f)
+						}
+						continue
+					}
+					if isTrailer(f) {
+						continue // of nothing here
+					}
+				}
+				titles = append(titles, f)
+			}
+			if len(titles) > 0 && len(withoutExtras(files)) == 0 { // named like extras, but there's nothing they go with
+				if err := setMovieFolder(folder, titles); err != nil {
 					return err
 				}
 			}
+			files = titles
 		}
 		for _, f := range files {
 			ref, ok := ResolveFile(lib, f)
@@ -911,6 +943,9 @@ func (s *Service) syncFolders(lib config.MediaPath, filesByFolder map[string][]s
 					keepKeys[extra.Key] = true // keeps a manual fix of this file
 				}
 				if show := ShowFolderOf(lib, f); lib.Type == config.LibraryTypeTV && show != "" && show != f {
+					if isSample(f) {
+						continue
+					}
 					otherByShowFolder[show] = append(otherByShowFolder[show], f)
 				} else {
 					index.unmatched = append(index.unmatched, f)
@@ -951,6 +986,9 @@ func (s *Service) syncFolders(lib config.MediaPath, filesByFolder map[string][]s
 			return err
 		}
 		index.other[key] = append(index.other[key], otherByShowFolder[show]...)
+		for _, f := range otherByShowFolder[show] {
+			index.groups[f] = extraGroup(clientPath(show), f)
+		}
 		delete(otherByShowFolder, show)
 	}
 	for _, files := range otherByShowFolder { // show folders without any episodes
@@ -1074,6 +1112,11 @@ func (s *Service) discoverMovies(lib config.MediaPath, folder string) ([]job, er
 	videos, err := videosIn(folder)
 	if err != nil || len(videos) == 0 {
 		return nil, err
+	}
+	if titles := withoutExtras(videos); len(titles) > 0 {
+		videos = titles // its extras go with it
+	} else if _, extra := s.extraRef(lib, videos[0]); extra {
+		return nil, nil // a movie's extras
 	}
 	if key := movieFolderKey(lib, videos); key != "" {
 		if err := s.setFolderKey(lib, folder, lib.Type, key); err != nil {

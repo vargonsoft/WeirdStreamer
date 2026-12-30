@@ -270,6 +270,5 @@ func skipEntry(d os.DirEntry) bool {
 	if strings.HasPrefix(name, ".") || strings.EqualFold(name, "@eaDir") {
 		return true
 	}
-	lower := strings.ToLower(name)
-	return !d.IsDir() && (strings.Contains(lower, "sample") || strings.Contains(lower, "trailer"))
+	return !d.IsDir() && strings.Contains(strings.ToLower(name), "sample")
 }

@@ -62,10 +62,16 @@ func TestResponsesHaveNoDiskPaths(t *testing.T) {
 	clientItems(items)
 	files := []models.LibraryFile{{Path: photo, Name: "IMG_0001.HEIC"}}
 	clientFiles(files)
+	title := &models.TitleDetail{Files: []models.LibraryFile{{Path: photo}}, OtherFiles: []models.LibraryFile{{Path: photo}}, // a movie, its extras
+		Seasons: []models.LibrarySeason{{Episodes: []models.LibraryEpisode{{Files: []models.LibraryFile{{Path: photo}}}}}}}
+	title.Kind = "movie"
+	for _, files := range titleFiles(title) {
+		clientFiles(files)
+	}
 	continued := []continueItem{{MediaItem: models.MediaItem{Path: photo}, LibraryID: "movies"}}
 	clientContinue(continued)
 	text := withoutDiskPath("ffmpeg: "+photo+": Invalid data found", photo)
-	body, _ := json.Marshal([]any{items, files, continued, clientItem(&models.MediaItem{Path: photo}), text})
+	body, _ := json.Marshal([]any{items, files, title, continued, clientItem(&models.MediaItem{Path: photo}), text})
 	if strings.Contains(string(body), movies) {
 		t.Errorf("a response has the library's disk path: %s", body)
 	}

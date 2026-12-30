@@ -119,7 +119,7 @@ data class ContinueItem(
                     listOf(track.artist, track.album).filter { it.isNotEmpty() }.joinToString(" · ").ifEmpty { null }
                 md?.kind == "episode" && md.season != null && md.episode != null -> (md.showTitle ?: md.title ?: name) to
                     String.format(java.util.Locale.US, "S%02dE%02d · %s", md.season, md.episode, md.title)
-                md?.title != null -> (md.title + (md.year?.let { " ($it)" } ?: "")) to name
+                md?.title != null -> (md.title + (md.year?.let { " ($it)" } ?: "")) to (md.showTitle ?: name) // (an extra's movie)
                 else -> name to null
             }
         }
@@ -146,7 +146,7 @@ data class ContinueMetadata(
         get() = when {
             kind == "episode" && season != null && episode != null ->
                 listOfNotNull(showTitle, String.format(java.util.Locale.US, "S%02dE%02d", season, episode), title).joinToString(" · ")
-            kind == "movie" && title != null -> title + (year?.let { " ($it)" } ?: "")
+            kind == "movie" && title != null -> title + (year?.let { " ($it)" } ?: "") + (showTitle?.let { " · $it" } ?: "")
             else -> null
         }
 }
@@ -315,6 +315,8 @@ data class LibraryFile(
     @SerializedName("dir") val dir: String? = null, // an unmatched show's folder (null: loose in the library)
     // The movie a TV-library file that isn't an episode was matched to by hand
     @SerializedName("match") val match: FileMatch? = null,
+    // What an extra is listed under on its title's page ("Focus Point"; null: nothing)
+    @SerializedName("group") val group: String? = null,
     @SerializedName("playback") val playback: Playback? = null
 )
 
@@ -631,7 +633,10 @@ data class TitleDetail(
     @SerializedName("auto_skip") val autoSkip: Boolean = false,
     // It has theme music for its page (GET /api/library/theme)
     @SerializedName("theme") val theme: Boolean = false
-)
+) {
+    /** Its extras by group, those in none first (the server's order). */
+    val extraGroups: List<Pair<String, List<LibraryFile>>> get() = otherFiles.orEmpty().groupBy { it.group.orEmpty() }.toList()
+}
 
 /** A part of a video, in seconds, and where it was found ("chapters", "fingerprint", "black", "manual"). */
 data class SegmentSpan(
