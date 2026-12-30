@@ -55,6 +55,21 @@ struct RootView: View {
                 MatchSheet(client: client, target: target) { changed in if changed { model.matchChanged() } }
             }
         }
+        .overlay(alignment: .bottom) { NoticeToast() }
+        .sheet(isPresented: Binding(get: { model.playlistEditing != nil || model.slideshows.editing != nil },
+                                    set: { if !$0 { model.playlistEditing = nil; model.slideshows.editing = nil } })) {
+            PlaylistEditor().environment(model)
+        }
+        .addsToSlideshows(model, active: model.viewingImage == nil)
+        .confirmationDialog("Delete \(model.slideshows.deleting?.name ?? "")?",
+                            isPresented: Binding(get: { model.slideshows.deleting != nil }, set: { if !$0 { model.slideshows.deleting = nil } }),
+                            titleVisibility: .visible, presenting: model.slideshows.deleting) { s in
+            Button("Delete", role: .destructive) { model.slideshows.delete(s) }
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in Text("Its photos, videos and songs stay in their libraries.") }
+        .fullScreenCover(isPresented: Binding(get: { model.slideshows.playing != nil }, set: { if !$0 { model.slideshows.playing = nil } })) {
+            SlideshowScreen().environment(model)
+        }
         .fullScreenCover(isPresented: Binding(get: { MusicPlayer.shared.nowPlayingOpen }, set: { MusicPlayer.shared.nowPlayingOpen = $0 })) {
             NowPlayingView().environment(model)
         }
@@ -65,7 +80,7 @@ struct RootView: View {
         .onChange(of: showSettings) { _, open in model.settingsOpen = open }
         .onChange(of: model.locked) { _, locked in if locked { showSettings = false } }
         .fullScreenCover(item: Binding(get: { model.viewingImage }, set: { model.viewingImage = $0 })) { entry in
-            ImageViewer(start: entry).environment(model)
+            ImageViewer(start: entry).addsToSlideshows(model).overlay(alignment: .bottom) { NoticeToast() }.environment(model)
         }
         .fullScreenCover(item: Binding(get: { model.viewingPdf }, set: { model.viewingPdf = $0 })) { entry in
             PdfViewer(entry: entry).environment(model)
@@ -74,9 +89,9 @@ struct RootView: View {
         .fullScreenCover(isPresented: Binding(get: { model.guideOpen != nil }, set: { if !$0 { model.guideOpen = nil } })) {
             GuideScreen(library: model.guideOpen ?? "").environment(model)
         }
-        .fullScreenCover(item: Binding(get: { model.settingsOpen ? nil : model.playing }, set: { model.playing = $0 }),
-                         onDismiss: { model.playerClosed() }) { request in
-            PlayerView(request: request).environment(model)
+        .fullScreenCover(isPresented: Binding(get: { !model.settingsOpen && model.playing != nil }, set: { if !$0 { model.playing = nil } }),
+                         onDismiss: { model.playerClosed() }) {
+            PlayerHost().environment(model)
         }
         .alert("Saved data was reset", isPresented: $recoveryShown) {
             Button("OK") { LocalStore.recoveryNote = nil }
@@ -97,7 +112,7 @@ struct RootView: View {
                 .padding(.top, 4)
         } else {
             ContentBox {
-                if model.isLoading && model.entries.isEmpty {
+                if model.isLoading && !model.isLibraryView && model.entries.isEmpty {
                     ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else if let error = model.errorMessage {
                     VStack(spacing: 16) {
@@ -122,7 +137,7 @@ struct RootView: View {
                     MusicScreen(music: music)
                 } else if model.isLibraryView {
                     if let title = model.openTitle {
-                        TitleScreen(title: title)
+                        TitleScreen(title: title).id("\(title.kind):\(title.tmdbId)")
                     } else if model.isUserCollectionsView {
                         if let collection = model.openUserCollection {
                             UserCollectionScreen(collection: collection)
@@ -137,7 +152,7 @@ struct RootView: View {
                         CollectionsScreen()
                     }
                 } else {
-                    FileBrowserScreen()
+                    FileBrowserScreen().id(model.listedPath) // each folder with a scroll of its own
                 }
             }
         }

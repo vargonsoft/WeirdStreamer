@@ -107,7 +107,7 @@ internal fun MusicToasts(music: MusicBrowser) {
 fun PhoneMusicScreen(viewModel: MediaViewModel, music: MusicBrowser) {
     MusicToasts(music)
     var adding by remember { mutableStateOf<List<MusicTrack>?>(null) }
-    val actions = PhoneMusicActions(music, onAddToPlaylist = { adding = it })
+    val actions = PhoneMusicActions(viewModel, music, onAddToPlaylist = { adding = it })
     // Each view and open page keeps its scroll while another is shown, so Back returns to where it was
     val saved = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
     val here = music.page?.let { "page:${music.pages.size}:${System.identityHashCode(it)}" } ?: "view:${music.tab}"
@@ -153,7 +153,7 @@ fun PhoneMusicScreen(viewModel: MediaViewModel, music: MusicBrowser) {
 }
 
 /** What a track's or album's menu does. */
-internal class PhoneMusicActions(val music: MusicBrowser, val onAddToPlaylist: (List<MusicTrack>) -> Unit)
+internal class PhoneMusicActions(val main: MediaViewModel, val music: MusicBrowser, val onAddToPlaylist: (List<MusicTrack>) -> Unit)
 
 @Composable
 private fun ShuffleLabel() {
@@ -221,6 +221,8 @@ private fun PhoneAlbumMenu(music: MusicBrowser, album: MusicAlbum, actions: Phon
         DropdownMenuItem(text = { Text("Play next") }, onClick = { onClose(); music.withAlbumTracks(album) { music.playNext(it) } })
         DropdownMenuItem(text = { Text("Add to queue") }, onClick = { onClose(); music.withAlbumTracks(album) { music.addToQueue(it) } })
         DropdownMenuItem(text = { Text("Add to playlist") }, onClick = { onClose(); music.withAlbumTracks(album) { actions.onAddToPlaylist(it) } })
+        posterActions(actions.main, com.vargon.weirdstreamer.api.models.PlaylistTarget(library = music.lib, album = album.id), album.title)
+            .forEach { a -> DropdownMenuItem(text = { Text(a.label) }, onClick = { onClose(); a.run() }) }
         if (album.artistId.isNotEmpty()) DropdownMenuItem(text = { Text("Go to artist") }, onClick = { onClose(); music.openArtist(album.artistId) })
         DropdownMenuItem(text = { Text("Download") }, onClick = { onClose(); music.askDownload(album) })
         if (music.admin) DropdownMenuItem(text = { Text("Fix match") }, onClick = { onClose(); music.fixing = album })
@@ -418,6 +420,7 @@ internal fun PhoneTrackRow(
                     DropdownMenuItem(text = { Text("Play next") }, onClick = { close(); music.playNext(listOf(track)) })
                     DropdownMenuItem(text = { Text("Add to queue") }, onClick = { close(); music.addToQueue(listOf(track)) })
                     DropdownMenuItem(text = { Text("Add to playlist") }, onClick = { close(); actions.onAddToPlaylist(listOf(track)) })
+                    listOf(playlistAction(actions.main, track.path), slideshowAction(actions.main, track.path, track.title)).forEach { a -> DropdownMenuItem(text = { Text(a.label) }, onClick = { close(); a.run() }) }
                     if (track.albumId.isNotEmpty() && (music.page as? MusicPage.Album)?.id != track.albumId && track.libraryId.let { it == null || it == music.lib }) {
                         DropdownMenuItem(text = { Text("Go to album") }, onClick = { close(); music.openAlbum(track.albumId) })
                     }
@@ -470,6 +473,8 @@ private fun PhoneAlbumPage(music: MusicBrowser, page: MusicPage.Album, actions: 
                         DropdownMenu(border = phoneMenuBorder(), expanded = menu, onDismissRequest = { menu = false }) {
                             DropdownMenuItem(text = { Text("Play next") }, onClick = { menu = false; music.playNext(tracks) })
                             DropdownMenuItem(text = { Text("Add to queue") }, onClick = { menu = false; music.addToQueue(tracks) })
+                            posterActions(actions.main, targetOf(actions.main, tracks), album.title)
+                                .forEach { a -> DropdownMenuItem(text = { Text(a.label) }, onClick = { menu = false; a.run() }) }
                             if (music.admin) DropdownMenuItem(text = { Text("Fix match") }, leadingIcon = { Icon(Icons.Default.Edit, null) },
                                 onClick = { menu = false; music.fixing = album })
                         }
@@ -573,6 +578,8 @@ private fun PhonePlaylistPage(music: MusicBrowser, page: MusicPage.Playlist, act
                         DropdownMenu(border = phoneMenuBorder(), expanded = menu, onDismissRequest = { menu = false }) {
                             DropdownMenuItem(text = { Text("Play next") }, onClick = { menu = false; music.playNext(tracks) })
                             DropdownMenuItem(text = { Text("Add to queue") }, onClick = { menu = false; music.addToQueue(tracks) })
+                            posterActions(actions.main, targetOf(actions.main, tracks), data.playlist.name)
+                                .forEach { a -> DropdownMenuItem(text = { Text(a.label) }, onClick = { menu = false; a.run() }) }
                             DropdownMenuItem(text = { Text("Rename") }, onClick = { menu = false; renaming = true })
                             DropdownMenuItem(text = { Text("Delete playlist") }, onClick = { menu = false; deleting = true })
                         }

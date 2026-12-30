@@ -18,6 +18,8 @@ import coil.annotation.ExperimentalCoilApi
 import coil.imageLoader
 import com.vargon.weirdstreamer.api.ThumbnailUpdateListener
 import com.vargon.weirdstreamer.api.models.ContinueItem
+import com.vargon.weirdstreamer.ui.components.PLAYLIST_HEADING
+import com.vargon.weirdstreamer.ui.components.PLAYLIST_ROW
 import com.vargon.weirdstreamer.api.models.LibraryFile
 import com.vargon.weirdstreamer.api.models.Playback
 import com.vargon.weirdstreamer.api.models.SyncedPlayback
@@ -41,6 +43,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.job
@@ -391,6 +394,8 @@ class MediaViewModel(application: Application) : AndroidViewModel(application) {
         private set
 
     fun openLibraryCollection(id: Int) {
+        screenScroll.remove("tmdb:$id")
+        collectionTitleReturn = null
         toolbarKeepsFocus = false
         val repo = serverRepository ?: return
         val libraryId = currentLibraryId ?: return
@@ -408,6 +413,8 @@ class MediaViewModel(application: Application) : AndroidViewModel(application) {
         private set
 
     fun openUserCollection(id: Long) {
+        screenScroll.remove("collection:$id")
+        collectionTitleReturn = null
         toolbarKeepsFocus = false
         val api = serverRepository?.api ?: return
         val libraryId = currentLibraryId ?: return
@@ -622,6 +629,8 @@ class MediaViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun openLibraryTitle(kind: String, tmdbId: Int) {
+        screenScroll.remove("title:$kind:$tmdbId")
+        lastPlayedFile = null // it opens where the title picks up
         toolbarKeepsFocus = false
         val repo = serverRepository ?: return
         val libraryId = currentLibraryId ?: return
@@ -745,12 +754,153 @@ class MediaViewModel(application: Application) : AndroidViewModel(application) {
      *  scrolls the rows out of composition: coming back, focus returns to it. */
     val rowFocus = androidx.compose.runtime.mutableStateMapOf<String, String>()
 
+    /** [rowFocus]'s key for a row of the page shown. */
+    fun rowKey(heading: String) = "$rowsPage|$heading"
+
+    init {
+        // A song played leaves the playlist: the row follows
+        com.vargon.weirdstreamer.music.MusicPlayer.onPlayed = { path ->
+            if (path in playlistPaths) serverRepository?.let { repo -> viewModelScope.launch { loadPlaylist(repo) } }
+        }
+    }
+
+    // ---- My Playlist (ui/components/MyPlaylist.kt): the account's own list, a row below Continue Watching ----
+
+    /** Its first entries, for the home screen's row. */
+    var playlistItems by mutableStateOf<List<ContinueItem>>(emptyList())
+        private set
+    /** Every entry's client path, in order. */
+    var playlistPaths by mutableStateOf<Set<String>>(emptySet())
+        private set
+    /** The whole playlist, while its editor is open. */
+    var playlistEditing by mutableStateOf<List<ContinueItem>?>(null)
+        private set
+    /** The menu open over the browser (a tile's). */
+    var actionMenu by mutableStateOf<com.vargon.weirdstreamer.ui.components.ActionMenu?>(null)
+
+    fun openActions(title: String, actions: List<com.vargon.weirdstreamer.ui.components.MenuAction>) {
+        if (actions.isNotEmpty()) actionMenu = com.vargon.weirdstreamer.ui.components.ActionMenu(title, actions)
+    }
+
+    fun playlistFiles(paths: List<String>) = com.vargon.weirdstreamer.api.models.PlaylistTarget(
+        paths = serverRepository?.let { repo -> paths.map { repo.encoded(it) } })
+
+    // The changes, one after another, each followed by the row's entries
+    private val playlistTurn = kotlinx.coroutines.sync.Mutex()
+
+    private fun changePlaylist(failed: String = "My Playlist couldn't be changed", then: (com.vargon.weirdstreamer.api.models.MyPlaylistReply) -> Unit = {},
+                               request: suspend (com.vargon.weirdstreamer.api.ApiService) -> retrofit2.Response<com.vargon.weirdstreamer.api.models.MyPlaylistReply>) {
+        val repo = serverRepository ?: return
+        viewModelScope.launch {
+            playlistTurn.lock()
+            try {
+                val (got, err) = com.vargon.weirdstreamer.ui.components.attempt { request(repo.api) }
+                if (got == null) toast("$failed: $err") else then(got)
+                loadPlaylist(repo)
+            } finally {
+                playlistTurn.unlock()
+            }
+        }
+    }
+
+    private fun toast(text: String) =
+        android.widget.Toast.makeText(getApplication(), text, android.widget.Toast.LENGTH_SHORT).show()
+
+    fun addToPlaylist(target: com.vargon.weirdstreamer.api.models.PlaylistTarget) = changePlaylist(then = { r ->
+        toast(when (r.added) {
+            0 -> "Already on My Playlist"
+            1 -> "Added to My Playlist"
+            else -> "Added ${r.added} ${if (r.unwatched) "unwatched " else ""}to My Playlist"
+        })
+    }) { it.addToMyPlaylist(target) }
+
+    fun removeFromPlaylist(paths: List<String>) {
+        playlistItems = playlistItems.filter { it.path !in paths }
+        playlistEditing = playlistEditing?.filter { it.path !in paths }
+        changePlaylist { it.removeFromMyPlaylist(playlistFiles(paths)) }
+    }
+
+    fun clearPlaylist() {
+        playlistItems = emptyList()
+        playlistEditing = playlistEditing?.let { emptyList() }
+        changePlaylist { it.removeFromMyPlaylist(com.vargon.weirdstreamer.api.models.PlaylistTarget(all = true)) }
+    }
+
+    /** The editor's: the entries in a new order, shown at once and then saved. */
+    fun orderPlaylist(items: List<ContinueItem>, save: Boolean = true) {
+        playlistEditing = items
+        if (save) changePlaylist { it.orderMyPlaylist(playlistFiles(items.map { i -> i.path })) }
+    }
+
+    fun editPlaylist() {
+        val repo = serverRepository ?: return
+        viewModelScope.launch {
+            val (got, err) = com.vargon.weirdstreamer.ui.components.attempt { repo.api.myPlaylist() }
+            if (got == null) toast("My Playlist couldn't be loaded: $err")
+            else playlistEditing = got.items.orEmpty()
+        }
+    }
+
+    fun closePlaylistEditor() { playlistEditing = null }
+
+    private suspend fun loadPlaylist(repo: ServerRepository) {
+        val got = runCatching { repo.api.myPlaylist(PLAYLIST_ROW).body() }.getOrNull() ?: return
+        if (serverRepository?.address != repo.address) return
+        playlistItems = got.items.orEmpty()
+        playlistPaths = got.paths.orEmpty().toSet()
+    }
+
+    /** A server file's client path, by the path it's opened with; null for one of a share. */
+    fun serverPathOf(path: String): String? = if (serverRepository == null) null else getFileItemForPath(path)?.originalPath
+
+    /** The account's slideshows (ui/components/Slideshows.kt). */
+    val slideshows = com.vargon.weirdstreamer.ui.components.SlideshowsModel(viewModelScope, { serverRepository }, ::toast)
+
+    // The entry being played from the playlist (its client path), and the one after it: asked for as it starts,
+    // since a finished entry leaves the list.
+    private var playlistPlaying: String? = null
+    private var playlistNext: ContinueItem? = null
+
+    /** Plays an entry, going on through the playlist: a video in the player, songs as a queue up to the next video. */
+    fun playPlaylistItem(item: ContinueItem, ask: Boolean = true, fromDownload: Boolean = true, fromStart: Boolean = false) {
+        val repo = serverRepository ?: return
+        if (item.track == null) {
+            playContinue(item, ask, fromDownload, fromStart)
+            playlistPlaying = item.path
+            return
+        }
+        viewModelScope.launch {
+            val (run, err) = com.vargon.weirdstreamer.ui.components.attempt { repo.api.myPlaylistRun(repo.encoded(item.path)) }
+            val songs = (run?.items ?: listOf(item)).mapNotNull { it.track }
+            if (run == null) toast("The rest of My Playlist couldn't be loaded: $err")
+            com.vargon.weirdstreamer.music.MusicPlayer.play(getApplication(), repo, item.libraryId, songs, 0)
+            com.vargon.weirdstreamer.music.MusicPlayer.then = run?.next?.let { next -> { playPlaylistItem(next, ask = false) } }
+        }
+    }
+
+    /** Goes on to what's after [original] on the playlist; [close] ends the player (a song next, or nothing). */
+    private fun playlistGoesOn(original: String, fromDownload: Boolean, close: () -> Unit) {
+        val playing = selectedVideoPath
+        viewModelScope.launch {
+            val next = playlistNext ?: serverRepository?.segments(original, playlist = true)?.next
+            if (selectedVideoPath != playing) return@launch // left the player meanwhile
+            if (next == null || next.track != null) close()
+            if (next != null) playPlaylistItem(next, ask = false, fromDownload = fromDownload)
+        }
+    }
+
+    /** The playlist entry playing in the player at [path], if it was started from the playlist. */
+    private fun playlistEntryAt(path: String): String? {
+        val server = if (path.startsWith("file://")) localPlaybackOf ?: return null else path
+        return playlistPlaying?.takeIf { it == getFileItemForPath(server)?.originalPath }
+    }
+
     /** Phone: the Settings tab shown, by name; kept while a video plays over Settings. */
     var settingsTab by mutableStateOf("App")
 
-    /** Whether the page leads with rows: Continue Watching, Recently Added, the Guide's. */
+    /** Whether the page leads with rows: Continue Watching, My Playlist, Recently Added, the Guide's. */
     // (the home screen's Guide is a tile among its libraries, HomeTiles; a library's own page has a Guide row)
-    val hasTopRows: Boolean get() = continueItems.isNotEmpty() || newRows.isNotEmpty() || !guideRow.isNullOrEmpty()
+    val hasTopRows: Boolean get() = continueItems.isNotEmpty() || (atFrontPage && (playlistItems.isNotEmpty() || slideshows.list.isNotEmpty())) || newRows.isNotEmpty() || !guideRow.isNullOrEmpty()
 
     // ---- The Guide (docs/GUIDE.md): live channels the server plans ----
 
@@ -791,6 +941,7 @@ class MediaViewModel(application: Application) : AndroidViewModel(application) {
         guideOpen = null
         openTitle = null; openCollection = null; openUserCollection = null
         val libraryId = repo.libraryIdOf(folder)
+        enterLibrary(libraryId)
         val key = "${source.serverAddress}|$libraryId"
         if (showsPosters(repo, libraryId, key)) jumpIntoLibrary(source, repo, libraryId, key, clientPath, atMs, program)
         else jumpIntoFolder(source, repo, folder, clientPath, atMs)
@@ -824,6 +975,12 @@ class MediaViewModel(application: Application) : AndroidViewModel(application) {
         openTitle = null; openCollection = null; openUserCollection = null
         val libraryId = item.libraryId
         val key = "${source.serverAddress}|$libraryId"
+        val album = item.track?.albumId.orEmpty()
+        if (album.isNotEmpty() && showsPosters(repo, libraryId, key)) {
+            goToMusic(libraryId) { it.openAlbum(album) }
+            return
+        }
+        enterLibrary(libraryId)
         if (!showsPosters(repo, libraryId, key)) {
             if (currentPath != folder) {
                 currentPathDisplayName = getDisplayName(folder)
@@ -946,7 +1103,7 @@ class MediaViewModel(application: Application) : AndroidViewModel(application) {
         selectedVideoPath = path
     }
 
-    /** False while the Continue Watching row is being asked for, so the TV can start focus on it. */
+    /** False until the page's rows have loaded, for the first time: it's shown once they're there, not before. */
     var continueReady by mutableStateOf(true)
         private set
 
@@ -981,50 +1138,73 @@ class MediaViewModel(application: Application) : AndroidViewModel(application) {
         if (repo.syncPlayback(items).isSuccess) LocalProgress.markSynced(pending)
     }
 
+    private class TopRows(val continuing: List<ContinueItem>, val new: List<Pair<String, List<ContinueItem>>>, val guide: String?)
+
+    // Each page's rows as they last were (by rowsPage): back on it they show at once, and then are asked for again.
+    private val rowsOf = HashMap<String, TopRows>()
+
+    /** The page the rows are for: a server and one of its libraries, or its front page. */
+    var rowsPage = ""
+        private set
+    private var rowsAsked = 0
+
+    /** TV: the row whose card was last focused on each page, if focus was on the rows and not below them. */
+    val lastRow = HashMap<String, String>()
+
     fun loadContinueWatching() {
-        // SMB shares have neither row: not the last server's either.
-        val repo = serverRepository ?: run {
-            continueItems = emptyList()
-            newRows = emptyList()
-            guideRow = null
-            continueReady = true
-            return
-        }
         // A library's own page (Library view, or its top folder) shows its own library's; the
-        // server's front page shows every library's.
-        val atLibraryRoot = repo.getParentPath(currentPath) == ""
+        // server's front page shows every library's. Other folders and SMB shares have none.
+        val repo = serverRepository
+        val atLibraryRoot = repo?.getParentPath(currentPath) == ""
         val libraryId = when {
             isLibraryView -> currentLibraryId
-            atLibraryRoot -> repo.libraryIdOf(currentPath)
+            atLibraryRoot -> repo?.libraryIdOf(currentPath)
             else -> null
         }
-        // Whenever the server answers, progress played offline goes to it.
-        viewModelScope.launch { syncLocalProgress(repo) }
-        if (!isLibraryView && !atLibraryRoot && repo.getParentPath(currentPath) != null) {
-            continueItems = emptyList()
-            newRows = emptyList()
-            guideRow = null
-            continueReady = true
-            return
+        val none = repo == null || (!isLibraryView && !atLibraryRoot && repo.getParentPath(currentPath) != null)
+        val page = if (none) "" else "${repo!!.address}|${credentialManager.getServerAccount(repo.address).orEmpty()}|${libraryId.orEmpty()}"
+        val asked = ++rowsAsked
+        val known = rowsOf[page]
+        if (page != rowsPage) {
+            rowsPage = page
+            showRows(known ?: TopRows(emptyList(), emptyList(), null))
         }
-        continueReady = false
+        // Whenever the server answers, progress played offline goes to it.
+        if (repo != null) viewModelScope.launch { syncLocalProgress(repo) }
+        continueReady = none || known != null
+        if (none) return
+        repo!!
         viewModelScope.launch {
-            // Offline, the row keeps what it had.
             try {
-                repo.continueWatching(libraryId).getOrNull()?.let { continueItems = it }
-                newRows = if (isLibraryView || atLibraryRoot) {
-                    libraryId?.let { repo.newAdditions(it).getOrNull() }.orEmpty().takeIf { it.isNotEmpty() }
-                        ?.let { listOf("Recently Added" to it) }.orEmpty()
-                } else {
-                    repo.newAdditionsByLibrary().getOrNull().orEmpty()
-                        .filter { it.items.isNotEmpty() }.map { "Recently Added in ${it.libraryName}" to it.items }
+                // Together, and shown together. Offline, each keeps what it had.
+                val rows = kotlinx.coroutines.coroutineScope {
+                    val continuing = async { repo.continueWatching(libraryId).getOrNull() }
+                    val new = async {
+                        if (libraryId != null) repo.newAdditions(libraryId).getOrNull()?.let { new ->
+                            if (new.isEmpty()) emptyList() else listOf("Recently Added" to new)
+                        } else repo.newAdditionsByLibrary().getOrNull()
+                            ?.filter { it.items.isNotEmpty() }?.map { "Recently Added in ${it.libraryName}" to it.items }
+                    }
+                    // The Guide row: the home screen's Guide, or the library's own
+                    val guide = async { if (repo.guideAvailable(libraryId)) libraryId.orEmpty() else null }
+                    val playlist = async { loadPlaylist(repo) }
+                    val shows = async { slideshows.load(repo) }
+                    playlist.await(); shows.await()
+                    TopRows(continuing.await() ?: known?.continuing.orEmpty(), new.await() ?: known?.new.orEmpty(), guide.await())
                 }
-                // The Guide row: the home screen's Guide, or the library's own
-                guideRow = if (repo.guideAvailable(libraryId)) libraryId.orEmpty() else null
+                if (asked != rowsAsked) return@launch // another page's (or a newer request) since
+                rowsOf[page] = rows
+                showRows(rows)
             } finally {
-                continueReady = true
+                if (asked == rowsAsked) continueReady = true
             }
         }
+    }
+
+    private fun showRows(rows: TopRows) {
+        continueItems = rows.continuing
+        newRows = rows.new
+        guideRow = rows.guide
     }
 
     /** Plays a Continue Watching entry (or the show's next episode) from where it stopped, or [fromStart]. */
@@ -1065,10 +1245,15 @@ class MediaViewModel(application: Application) : AndroidViewModel(application) {
      * download's are the ones saved with it (DownloadWorker keeps them up to date).
      */
     suspend fun segmentsFor(path: String): com.vargon.weirdstreamer.api.models.MediaSegments? {
-        if (path.startsWith("file://")) return DownloadStore.ofLocalPath(path)?.let { DownloadStore.savedSegments(it) }
+        if (path.startsWith("file://")) {
+            // Played from My Playlist, what's next is the playlist's
+            playlistEntryAt(path)?.let { playlistNext = serverRepository?.segments(it, playlist = true)?.next }
+            return DownloadStore.ofLocalPath(path)?.let { DownloadStore.savedSegments(it) }
+        }
         val repo = serverRepository ?: return null
         val original = getFileItemForPath(path)?.originalPath ?: return null
-        return repo.segments(original)
+        val listed = playlistEntryAt(path) != null
+        return repo.segments(original, playlist = listed).also { if (listed && playlistPlaying == original) playlistNext = it?.next }
     }
 
     /**
@@ -1078,6 +1263,12 @@ class MediaViewModel(application: Application) : AndroidViewModel(application) {
      */
     fun playAfterCredits(path: String, positionMs: Long, next: ContinueItem?): Boolean {
         reportPlayback(path, positionMs, paused = true, ended = true)
+        playlistEntryAt(path)?.let { entry ->
+            val after = playlistNext ?: return false
+            if (after.track != null) { playPlaylistItem(after); return false } // the player closes for the songs
+            playlistGoesOn(entry, path.startsWith("file://")) {}
+            return true
+        }
         if (path.startsWith("file://") && localPlaybackOf == null) {
             val after = DownloadStore.ofLocalPath(path)?.let { DownloadStore.nextEpisode(it) } ?: return false
             playDownload(after)
@@ -1136,7 +1327,7 @@ class MediaViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun refreshAfterBackground() {
-        if (selectedVideoPath != null || selectedImagePath != null || selectedPdfPath != null || guideOpen != null) return
+        if (selectedVideoPath != null || selectedImagePath != null || selectedPdfPath != null || guideOpen != null || slideshows.playing != null) return
         val source = currentSource ?: return
         Log.i("MediaViewModel", "Back from the background: ${if (errorMessage != null || authRequiredSource != null) "loading again" else "refreshing"}")
         // The thumbnail events' stream gives up after a few failed retries (a server down a while).
@@ -1484,7 +1675,24 @@ class MediaViewModel(application: Application) : AndroidViewModel(application) {
     fun openFolder(source: MediaSource, path: String) {
         if (currentPath.isNotEmpty() && !path.startsWith("$currentPath/")) openedFrom[path] = currentPath
         else openedFrom.remove(path)
+        selectionMap.remove(path) // gone into, it starts from the top; gone back to, where it was
+        folderScroll.remove(path)
+        if ('/' !in path) enterLibrary(path)
         loadPath(source, path)
+    }
+
+    /** Where screens opened from others are scrolled to (rememberKeptGrid and rememberKeptList's), by their key. */
+    val screenScroll = HashMap<String, Pair<Int, Int>>()
+
+    /** A library is gone into (not back to): its pages start from the top. */
+    private fun enterLibrary(libraryId: String) {
+        libraryReturn = null
+        collectionReturn = null
+        userCollectionReturn = null
+        collectionTitleReturn = null
+        screenScroll.clear()
+        lastRow.keys.removeAll { it.endsWith("|$libraryId") }
+        rowFocus.keys.removeAll { "|$libraryId|" in it }
     }
 
     fun navigateUp() {
@@ -1645,6 +1853,7 @@ class MediaViewModel(application: Application) : AndroidViewModel(application) {
         selectedImagePath?.let { closeImage(it) }
         selectedPdfPath?.let { closePdf(it) }
         closeGuide()
+        slideshows.stop()
         pinRequest = PinRequest(provider, address, username, relock = true)
     }
 
@@ -1694,6 +1903,9 @@ class MediaViewModel(application: Application) : AndroidViewModel(application) {
         newRows = emptyList() // or recent additions
         guideRow = null; guideOpen = null // or its Guide
         selectionMap.clear() // a fresh start, on Continue Watching
+        playlistItems = emptyList(); playlistPaths = emptySet(); playlistEditing = null; actionMenu = null
+        slideshows.clear()
+        rowsPage = ""; lastRow.clear(); rowFocus.clear(); folderScroll.clear()
         val ready = if (provider.typeId == "SMB") credentialManager.useSmbAccount(address, username)
             else credentialManager.useServerAccount(address, username)
         if (ready) {
@@ -1778,6 +1990,8 @@ class MediaViewModel(application: Application) : AndroidViewModel(application) {
      * keeps to what the last one played from: the download if there is one ([fromDownload]).
      */
     fun playVideo(path: String, fromStart: Boolean = false, ask: Boolean = true, fromDownload: Boolean = true) {
+        playlistPlaying = null // playPlaylistItem sets it after this
+        playlistNext = null
         val local = localCopyOf(path)
         if (local != null && ask) {
             sourceChoice = SourceChoice(path, fromStart, local)
@@ -1819,6 +2033,7 @@ class MediaViewModel(application: Application) : AndroidViewModel(application) {
      * goes on to the show's next downloaded episode, else closes (it may be offline).
      */
     fun playNextAfterEnd(path: String, replay: () -> Unit, close: () -> Unit) {
+        playlistEntryAt(path)?.let { entry -> playlistGoesOn(entry, path.startsWith("file://"), close); return }
         if (path.startsWith("file://") && localPlaybackOf == null) {
             val next = DownloadStore.ofLocalPath(path)?.let { DownloadStore.nextEpisode(it) }
             if (next != null) playDownload(next) else close()
@@ -1857,9 +2072,14 @@ class MediaViewModel(application: Application) : AndroidViewModel(application) {
     var continueChoice by mutableStateOf<ContinueItem?>(null)
         private set
 
+    /** The entry is a My Playlist card's: it plays on through the playlist, and its Remove is the playlist's. */
+    var choiceOnPlaylist by mutableStateOf(false)
+        private set
+
     /** TV: holding a Continue Watching card asks Resume, Play from start, or Remove. */
-    fun openContinueMenu(item: ContinueItem) {
+    fun openContinueMenu(item: ContinueItem, onPlaylist: Boolean = false) {
         val repo = serverRepository ?: return
+        choiceOnPlaylist = onPlaylist
         val file = repo.fileItemFor(item)
         playbackQueue = listOf(file)
         continueChoice = item
@@ -1877,12 +2097,19 @@ class MediaViewModel(application: Application) : AndroidViewModel(application) {
     fun removeChoice() {
         removedFromRow = null
         continueChoice?.let { card ->
-            if (card.addedAt == null) removeFromContinue(card)
+            if (choiceOnPlaylist) {
+                val at = playlistItems.indexOfFirst { it.path == card.path }
+                (playlistItems.getOrNull(at + 1) ?: playlistItems.getOrNull(at - 1))?.let {
+                    rowFocus[rowKey(PLAYLIST_HEADING)] = it.path
+                    removedFromRow = PLAYLIST_HEADING
+                }
+                removeFromPlaylist(listOf(card.path))
+            } else if (card.addedAt == null) removeFromContinue(card)
             else {
                 newRows.firstOrNull { (_, items) -> items.any { it.path == card.path } }?.let { (heading, items) ->
                     val at = items.indexOfFirst { it.path == card.path }
-                    (items.getOrNull(at + 1) ?: items.getOrNull(at - 1))?.let { rowFocus[heading] = it.path }
-                    removedFromRow = heading
+                    (items.getOrNull(at + 1) ?: items.getOrNull(at - 1))?.let { rowFocus[rowKey(heading)] = it.path }
+                    removedFromRow = heading.takeIf { items.size > 1 }
                 }
                 removeFromNewAdditions(card)
             }
@@ -1904,8 +2131,13 @@ class MediaViewModel(application: Application) : AndroidViewModel(application) {
     /** Answers [resumeChoice]: resume, start over, or (null) cancel. */
     fun chooseResume(fromStart: Boolean?) {
         val item = resumeChoice ?: return
+        val entry = continueChoice?.takeIf { choiceOnPlaylist }
         resumeChoice = null
         continueChoice = null
+        if (entry != null) {
+            if (fromStart != null) playPlaylistItem(entry, fromStart = fromStart)
+            return
+        }
         if (fromStart != null) playVideo(item.path, fromStart) else playbackQueue = emptyList()
     }
 

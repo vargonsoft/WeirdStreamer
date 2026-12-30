@@ -80,8 +80,15 @@ data class ContinueItem(
     // The episode after one just finished, not started yet
     @SerializedName("up_next") val upNext: Boolean = false,
     // On Recently Added: when it arrived (Unix seconds)
-    @SerializedName("added_at") val addedAt: Long? = null
+    @SerializedName("added_at") val addedAt: Long? = null,
+    // On My Playlist: a song's track (none: it's a video)
+    @SerializedName("track") val track: MusicTrack? = null,
+    // In a slideshow: image, video or audio, and a photo's time in seconds (0: the default)
+    @SerializedName("type") val type: String? = null,
+    @SerializedName("seconds") val seconds: Int = 0
 ) {
+    val isPhoto: Boolean get() = type == "image"
+
     /** The title page a menu's Jump opens: ("show", the show's TMDB ID) for an episode, ("movie", ID); else none. */
     val jumpTitle: Pair<String, Int>?
         get() {
@@ -96,9 +103,10 @@ data class ContinueItem(
 
     /** The menu's Jump button: "Jump to Episode", "Jump to Movie", or "Jump to Video" (no TMDB match: its folder). */
     val jumpLabel: String
-        get() = when (jumpTitle?.first) {
-            "show" -> "Jump to Episode"
-            "movie" -> "Jump to Movie"
+        get() = when {
+            track != null -> if (track.albumId.isNotEmpty()) "Jump to Album" else "Jump to Song"
+            jumpTitle?.first == "show" -> "Jump to Episode"
+            jumpTitle?.first == "movie" -> "Jump to Movie"
             else -> "Jump to Video"
         }
 
@@ -107,6 +115,8 @@ data class ContinueItem(
         get() {
             val md = metadata
             return when {
+                track != null -> track.title.ifEmpty { name } to
+                    listOf(track.artist, track.album).filter { it.isNotEmpty() }.joinToString(" · ").ifEmpty { null }
                 md?.kind == "episode" && md.season != null && md.episode != null -> (md.showTitle ?: md.title ?: name) to
                     String.format(java.util.Locale.US, "S%02dE%02d · %s", md.season, md.episode, md.title)
                 md?.title != null -> (md.title + (md.year?.let { " ($it)" } ?: "")) to name

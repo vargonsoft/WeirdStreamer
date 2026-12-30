@@ -71,6 +71,11 @@ final class PlaybackModel {
     private(set) var duration: Double = 0
     private(set) var trickplay: [TrickplayFrame] = []
     private(set) var segments: MediaSegments?
+    /// Started from My Playlist: the entry after it, asked for as it starts (a finished one leaves the list).
+    private var playlistNext: ContinueItem?
+    private var hasNext: Bool {
+        request.onPlaylist ? playlistNext != nil : nextDownload != nil || (download == nil && segments?.next != nil)
+    }
     private(set) var copiesVideo = false
     private(set) var subtitles: ServerSubtitles?
     /// The file's audio tracks, as the server lists them, and the one chosen (the server's index;
@@ -158,6 +163,12 @@ final class PlaybackModel {
                 segments = DownloadExtras.segments(d.id)
                 if let t = segments?.metadata?.playerTitle { title = t }
             }
+            if request.onPlaylist, let client = model.client {
+                Task { // from My Playlist, what's next is the playlist's
+                    let found: MediaSegments? = try? await client.get("/api/media/segments", query: [("path", ServerClient.encodePath(request.path)), ("playlist", "1")])
+                    playlistNext = found?.next
+                }
+            }
             let item = AVPlayerItem(url: file)
             streams.play(item)
             pendingSeek = request.startAt > 0 ? request.startAt : nil
@@ -222,8 +233,9 @@ final class PlaybackModel {
             }
         }
         Task {
-            if let found: MediaSegments = try? await client.get("/api/media/segments", query: [("path", encoded)]) {
+            if let found: MediaSegments = try? await client.get("/api/media/segments", query: [("path", encoded)] + (request.onPlaylist ? [("playlist", "1")] : [])) {
                 segments = found
+                if request.onPlaylist { playlistNext = found.next }
                 if let t = found.metadata?.playerTitle { title = t }
             }
         }
@@ -827,7 +839,7 @@ final class PlaybackModel {
         let stretches = [segments?.credits].compactMap { $0 } + (segments?.moreCredits ?? [])
         if let credits = stretches.first(where: { position >= $0.start && position < $0.end - 1 }) {
             // a scene after them (a film's mid-credits scene): on to their end, not the next video
-            let goesOn = credits.sceneAfter != true && (nextDownload != nil || (download == nil && segments?.next != nil))
+            let goesOn = credits.sceneAfter != true && hasNext
             return ("Skip Credits", credits.end, goesOn)
         }
         return nil
@@ -845,6 +857,14 @@ final class PlaybackModel {
     /// Goes on to the next episode; false if there's none.
     @discardableResult
     func playNext(_ model: AppModel) -> Bool {
+        if request.onPlaylist {
+            guard let next = playlistNext else { return false }
+            if next.track != nil { model.playing = nil } // the player closes for the songs
+            // from this phone, as this one was, when it's here
+            let here = download == nil ? nil : DownloadManager.shared.find(next.path).flatMap { $0.isDone ? $0.localURL : nil }
+            model.playPlaylistItem(next, ask: false, file: here)
+            return true
+        }
         if let d = nextDownload, let file = d.localURL {
             model.playDownload(d, file: file)
             return true
@@ -972,6 +992,21 @@ struct SkipView: View {
             .frame(maxHeight: .infinity, alignment: aside ? .top : .center)
         }
         .allowsHitTesting(false)
+    }
+}
+
+/// The player's cover: the video playing, and the next one in its place when it goes on by itself (a player of
+/// its own for each, without the cover closing between them).
+struct PlayerHost: View {
+    @Environment(AppModel.self) private var model
+    @State private var last: PlayRequest? // still drawn while the cover closes
+
+    var body: some View {
+        ZStack {
+            Color.black.ignoresSafeArea()
+            if let request = model.playing ?? last { PlayerView(request: request).id(request.id) }
+        }
+        .onChange(of: model.playing, initial: true) { if let now = model.playing { last = now } }
     }
 }
 

@@ -23,6 +23,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.PlaylistRemove
+import androidx.compose.material.icons.filled.Slideshow
+import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
+import androidx.compose.foundation.layout.Row
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Replay
@@ -150,6 +156,8 @@ fun PhoneContinueRow(viewModel: MediaViewModel, modifier: Modifier = Modifier, s
                      downloads: List<DownloadItem> = emptyList()) {
     Column(modifier = modifier) {
         PhoneVideoRow(viewModel, "Continue Watching", viewModel.continueItems, sidePadding)
+        if (viewModel.atFrontPage) PhoneVideoRow(viewModel, PLAYLIST_HEADING, viewModel.playlistItems, sidePadding)
+        if (viewModel.atFrontPage) PhoneVideoRow(viewModel, SLIDESHOWS_HEADING, viewModel.slideshows.list.map { it.asCard() }, sidePadding)
         viewModel.newRows.forEach { (heading, items) -> PhoneVideoRow(viewModel, heading, items, sidePadding) }
         PhoneDownloadsRow(viewModel, downloads, sidePadding)
         // A library's own Guide's row last, just above the folders (the home screen's is a tile among its libraries)
@@ -222,13 +230,25 @@ private fun PhoneDownloadCard(viewModel: MediaViewModel, d: DownloadItem) {
 @Composable
 private fun PhoneVideoRow(viewModel: MediaViewModel, heading: String, items: List<ContinueItem>, sidePadding: Dp) {
     if (items.isEmpty()) return
-    Text(heading, style = MaterialTheme.typography.titleMedium,
-        modifier = Modifier.padding(start = sidePadding, end = sidePadding, top = 12.dp, bottom = 8.dp))
+    val playlist = heading == PLAYLIST_HEADING
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = sidePadding, end = sidePadding, top = 12.dp, bottom = 8.dp)) {
+        Text(heading, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f, fill = false))
+        if (playlist) {
+            androidx.compose.material3.TextButton(onClick = { viewModel.editPlaylist() }, contentPadding = PaddingValues(horizontal = 12.dp),
+                modifier = Modifier.padding(start = 8.dp).height(32.dp)) {
+                val more = viewModel.playlistPaths.size - items.size
+                Text(if (more > 0) "Edit all ${viewModel.playlistPaths.size}" else "Edit")
+            }
+        }
+    }
+    // Where each row was scrolled to, back from what a card opened
+    val state = rememberKeptList(viewModel, "row:" + viewModel.rowKey(heading))
     LazyRow(
+        state = state,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         contentPadding = PaddingValues(horizontal = sidePadding)
     ) {
-        items(items, key = { it.path }) { item -> PhoneContinueCard(viewModel, item) }
+        items(items, key = { it.path }) { item -> PhoneContinueCard(viewModel, item, playlist) }
     }
 }
 
@@ -238,17 +258,22 @@ private fun PhoneVideoRow(viewModel: MediaViewModel, heading: String, items: Lis
  */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun PhoneContinueCard(viewModel: MediaViewModel, item: ContinueItem) {
-    val (title, subtitle) = item.titleLines
+private fun PhoneContinueCard(viewModel: MediaViewModel, item: ContinueItem, playlist: Boolean) {
+    val show = viewModel.slideshows.ofCard(item)
+    val (title, subtitle) = if (show != null) show.name to itemsText(show.count) else item.titleLines
     var menu by remember { mutableStateOf(false) }
-    Column(modifier = Modifier.width(200.dp).combinedClickable(onClick = { viewModel.playContinue(item) }, onLongClick = { menu = true })) {
+    Column(modifier = Modifier.width(200.dp).combinedClickable(
+        onClick = {
+            if (show != null) viewModel.slideshows.play(show.id)
+            else if (playlist) viewModel.playPlaylistItem(item) else viewModel.playContinue(item)
+        }, onLongClick = { menu = true })) {
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(8.dp))
                 .background(MaterialTheme.colorScheme.surfaceVariant)
         ) {
-            Icon(Icons.Default.Movie, contentDescription = null, modifier = Modifier.size(32.dp))
-            continueImage(viewModel, item)?.let { RemoteImage(it, Modifier.fillMaxSize()) }
+            if (show?.pictures.isNullOrEmpty()) Icon(if (show != null) Icons.Default.Slideshow else if (item.track != null) Icons.Default.MusicNote else Icons.Default.Movie, contentDescription = null, modifier = Modifier.size(32.dp))
+            if (show != null) SlideshowCollage(viewModel, show) else ContinueImage(viewModel, item, Modifier.fillMaxSize())
             PlaybackOverlay(item.playback, item.duration)
             // ⋮ opens the same menu as a long press, at the button
             Box(Modifier.align(Alignment.TopEnd)) {
@@ -261,7 +286,11 @@ private fun PhoneContinueCard(viewModel: MediaViewModel, item: ContinueItem) {
                             modifier = Modifier.size(16.dp))
                     }
                 }
-                PhoneContinueMenu(viewModel, item, menu) { menu = false }
+                if (show != null) androidx.compose.material3.DropdownMenu(border = phoneMenuBorder(), expanded = menu, onDismissRequest = { menu = false }) {
+                    slideshowActions(viewModel, show).forEach { a ->
+                        androidx.compose.material3.DropdownMenuItem(text = { Text(a.label) }, onClick = { menu = false; a.run() })
+                    }
+                } else PhoneContinueMenu(viewModel, item, playlist, menu) { menu = false }
             }
         }
         Text(title, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -278,29 +307,80 @@ private fun PhoneContinueCard(viewModel: MediaViewModel, item: ContinueItem) {
 
 /** A card's long-press menu (see [PhoneContinueCard]). */
 @Composable
-private fun PhoneContinueMenu(viewModel: MediaViewModel, item: ContinueItem, expanded: Boolean, close: () -> Unit) {
+private fun PhoneContinueMenu(viewModel: MediaViewModel, item: ContinueItem, playlist: Boolean, expanded: Boolean, close: () -> Unit) {
     val resumeAt = item.playback?.resumeAt ?: 0.0
+    val play = { fromStart: Boolean -> if (playlist) viewModel.playPlaylistItem(item, fromStart = fromStart) else viewModel.playContinue(item, fromStart = fromStart) }
     androidx.compose.material3.DropdownMenu(expanded = expanded, onDismissRequest = close) {
         val entry = @Composable { text: String, icon: androidx.compose.ui.graphics.vector.ImageVector, action: () -> Unit ->
             androidx.compose.material3.DropdownMenuItem(text = { Text(text) }, leadingIcon = { Icon(icon, contentDescription = null) },
                 onClick = { close(); action() })
         }
         if (resumeAt > 0) {
-            entry("Resume from ${clockText(resumeAt)}", Icons.Default.PlayArrow) { viewModel.playContinue(item) }
-            entry("Play from start", Icons.Default.Replay) { viewModel.playContinue(item, fromStart = true) }
+            entry("Resume from ${clockText(resumeAt)}", Icons.Default.PlayArrow) { play(false) }
+            entry("Play from start", Icons.Default.Replay) { play(true) }
         } else {
-            entry("Play", Icons.Default.PlayArrow) { viewModel.playContinue(item) }
+            entry("Play", Icons.Default.PlayArrow) { play(false) }
         }
         entry(item.jumpLabel, Icons.AutoMirrored.Filled.List) { viewModel.jumpToContinue(item) }
-        if (item.addedAt != null) entry("Remove from Recently Added", Icons.Default.Close) { viewModel.removeFromNewAdditions(item) }
+        val listed = item.path in viewModel.playlistPaths
+        playlistAction(viewModel, item.path).let { entry(it.label, if (listed) Icons.Default.PlaylistRemove else Icons.AutoMirrored.Filled.PlaylistAdd, it.run) }
+        slideshowAction(viewModel, item.path, item.titleLines.first).let { entry(it.label, Icons.Default.Slideshow, it.run) }
+        if (playlist) entry("Edit My Playlist", Icons.Default.Edit) { viewModel.editPlaylist() }
+        else if (item.addedAt != null) entry("Remove from Recently Added", Icons.Default.Close) { viewModel.removeFromNewAdditions(item) }
         else entry("Remove from Continue Watching", Icons.Default.Close) { viewModel.removeFromContinue(item) }
     }
 }
 
-/** The picture for a Continue Watching entry: the episode still, the backdrop, or the thumbnail. */
+/** The picture for a Continue Watching entry: the episode still, the backdrop, or the thumbnail; a song's cover. */
 fun continueImage(viewModel: MediaViewModel, item: ContinueItem): String? =
-    viewModel.serverUrl(item.metadata?.still) ?: viewModel.serverUrl(item.metadata?.backdrop)
+    if (item.track != null) viewModel.serverUrl(item.track.cover?.let { com.vargon.weirdstreamer.api.models.sizedCover(it, 300) }) else viewModel.serverUrl(item.metadata?.still) ?: viewModel.serverUrl(item.metadata?.backdrop)
         ?: viewModel.serverUrl(item.thumbnailUrl)
+
+/** [continueImage] drawn: filling the card, or a song's square cover whole. */
+@Composable
+fun ContinueImage(viewModel: MediaViewModel, item: ContinueItem, modifier: Modifier) {
+    val url = continueImage(viewModel, item) ?: return
+    if (item.track == null) RemoteImage(url, modifier)
+    else coil.compose.AsyncImage(model = url, contentDescription = null, contentScale = androidx.compose.ui.layout.ContentScale.Fit, modifier = modifier)
+}
+
+/**
+ * A list's scroll, kept by the view model under [key] while something opened from it covers it (a player, a
+ * title page), and taken up again as it's drawn: it never shows its top first.
+ */
+@Composable
+fun rememberKeptList(viewModel: MediaViewModel, key: String): androidx.compose.foundation.lazy.LazyListState {
+    val state = remember(key) { (viewModel.screenScroll[key] ?: (0 to 0)).let { androidx.compose.foundation.lazy.LazyListState(it.first, it.second) } }
+    androidx.compose.runtime.LaunchedEffect(state) {
+        androidx.compose.runtime.snapshotFlow { state.firstVisibleItemIndex to state.firstVisibleItemScrollOffset }
+            .collect { viewModel.screenScroll[key] = it }
+    }
+    return state
+}
+
+/** Rows that arrive late (a slow server) go in above the page's first item: still at its top, it shows them. */
+@Composable
+fun KeepAtTop(rows: Boolean, page: Any?, firstVisible: () -> Int, toTop: suspend () -> Unit) {
+    val had = remember(page) { booleanArrayOf(rows) }
+    androidx.compose.runtime.LaunchedEffect(page, rows) {
+        if (rows && !had[0]) {
+            androidx.compose.runtime.withFrameNanos { }
+            if (firstVisible() <= 1) toTop()
+        }
+        had[0] = rows
+    }
+}
+
+/** [rememberKeptList] for a grid. */
+@Composable
+fun rememberKeptGrid(viewModel: MediaViewModel, key: String): androidx.compose.foundation.lazy.grid.LazyGridState {
+    val state = remember(key) { (viewModel.screenScroll[key] ?: (0 to 0)).let { androidx.compose.foundation.lazy.grid.LazyGridState(it.first, it.second) } }
+    androidx.compose.runtime.LaunchedEffect(state) {
+        androidx.compose.runtime.snapshotFlow { state.firstVisibleItemIndex to state.firstVisibleItemScrollOffset }
+            .collect { viewModel.screenScroll[key] = it }
+    }
+    return state
+}
 
 /** A video that has been downloaded: play the download, or stream it from the server. */
 @Composable

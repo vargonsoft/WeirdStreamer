@@ -94,6 +94,7 @@ fun PhoneUserCollectionsScreen(viewModel: MediaViewModel) {
         listing == null && viewModel.libraryError != null -> PhoneMessage("Error: ${viewModel.libraryError}")
         listing == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { androidx.compose.material3.CircularProgressIndicator() }
         else -> LazyVerticalGrid(
+            state = rememberKeptGrid(viewModel, "collections"),
             columns = GridCells.Adaptive(108.dp),
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(12.dp),
@@ -138,6 +139,7 @@ fun PhoneUserCollectionScreen(viewModel: MediaViewModel, collection: UserCollect
     var removing by remember { mutableStateOf<LibraryTitle?>(null) }
     val admin = viewModel.canEditCollections
     LazyVerticalGrid(
+        state = rememberKeptGrid(viewModel, "collection:${collection.id}"),
         columns = GridCells.Adaptive(108.dp),
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(12.dp),

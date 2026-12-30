@@ -64,8 +64,8 @@ struct SettingsView: View {
             }
         }
         .themed()
-        .fullScreenCover(item: Binding(get: { model.playing }, set: { model.playing = $0 })) { request in
-            PlayerView(request: request).environment(model)
+        .fullScreenCover(isPresented: Binding(get: { model.playing != nil }, set: { if !$0 { model.playing = nil } })) {
+            PlayerHost().environment(model)
         }
         .gesture(DragGesture(minimumDistance: 30).onEnded { drag in
             if drag.startLocation.x < 28 && drag.translation.width > 80 { onBack() }

@@ -90,6 +90,11 @@ import com.vargon.weirdstreamer.ui.theme.WeirdStreamerTheme
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 fun MediaBrowser(viewModel: MediaViewModel, onOpenSettings: () -> Unit) {
+    viewModel.actionMenu?.let { menu ->
+        TvMenuDialog(menu.title, menu.actions.map { it.label to it.run }, onDismiss = { viewModel.actionMenu = null })
+    }
+    TvPlaylistEditor(viewModel)
+    TvSlideshowDialogs(viewModel)
     // Fix match (admins), opened by holding OK on a file or folder, or from a title page
     viewModel.matchTarget?.let { target ->
         viewModel.connectedServer?.let { server -> TvMatchDialog(server, target) { changed -> viewModel.closeMatch(changed) } }
@@ -646,6 +651,7 @@ private fun FileBrowserScreen(
     val showContinue = viewModel.hasTopRows
     val continueRequester = remember { FocusRequester() } // the top row
     val rowsBottomRequester = remember { FocusRequester() } // the row just above the folders
+    val startRequester = remember { FocusRequester() } // the row focus was last on
     val gridEntry = remember { ContentEntry() }
     DisposableEffect(contentEntry, showContinue) {
         val focusTop: () -> Boolean = {
@@ -656,9 +662,8 @@ private fun FileBrowserScreen(
         onDispose { if (contentEntry.focusTop === focusTop) contentEntry.focusTop = null }
     }
     TvResumeDialog(viewModel)
-    // A first visit waits for the row; a return goes straight back to what was selected.
-    val settled = continueSettled(viewModel, currentPath)
-    if (!settled && viewModel.getSelection(currentPath) == null) return
+    // The page shows once its rows are there (at once when it's been shown before), so nothing moves under focus.
+    if (!continueSettled(viewModel, currentPath)) return
     // A card removed from Continue Watching took focus with it: onto the row's first card, or
     // the folder when the row is gone.
     LaunchedEffect(viewModel.continueRemovals) {
@@ -677,12 +682,14 @@ private fun FileBrowserScreen(
             takeFocus = !viewModel.toolbarKeepsFocus,
             upFocusRequester = if (showContinue) rowsBottomRequester else toolbarFocusRequester,
             // Scrolls away with the folders as focus moves down them.
-            headerFocus = if (showContinue) continueRequester else null,
+            headerFocus = if (showContinue) startRequester else null,
+            startInHeader = viewModel.lastRow[viewModel.rowsPage] != null,
+            onItemFocused = { viewModel.lastRow.remove(viewModel.rowsPage) },
             header = if (showContinue) {
                 {
                     TvContinueRow(viewModel, continueRequester, rowsBottomRequester, up = toolbarFocusRequester,
                         onDown = { gridEntry.focusTop?.invoke() ?: false },
-                        modifier = Modifier.padding(bottom = 12.dp))
+                        modifier = Modifier.padding(bottom = 12.dp), startRequester = startRequester)
                 }
             } else null,
             onVisibleItemsChanged = onVisibleItemsChanged
@@ -700,9 +707,9 @@ private fun FileBrowserScreen(
             val playback = if (item.isDirectory) null else viewModel.playbackFor(item.path)
             // Videos have filmstrip edges, telling them from photos in the same folder.
             val filmstrip = !item.isDirectory && viewModel.isVideo(item)
-            // Holding OK: Fix match (admins; videos, and folders standing for one title)
-            val modifier = fixMatchTarget(viewModel, item, isParent = item.name == ".." || item.path == "UP")
-                ?.let { (path, isDir) -> modifier.onHoldOk { viewModel.openMatch(path, isDir, item.name) } } ?: modifier
+            // Holding OK: its menu (My Playlist, and Fix match for admins)
+            val modifier = if (fileActions(viewModel, item).isEmpty()) modifier
+                else modifier.onHoldOk { viewModel.openActions(item.shownName, fileActions(viewModel, item)) }
             if (isGridView) {
                 FileTileItem(item, thumbnailUrl, modifier = modifier, playback = playback, filmstrip = filmstrip) { onItemClick(item) }
             } else {

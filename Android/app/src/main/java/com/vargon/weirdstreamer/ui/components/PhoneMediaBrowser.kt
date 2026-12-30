@@ -276,6 +276,9 @@ fun PhoneMediaBrowser(viewModel: MediaViewModel, onOpenSettings: () -> Unit) {
         }
     }
 
+    PhoneActionMenu(viewModel)
+    PhonePlaylistEditor(viewModel)
+    PhoneSlideshowDialogs(viewModel)
     if (showDownloadFolder) DownloadFolderDialog(viewModel) { showDownloadFolder = false }
     if (showRegenerateDialog) {
         AlertDialog(
@@ -369,8 +372,14 @@ private fun PhoneFileBrowserScreen(viewModel: MediaViewModel) {
     val topRows = viewModel.hasTopRows || downloads.isNotEmpty()
     val continueCount = if (topRows) 1 else 0
     val folder = viewModel.currentPath
-    val gridState = remember(folder) { LazyGridState() }
-    val listState = remember(folder) { LazyListState() }
+    // Back at a folder it's drawn where it was from the start, not at its top first
+    val gridState = remember(folder) { viewModel.folderScroll[folder]?.let { LazyGridState(it.first, it.second) } ?: LazyGridState() }
+    val listState = remember(folder) { viewModel.folderScroll[folder]?.let { LazyListState(it.first, it.second) } ?: LazyListState() }
+    // The page shows once its rows are there (at once when it's been shown before), so nothing moves down as they arrive
+    val settled = continueSettled(viewModel, folder)
+    KeepAtTop(topRows, folder, { if (viewModel.isGridView) gridState.firstVisibleItemIndex else listState.firstVisibleItemIndex }) {
+        if (viewModel.isGridView) gridState.scrollToItem(0) else listState.scrollToItem(0)
+    }
     val scope = rememberCoroutineScope()
     // Back at a folder (from one below it or a video), to where it was. Only once its list has
     // loaded: a list that's still empty can't hold a position.
@@ -403,6 +412,10 @@ private fun PhoneFileBrowserScreen(viewModel: MediaViewModel) {
         }
     }
 
+    if (!settled) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { androidx.compose.material3.CircularProgressIndicator() }
+        return
+    }
     Row(Modifier.fillMaxSize()) {
     if (viewModel.isGridView) {
         LazyVerticalGrid(

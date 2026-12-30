@@ -44,6 +44,8 @@ To get started, see [INSTALL.md](INSTALL.md). For development, see the READMEs f
 - Cast pages with biography and filmography
 - Theme music on title pages
 - Continue Watching and Recently Added, per user and across devices
+- My Playlist: each account's own list of videos, seasons, albums and songs to play next
+- Slideshows: named lists of photos, videos and songs, each photo shown for a time you choose
 - Fix Match for admins, from any app
 
 ### Playback

@@ -237,6 +237,7 @@ struct MusicAlbumMenu: View {
         Button { music.withAlbumTracks(album) { music.playNext($0) } } label: { Label("Play next", systemImage: "text.line.first.and.arrowtriangle.forward") }
         Button { music.withAlbumTracks(album) { music.addToQueue($0) } } label: { Label("Add to queue", systemImage: "text.line.last.and.arrowtriangle.forward") }
         Button { music.withAlbumTracks(album) { music.adding = $0 } } label: { Label("Add to playlist", systemImage: "text.badge.plus") }
+        PlaylistTargetMenuItem(target: PlaylistTarget(library: music.lib, album: album.id))
         Button { music.askDownload(album) } label: { Label("Download", systemImage: "arrow.down.circle") }
         if !album.artistId.isEmpty {
             Button { music.openArtist(album.artistId) } label: { Label("Go to artist", systemImage: "person") }
@@ -391,6 +392,7 @@ struct MusicTrackRow<Extra: View>: View {
             Button { music.playNext([track]) } label: { Label("Play next", systemImage: "text.line.first.and.arrowtriangle.forward") }
             Button { music.addToQueue([track]) } label: { Label("Add to queue", systemImage: "text.line.last.and.arrowtriangle.forward") }
             Button { music.adding = [track] } label: { Label("Add to playlist", systemImage: "text.badge.plus") }
+            PlaylistMenuItem(path: track.path)
             if !track.albumId.isEmpty, music.page?.kind != .album(track.albumId), track.libraryId == nil || track.libraryId == music.lib {
                 Button { music.openAlbum(track.albumId) } label: { Label("Go to album", systemImage: "square.stack") }
             }
@@ -494,6 +496,7 @@ private struct MusicAlbumPageView: View {
                         Menu {
                             Button { music.playNext(tracks) } label: { Label("Play next", systemImage: "text.line.first.and.arrowtriangle.forward") }
                             Button { music.addToQueue(tracks) } label: { Label("Add to queue", systemImage: "text.line.last.and.arrowtriangle.forward") }
+                            PlaylistTargetMenuItem(target: .files(tracks.filter { !$0.isMissing }.map(\.path)))
                             if music.admin {
                                 Button { music.fixing = album } label: { Label("Fix match", systemImage: "pencil") }
                             }

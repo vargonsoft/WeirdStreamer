@@ -133,8 +133,8 @@ fun TvMusicScreen(viewModel: MediaViewModel, music: MusicBrowser, toolbarFocusRe
         null -> TvMusicViews(ctx)
     }
     when (val m = menu) {
-        is TvMusicMenu.Album -> TvAlbumMenu(music, m.album, onDismiss = { menu = null }, onAdd = { adding = it })
-        is TvMusicMenu.Tracks -> TvTracksMenu(music, m, onDismiss = { menu = null }, onAdd = { adding = it })
+        is TvMusicMenu.Album -> TvAlbumMenu(viewModel, music, m.album, onDismiss = { menu = null }, onAdd = { adding = it })
+        is TvMusicMenu.Tracks -> TvTracksMenu(viewModel, music, m, onDismiss = { menu = null }, onAdd = { adding = it })
         null -> {}
     }
     adding?.let { tracks ->
@@ -500,7 +500,7 @@ private fun TvPlaylistPage(ctx: TvMusicContext, page: MusicPage.Playlist) {
 
 /** Rows to pick one from (a menu). */
 @Composable
-private fun TvMenuDialog(title: String, items: List<Pair<String, () -> Unit>>, onDismiss: () -> Unit) {
+internal fun TvMenuDialog(title: String, items: List<Pair<String, () -> Unit>>, onDismiss: () -> Unit) {
     val first = remember { FocusRequester() }
     LaunchedEffect(Unit) { repeat(10) { awaitFrame(); if (first.tryFocus()) return@LaunchedEffect } }
     TvDialogFrame(title, onDismiss, width = 560) {
@@ -513,20 +513,21 @@ private fun TvMenuDialog(title: String, items: List<Pair<String, () -> Unit>>, o
 }
 
 @Composable
-private fun TvAlbumMenu(music: MusicBrowser, album: MusicAlbum, onDismiss: () -> Unit, onAdd: (List<MusicTrack>) -> Unit) {
+private fun TvAlbumMenu(viewModel: MediaViewModel, music: MusicBrowser, album: MusicAlbum, onDismiss: () -> Unit, onAdd: (List<MusicTrack>) -> Unit) {
     TvMenuDialog(album.title, buildList {
         add("Play" to { music.withAlbumTracks(album) { music.play(it) } })
         add("Shuffle" to { music.withAlbumTracks(album) { music.shuffle(it) } })
         add("Play next" to { music.withAlbumTracks(album) { music.playNext(it) } })
         add("Add to queue" to { music.withAlbumTracks(album) { music.addToQueue(it) } })
         add("Add to playlist" to { music.withAlbumTracks(album) { onAdd(it) } })
+        posterActions(viewModel, com.vargon.weirdstreamer.api.models.PlaylistTarget(library = music.lib, album = album.id), album.title).forEach { add(it.label to it.run) }
         if (album.artistId.isNotEmpty() && (music.page as? MusicPage.Artist)?.id != album.artistId) add("Go to artist" to { music.openArtist(album.artistId) })
         if (music.admin) add("Fix match" to { music.fixing = album })
     }, onDismiss)
 }
 
 @Composable
-private fun TvTracksMenu(music: MusicBrowser, menu: TvMusicMenu.Tracks, onDismiss: () -> Unit, onAdd: (List<MusicTrack>) -> Unit) {
+private fun TvTracksMenu(viewModel: MediaViewModel, music: MusicBrowser, menu: TvMusicMenu.Tracks, onDismiss: () -> Unit, onAdd: (List<MusicTrack>) -> Unit) {
     val t = menu.tracks.first()
     val playlist = music.page as? MusicPage.Playlist
     val n = playlist?.data?.tracks?.size ?: 0
@@ -537,6 +538,8 @@ private fun TvTracksMenu(music: MusicBrowser, menu: TvMusicMenu.Tracks, onDismis
             add("Play next" to { music.playNext(menu.tracks) })
             add("Add to queue" to { music.addToQueue(menu.tracks) })
             add("Add to playlist" to { onAdd(menu.tracks) })
+            if (menu.tracks.size == 1) playlistAction(viewModel, t.path).let { add(it.label to it.run) }
+            slideshowAction(viewModel, targetOf(viewModel, menu.tracks), menu.title).let { add(it.label to it.run) }
             if (t.albumId.isNotEmpty() && (music.page as? MusicPage.Album)?.id != t.albumId && (t.libraryId == null || t.libraryId == music.lib)) {
                 add("Go to album" to { music.openAlbum(t.albumId) })
             }

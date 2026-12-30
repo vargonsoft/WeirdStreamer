@@ -380,4 +380,50 @@ struct APIContractTests {
         #expect(items[1].jumpTitle.map { "\($0.kind):\($0.id)" } == "movie:9476" && items[1].jumpLabel == "Jump to Movie")
         #expect(items[2].jumpTitle == nil && items[2].jumpLabel == "Jump to Video")
     }
+
+    /// My Playlist (handlers/myplaylist.go): a video, a song with its track, and what's sent to add a season or files.
+    @Test func myPlaylist() throws {
+        let reply = try decode(MyPlaylistReply.self, """
+        {"items":[{"path":"lib/Show/S01E03.mkv","name":"S01E03.mkv","library_id":"lib","type":"video",
+           "metadata":{"kind":"episode","title":"Three","show_title":"Show","season":1,"episode":3,"tmdb_id":7}},
+          {"path":"mus/A/1.flac","name":"1.flac","library_id":"mus","type":"audio",
+           "track":{"path":"mus/A/1.flac","title":"One","artist":"Band","album":"A","album_id":"a1","duration":200}}],
+         "paths":["lib/Show/S01E03.mkv","mus/A/1.flac"],"added":2,"unwatched":true}
+        """)
+        #expect(reply.items?[0].track == nil && reply.items?[0].jumpLabel == "Jump to Episode")
+        #expect(reply.items?[1].titleLines.0 == "One" && reply.items?[1].titleLines.1 == "Band · A")
+        #expect(reply.items?[1].jumpLabel == "Jump to Album" && reply.items?[1].track?.albumId == "a1")
+        #expect(reply.paths?.count == 2 && reply.added == 2 && reply.unwatched == true)
+        let run = try decode(PlaylistRun.self, #"{"items":[],"next":null}"#)
+        #expect(run.next == nil)
+
+        let season = String(decoding: try ServerClient.encodeBody(PlaylistTarget(library: "lib", kind: "show", tmdbId: 7, season: 0), snakeCase: true), as: UTF8.self)
+        #expect(season.contains(#""tmdb_id":7"#) && season.contains(#""season":0"#) && !season.contains("album"))
+        let files = String(decoding: try ServerClient.encodeBody(PlaylistTarget.files(["a/b"]), snakeCase: true), as: UTF8.self)
+        #expect(files == #"{"paths":["YS9i"]}"#)
+    }
+
+    @Test func slideshows() throws {
+        let list = try decode(SlideshowList.self, #"{"slideshows":[{"id":3,"name":"Trip","count":2,"pictures":["/api/media/thumbnail/a.jpg"]}],"default_seconds":5}"#)
+        #expect(list.slideshows?.first?.id == 3 && list.slideshows?.first?.pictures?.count == 1)
+        let show = try decode(Slideshow.self, """
+        {"id":3,"name":"Trip","default_seconds":5,"items":[
+          {"path":"lib/a.jpg","name":"a.jpg","library_id":"lib","type":"image","seconds":8},
+          {"path":"lib/b.mkv","name":"b.mkv","library_id":"lib","type":"video"}]}
+        """)
+        #expect(show.defaultSeconds == 5 && show.items?[0].isPhoto == true && show.items?[0].seconds == 8)
+        #expect(show.items?[1].isPhoto == false && show.items?[1].seconds == nil)
+        let order = String(decoding: try ServerClient.encodeBody(SlideshowChange.items(3, show.items ?? [])), as: UTF8.self)
+        #expect(order.contains(#""id":3"#) && order.contains(#""seconds":8"#) && order.contains(#""seconds":0"#) && !order.contains("name"))
+        let add = String(decoding: try ServerClient.encodeBody(SlideshowAddition(name: "New", .files(["a/b"])), snakeCase: true), as: UTF8.self)
+        #expect(add == #"{"name":"New","paths":["YS9i"]}"#)
+    }
+
+    @Test @MainActor func slideshowStreams() throws {
+        let video = try decode(ContinueItem.self, #"{"path":"lib/b.mkv","name":"b.mkv","library_id":"lib","type":"video"}"#)
+        let last = "transcode=1&audiocodec=aac&channels=2"
+        #expect(SlideshowPlayback.streams(video, nil, server: "x").last == last)
+        let disc = try decode(ContinueItem.self, #"{"path":"lib/b.iso","name":"b.iso","library_id":"lib","type":"video"}"#)
+        #expect(SlideshowPlayback.streams(disc, nil, server: "x") == [last])
+    }
 }

@@ -131,6 +131,12 @@ func (db *DB) initSchema() error {
 	if err := db.initMusicPlaysSchema(); err != nil {
 		return err
 	}
+	if err := db.initMyPlaylistSchema(); err != nil {
+		return err
+	}
+	if err := db.initSlideshowsSchema(); err != nil {
+		return err
+	}
 	if err := db.initAddedHiddenSchema(); err != nil {
 		return err
 	}
@@ -330,6 +336,9 @@ func (db *DB) RenameGroup(from, to string) error {
 func (db *DB) DeleteUser(username string) error {
 	for _, q := range []string{"DELETE FROM playback WHERE user_id = (SELECT id FROM users WHERE username = ?)",
 		"DELETE FROM added_hidden WHERE user_id = (SELECT id FROM users WHERE username = ?)",
+		"DELETE FROM my_playlist WHERE user_id = (SELECT id FROM users WHERE username = ?)",
+		"DELETE FROM slideshow_items WHERE slideshow_id IN (SELECT id FROM slideshows WHERE user_id = (SELECT id FROM users WHERE username = ?))",
+		"DELETE FROM slideshows WHERE user_id = (SELECT id FROM users WHERE username = ?)",
 		"DELETE FROM music_plays WHERE user_id = (SELECT id FROM users WHERE username = ?)",
 		`DELETE FROM playlist_tracks WHERE playlist_id IN (SELECT p.id FROM playlists p JOIN users u ON u.id = p.user_id
 			WHERE u.username = ?)`,

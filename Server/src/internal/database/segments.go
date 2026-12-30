@@ -159,6 +159,10 @@ func (db *DB) finishPastCredits(path string) error {
 	if !start.Valid || start.Float64 <= 0 {
 		return nil
 	}
+	if _, err := db.userConn.Exec(`DELETE FROM my_playlist WHERE path = ? AND user_id IN
+		(SELECT user_id FROM playback WHERE path = ? AND position > 0 AND position >= ?)`, path, path, start.Float64); err != nil {
+		return err
+	}
 	_, err := db.userConn.Exec(`UPDATE playback SET position = 0, watched = 1, continue_state = 0
 		WHERE path = ? AND position > 0 AND position >= ?`, path, start.Float64)
 	return err

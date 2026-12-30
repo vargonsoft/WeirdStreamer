@@ -79,6 +79,7 @@ struct UserCollectionsScreen: View {
                     }
                 }
                 .padding(12)
+                .keepsScroll("library:collections")
             }
             .refreshable { model.loadLibrary() }
             .sheet(isPresented: $creating) {
@@ -132,6 +133,7 @@ struct UserCollectionScreen: View {
                         model.openLibraryTitle(kind: t.kind, tmdbId: t.tmdbId)
                     }
                     .contextMenu {
+                        PlaylistTargetMenuItem(target: PlaylistTarget(library: model.currentLibraryId, kind: t.kind, tmdbId: t.tmdbId))
                         if admin {
                             Button("Take out of \(collection.name)", role: .destructive) { removing = t }
                         }
@@ -139,6 +141,7 @@ struct UserCollectionScreen: View {
                 }
             }
             .padding(12)
+            .keepsScroll("library:collection")
         }
         .sheet(isPresented: $editing) {
             let before = Set(collection.parts.map(\.ref))

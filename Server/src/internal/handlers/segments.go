@@ -33,8 +33,9 @@ type segmentsResponse struct {
 	MoreCredits []*segmentJSON `json:"more_credits,omitempty"`
 	AutoSkip    bool           `json:"auto_skip"`         // the user skips this show's intros and credits by themselves
 	ShowID      int            `json:"show_id,omitempty"` // the show an episode belongs to
-	// The episode after this one (on into the next season), for Skip Credits
-	Next *models.MediaItem `json:"next,omitempty"`
+	// What plays after this one: the episode after it (on into the next season), or with playlist=1 what follows
+	// it on My Playlist, a video or a song
+	Next *playlistItem `json:"next,omitempty"`
 	// What this video is, for the players' title
 	Metadata *models.ItemMetadata `json:"metadata,omitempty"`
 }
@@ -47,7 +48,7 @@ func toSegmentJSON(s *database.Span) *segmentJSON {
 }
 
 // GetSegments returns a video's intro and credits, and whether the user skips them by
-// themselves: GET /api/media/segments?path=<base64>
+// themselves: GET /api/media/segments?path=<base64>&playlist=1 (playing from My Playlist)
 func (h *MediaHandler) GetSegments(w http.ResponseWriter, r *http.Request) {
 	path, ok := h.decodeMediaPath(w, r, r.URL.Query().Get("path"))
 	if !ok {
@@ -74,11 +75,16 @@ func (h *MediaHandler) GetSegments(w http.ResponseWriter, r *http.Request) {
 			resp.ShowID = episodeShow(item)
 			resp.Metadata = item.Metadata
 		}
-		if resp.ShowID != 0 {
+		if resp.ShowID != 0 && r.URL.Query().Get("playlist") != "1" {
 			if after := h.episodesAfter(r.Context(), lib, resp.ShowID, path); len(after) > 0 {
-				resp.Next = clientItem(h.continueEntry(lib, after[0]))
+				if next := clientItem(h.continueEntry(lib, after[0])); next != nil {
+					resp.Next = &playlistItem{continueItem: continueItem{MediaItem: *next, LibraryID: lib.ID, LibraryType: lib.Type}}
+				}
 			}
 		}
+	}
+	if uid, ok := userID(r); ok && r.URL.Query().Get("playlist") == "1" {
+		resp.Next = h.playlistReader(r, uid).next(clientPath(path))
 	}
 	if uid, ok := userID(r); ok && resp.ShowID != 0 {
 		resp.AutoSkip = h.db.AutoSkip(uid, resp.ShowID)

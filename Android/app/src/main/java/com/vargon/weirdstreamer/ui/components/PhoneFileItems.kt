@@ -68,7 +68,7 @@ fun PhoneFileRowItem(item: FileItem, modifier: Modifier = Modifier, onClick: () 
     val viewModel: MediaViewModel = viewModel()
     var menuOpen by remember { mutableStateOf(false) }
     val playback = if (item.isDirectory || isParent) null else viewModel.playbackFor(item.path)
-    val fixTarget = fixMatchTarget(viewModel, item, isParent)
+    val actions = fileActions(viewModel, item)
 
     LaunchedEffect(item.path) {
         if (!item.isDirectory && !isParent && (item.duration == null || item.duration <= 0) && viewModel.isVideo(item)) {
@@ -146,8 +146,8 @@ fun PhoneFileRowItem(item: FileItem, modifier: Modifier = Modifier, onClick: () 
                     Box(Modifier.matchParentSize().clip(RoundedCornerShape(4.dp)).filmstrip())
                 }
                 PlaybackOverlay(playback, item.duration, barHeight = 3.dp, badgeSize = 14.dp)
-                // Long press: Play from start, and Mark watched (server videos); Fix match (admins).
-                if (playback != null || (item.originalPath != null && viewModel.isVideo(item)) || fixTarget != null) {
+                // Long press: Play from start, and Mark watched (server videos); My Playlist; Fix match (admins).
+                if (playback != null || actions.isNotEmpty()) {
                     DropdownMenu(border = phoneMenuBorder(), expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                         if ((playback?.resumeAt ?: 0.0) > 0) {
                             DropdownMenuItem(text = { Text("Play from start") }, onClick = {
@@ -155,25 +155,20 @@ fun PhoneFileRowItem(item: FileItem, modifier: Modifier = Modifier, onClick: () 
                                 viewModel.playVideo(item.path, fromStart = true)
                             })
                         }
-                        item.originalPath?.let { original ->
+                        item.originalPath?.takeIf { viewModel.isVideo(item) }?.let { original ->
                             val watched = playback?.watched == true
                             DropdownMenuItem(text = { Text(if (watched) "Mark unwatched" else "Mark watched") }, onClick = {
                                 menuOpen = false
                                 viewModel.setWatched(listOf(original), !watched)
                             })
                         }
-                        fixTarget?.let { (path, isDir) ->
-                            DropdownMenuItem(text = { Text("Fix match") }, onClick = {
-                                menuOpen = false
-                                viewModel.openMatch(path, isDir, item.name)
-                            })
-                        }
+                        actions.forEach { a -> DropdownMenuItem(text = { Text(a.label) }, onClick = { menuOpen = false; a.run() }) }
                     }
                 }
             }
         },
         modifier = modifier.combinedClickable(onClick = onClick, onLongClick = {
-            if ((!item.isDirectory && !isParent && item.originalPath != null && viewModel.isVideo(item)) || fixTarget != null) menuOpen = true
+            if (actions.isNotEmpty()) menuOpen = true
         })
     )
 }
@@ -198,14 +193,14 @@ fun PhoneFileTileItem(item: FileItem, modifier: Modifier = Modifier, onClick: ()
         else -> Icons.Default.Description
     }
 
-    // Long press: Fix match (admins)
-    val fixTarget = fixMatchTarget(viewModel, item, isParent)
+    // Long press: My Playlist, and Fix match (admins)
+    val actions = fileActions(viewModel, item)
     var menuOpen by remember { mutableStateOf(false) }
     Card(
         modifier = modifier
             .fillMaxWidth()
             .aspectRatio(1f)
-            .combinedClickable(onClick = onClick, onLongClick = { if (fixTarget != null) menuOpen = true }),
+            .combinedClickable(onClick = onClick, onLongClick = { if (actions.isNotEmpty()) menuOpen = true }),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f))
     ) {
         Column(
@@ -251,12 +246,9 @@ fun PhoneFileTileItem(item: FileItem, modifier: Modifier = Modifier, onClick: ()
                     Box(Modifier.matchParentSize().clip(RoundedCornerShape(8.dp)).filmstrip())
                 }
                 PlaybackOverlay(playback, item.duration, barHeight = 3.dp, badgeSize = 18.dp)
-                fixTarget?.let { (path, isDir) ->
+                if (actions.isNotEmpty()) {
                     DropdownMenu(border = phoneMenuBorder(), expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                        DropdownMenuItem(text = { Text("Fix match") }, onClick = {
-                            menuOpen = false
-                            viewModel.openMatch(path, isDir, item.name)
-                        })
+                        actions.forEach { a -> DropdownMenuItem(text = { Text(a.label) }, onClick = { menuOpen = false; a.run() }) }
                     }
                 }
             }

@@ -57,7 +57,7 @@ function naturalCompare(s1, s2) {
 // The web UI has no version number: the server serves these files from disk, so a change to any of
 // them is a new version. The page compares them with how they were when it loaded, every few
 // minutes and on coming back to the tab, and offers a reload.
-const WEB_FILES = ['./', 'js/api.js', 'js/app.js', 'js/pgs.js', 'css/style.css'];
+const WEB_FILES = ['./', 'js/api.js', 'js/app.js', 'js/bandwidth.js', 'js/guide.js', 'js/music.js', 'js/pgs.js', 'js/playlist.js', 'js/slideshows.js', 'css/style.css'];
 const WEB_CHECK_MS = 5 * 60 * 1000;
 let webFingerprint = null;
 
@@ -156,7 +156,7 @@ function setupEventListeners() {
     history.scrollRestoration = 'manual';
     window.addEventListener('scroll', () => {
         clearTimeout(scrollSaveTimer);
-        scrollSaveTimer = setTimeout(rememberScroll, 150);
+        if (!scrollHeld && pendingScroll === null) scrollSaveTimer = setTimeout(rememberScroll, 150);
     }, { passive: true });
 
     window.addEventListener('popstate', (e) => {
@@ -176,7 +176,8 @@ function setupEventListeners() {
             return;
         }
         if (e.state && api.isAuthenticated()) {
-            pendingScroll = typeof e.state.scrollY === 'number' ? e.state.scrollY : null;
+            pendingScroll = typeof e.state.scrollY === 'number' ? e.state.scrollY : 0;
+            pendingRows = e.state.rows || null;
             if (e.state.view === 'library') {
                 showLibrary(e.state.lib, false);
                 return;
@@ -398,6 +399,7 @@ function showMainScreen() {
     const urlView = url.searchParams.get('view');
     if (history.state && typeof history.state.scrollY === 'number') {
         pendingScroll = history.state.scrollY; // a reload: back where it was
+        pendingRows = history.state.rows || null;
     }
     // A reload of Settings or the Guide opens the view under it (below), then the screen again, as it was
     // (its tab, its library), from its history entry.
@@ -564,10 +566,24 @@ function updateRegenerateThumbnailsButton() {
     }
 }
 
-async function loadMedia(pushHistory = true) {
-    setView('folders');
+// The folder at state.currentPath, or the home screen. What was showing stays until the folder and the rows above
+// it have loaded, and the page is then drawn once, whole. refresh: the same page again, scrolled as it is.
+async function loadMedia(pushHistory = true, refresh = false) {
+    const navigation = ++navigations;
+    const path = state.currentPath;
+    if (pushHistory) {
+        rememberScroll();
+        scrollHeld = true;
+    }
+    const rows = loadFolderRows(path);
     try {
-        const data = await api.browseDirectory(state.currentPath);
+        const data = await api.browseDirectory(path);
+        // Rows a slow library holds up don't hold up the folder: they're put in when they come
+        const ready = await Promise.race([rows, new Promise(done => setTimeout(() => done(null), 2500))]);
+        if (navigation !== navigations) return; // another view was asked for meanwhile
+        const scroll = window.scrollY;
+        const rowsAt = refresh ? rowPositions(directoryList) : null;
+        setView('folders');
         state.directories = (data.dirs || []).map((d, i) => ({ ...d, order: i })); // order: a library's place in config.yml
         state.mediaItems = data.items || [];
         state.libraryType = data.library_type || '';
@@ -583,27 +599,66 @@ async function loadMedia(pushHistory = true) {
         
         // Update browser history
         if (pushHistory) {
-            rememberScroll();
             const url = new URL(window.location);
             ['view', 'lib', 'kind', 'id'].forEach(k => url.searchParams.delete(k));
-            url.searchParams.set('path', state.currentPath);
+            url.searchParams.set('path', path);
             url.searchParams.set('type', state.currentType);
-            window.history.pushState(
-                { path: state.currentPath, type: state.currentType },
-                '',
-                url
-            );
+            window.history.pushState({ path, type: state.currentType }, '', url);
+            scrollHeld = false;
         }
         
-        state.libraryId = state.currentPath.split('/').filter(p => p)[0] || '';
+        state.libraryId = path.split('/').filter(p => p)[0] || '';
         updateBreadcrumb();
         updateRegenerateThumbnailsButton();
-        renderMedia();
+        renderMedia(ready);
+        if (!ready) {
+            rows.then(late => {
+                if (navigation !== navigations) return;
+                directoryList.replaceChildren(...late.above);
+                if (late.guide) addGuideTile(late.guide);
+            });
+        }
+        if (rowsAt) restoreRowPositions(directoryList, rowsAt);
         if (pushHistory) window.scrollTo(0, 0);
+        else if (refresh) window.scrollTo(0, scroll);
         restorePendingScroll();
     } catch (error) {
+        scrollHeld = false;
         console.error('Failed to load media:', error);
     }
+}
+
+// What goes above a folder's tiles: the server's front page leads with what's in progress in every library,
+// then My Playlist and what arrived last, and has the Guide's tile among its libraries; a library's own page
+// has its own, with the Guide's button last. Every other folder has nothing.
+async function loadFolderRows(path) {
+    const parts = path.split('/').filter(p => p);
+    if (parts.length > 1) {
+        await playlistReady();
+        return { above: [], guide: null };
+    }
+    const lib = parts[0] || '';
+    const [guide, ...rows] = await Promise.all(lib
+        ? [null, createContinueRow(lib), createNewAdditionsRow(lib), createGuideRow(lib), playlistReady().then(() => null)]
+        : [createGuideTile(), createContinueRow(), createPlaylistRow(), createSlideshowsRow(), createNewAdditionsRows()]);
+    return { above: rows.flat().filter(Boolean), guide };
+}
+
+// How far along each sideways row in container is, by its heading, and putting them back there.
+function rowPositions(container) {
+    const at = {};
+    container.querySelectorAll('.continue-row').forEach(section => {
+        const left = section.querySelector('.continue-items')?.scrollLeft;
+        if (left) at[section.querySelector('.library-section')?.textContent] = left;
+    });
+    return at;
+}
+
+function restoreRowPositions(container, at) {
+    container.querySelectorAll('.continue-row').forEach(section => {
+        const left = at[section.querySelector('.library-section')?.textContent];
+        if (left) section.querySelector('.continue-items').scrollTo({ left, behavior: 'instant' });
+    });
 }
 
 function updateBreadcrumb() {
@@ -652,15 +707,20 @@ function updateBreadcrumb() {
     }
 }
 
-let mediaRenders = 0; // renderMedia's count: what it finishes later belongs to the latest
+// The Guide's tile goes after the typed libraries, at the end of their row.
+function addGuideTile(tile) {
+    let rowEnd = mediaGrid.querySelector('.grid-row-end');
+    if (!rowEnd) mediaGrid.prepend(rowEnd = el('div', 'grid-row-end'));
+    rowEnd.before(tile);
+}
 
-function renderMedia() {
-    directoryList.innerHTML = '';
+// rows: loadFolderRows' reply, or null when it's still to come.
+function renderMedia(rows) {
+    directoryList.replaceChildren(...(rows ? rows.above : []));
     mediaGrid.innerHTML = '';
     
     // Render directories and media items in the same grid. On the home screen the typed libraries
-    // (TV Shows, Movies and Music) come first, with the Guide's tile after them (createGuideTile, once the server says
-    // there's a Guide); the other libraries start the next row. All in config.yml's order.
+    // (TV Shows, Movies and Music) come first, with the Guide's tile after them; the other libraries start the next row. All in config.yml's order.
     const home = !state.currentPath;
     document.querySelector('.tabs').hidden = home || state.view !== 'folders'; // the home screen has only libraries
     const typed = home ? state.directories.filter(d => d.library_type).sort((a, b) => a.order - b.order) : []; // as config.yml lists them
@@ -669,15 +729,8 @@ function renderMedia() {
     const rowEnd = home ? el('div', 'grid-row-end') : null;
     if (rowEnd && typed.length) mediaGrid.appendChild(rowEnd);
     rest.forEach(dir => mediaGrid.appendChild(createDirectoryElement(dir)));
-    const render = ++mediaRenders;
-    if (home) {
-        createGuideTile().then(tile => {
-            if (!tile || render !== mediaRenders) return; // the grid was drawn again meanwhile
-            if (!rowEnd.isConnected) mediaGrid.prepend(rowEnd);
-            mediaGrid.insertBefore(tile, rowEnd);
-        });
-    }
-    
+    if (rows && rows.guide) addGuideTile(rows.guide);
+
     state.mediaItems.forEach(item => {
         // Videos have filmstrip edges here, telling them from photos in the same folder.
         const element = createMediaElement(item, { filmstrip: true });
@@ -688,30 +741,13 @@ function renderMedia() {
         el, label: azLabel(el.querySelector('.media-name')?.textContent || ''),
         run: el.classList.contains('directory-item') ? 0 : 1,
     })));
-
-    // The server's front page leads with what's in progress in every library, and a library's own
-    // page (shown as folders here; as posters in showLibrary) with what's in progress in it.
-    const atLibrary = state.currentPath.split('/').filter(p => p).length === 1;
-    if (!state.currentPath || atLibrary) {
-        const path = state.currentPath;
-        // A library's own page has the Guide row last, just above the folders (the home screen's Guide
-        // is a tile among its libraries).
-        Promise.all([createContinueRow(atLibrary ? state.libraryId : ''),
-            atLibrary ? createNewAdditionsRow(state.libraryId) : createNewAdditionsRows(),
-            atLibrary ? createGuideRow(state.libraryId) : null]).then(rows => {
-            const shown = rows.flat().filter(Boolean);
-            if (shown.length && state.view === 'folders' && state.currentPath === path) {
-                directoryList.innerHTML = '';
-                directoryList.append(...shown);
-            }
-        });
-    }
 }
 
 function createDirectoryElement(dir) {
     const div = document.createElement('div');
     div.className = 'media-item directory-item';
     div.dataset.path = dir.path; // for live updates of its icon's picture
+    if (dir.path.includes('/')) playlistContextMenu(div, dir.name, { dir: dir.path }); // (not a whole library)
     div.onclick = () => {
         const mode = !state.currentPath && dir.library_type ? getLibraryMode(dir.path) : 'folders';
         if (dir.library_type === 'music' && mode !== 'folders') {
@@ -799,6 +835,7 @@ function createMediaElement(item, { cornerButtons = true, filmstrip = false } = 
     div.className = 'media-item';
     div.dataset.path = item.path; // for a jump to it
     div.onclick = () => handleMediaClick(item);
+    if (item.type === 'video' || item.type === 'audio' || item.type === 'image') fileContextMenu(div, item);
     
     const thumbnail = document.createElement('div');
     thumbnail.className = 'media-thumbnail';
@@ -846,6 +883,16 @@ function createMediaElement(item, { cornerButtons = true, filmstrip = false } = 
     if (item.type === 'video' && canFixMatches() && cornerButtons) {
         thumbnail.appendChild(createFixMatchButton({ path: item.path }, item.name));
     }
+    if (item.type === 'audio' && cornerButtons) {
+        const actions = el('div', 'card-actions');
+        actions.appendChild(createPlaylistToggle({ paths: [item.path] }, [item.path], 'card-action'));
+        thumbnail.appendChild(actions);
+    }
+    if (item.type === 'image' && cornerButtons) {
+        const actions = el('div', 'card-actions');
+        actions.appendChild(createSlideshowButton({ paths: [item.path] }, item.name, 'card-action'));
+        thumbnail.appendChild(actions);
+    }
     if (item.type === 'video') {
         addProgressOverlay(thumbnail, item.playback, item.duration);
         if (cornerButtons) thumbnail.appendChild(createCardActions(item));
@@ -856,6 +903,20 @@ function createMediaElement(item, { cornerButtons = true, filmstrip = false } = 
     div.appendChild(info);
     
     return div;
+}
+
+// A file's right-click menu: what it can be added to.
+function fileContextMenu(node, item) {
+    node.oncontextmenu = (e) => {
+        e.preventDefault();
+        const listed = onPlaylist([item.path]);
+        const name = item.music?.title || item.name;
+        showCardMenu(name, [
+            ...(item.type === 'image' ? [] : [[listed ? 'playlistRemove' : 'playlistAdd', playlistLabel([item.path]),
+                () => changePlaylist({ paths: [item.path] }, listed)]]),
+            ['slideshow', 'Add to slideshow…', () => openAddToSlideshow({ paths: [item.path] }, name)],
+        ]);
+    };
 }
 
 function handleMediaClick(item) {
@@ -998,6 +1059,16 @@ function folderVideos() {
     return state.view === 'folders' ? state.mediaItems.filter(item => item.type === 'video') : [];
 }
 
+// Plays next after now: played from My Playlist, its next entry, which may be a song (the player closes for it).
+function goOnTo(next, now) {
+    if (!now.item.fromPlaylist) {
+        playVideo(next, false, resumePosition(next), now.fromFolder);
+        return;
+    }
+    if (next.track) playerModal.querySelector('.close').click();
+    playPlaylistItem(next);
+}
+
 // Plays what follows a video that reached its end: the next in the folder, else the show's next
 // episode (any season, wherever it's played from). With nothing left, a viewing begun in a folder
 // plays the last one again, and any other closes the player. now is what's playing, a file
@@ -1008,12 +1079,12 @@ async function playNextAfterEnd(now) {
     const i = videos.findIndex(item => item.path === now.item.path);
     let next = i >= 0 ? videos[i + 1] : null;
     if (!next) {
-        const segments = now.segments || await api.getSegments(now.item.path).catch(() => null);
+        const segments = now.segments || await api.getSegments(now.item.path, now.item.fromPlaylist).catch(() => null);
         if ((player || disc) !== now) return; // closed or replaced meanwhile
         next = segments && segments.next;
     }
     if (next) {
-        playVideo(next, false, resumePosition(next), now.fromFolder);
+        goOnTo(next, now);
     } else if (now.fromFolder) {
         seekTo(0);
         if (skipHold) skipHold.plays = true;
@@ -2634,7 +2705,7 @@ const SKIP_SHOWN_MS = 10000;
 
 async function loadSegments(p) {
     try {
-        const segments = await api.getSegments(p.item.path);
+        const segments = await api.getSegments(p.item.path, p.item.fromPlaylist);
         if (player === p) {
             p.segments = segments;
             showPlayerTitle(p, segments.metadata);
@@ -2695,7 +2766,7 @@ function skipSegment(kind, seg) {
     // Credits: this one's watched; on to the next episode, or done.
     api.setWatched([p.item.path], true).catch(() => {});
     const next = p.segments.next;
-    if (next) playVideo(next, false, resumePosition(next));
+    if (next) goOnTo(next, p);
     else playerModal.querySelector('.close').click();
 }
 
@@ -2856,6 +2927,7 @@ const MATERIAL_ICONS = {
     featureSearch: { viewBox: '0 -960 960 960', d: 'm772-604 128 128-56 56-128-128q-21 12-45 20t-51 8q-75 0-127.5-52.5T440-700q0-75 52.5-127.5T620-880q75 0 127.5 52.5T800-700q0 27-8 51t-20 45Zm-81-25q29-29 29-71t-29-71q-29-29-71-29t-71 29q-29 29-29 71t29 71q29 29 71 29t71-29ZM160-80q-33 0-56.5-23.5T80-160v-560q0-33 23.5-56.5T160-800h220q-11 25-15 51.5t-4 52.5q0 109 77 182t183 73q19 0 38-2.5t39-8.5l102 102v190q0 33-23.5 56.5T720-80H160Z' },
     subtitles: 'M20 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zM4 12h4v2H4v-2zm10 6H4v-2h10v2zm6 0h-4v-2h4v2zm0-4H10v-2h10v2z',
     play: 'M8 5v14l11-7z',
+    slideshow: 'M10 8v8l5-4-5-4zm9-5H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 16H5V5h14v14z',
     pause: 'M6 19h4V5H6v14zm8-14v14h4V5h-4z',
     volumeUp: 'M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z',
     volumeOff: 'M16.5 12c0-1.77-1.02-3.29-2.5-4.03v2.21l2.45 2.45c.03-.2.05-.41.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51C20.63 14.91 21 13.5 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3L3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06c1.38-.31 2.63-.95 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4L9.91 6.09 12 8.18V4z',
@@ -2904,6 +2976,8 @@ const MATERIAL_ICONS = {
     repeatOne: 'M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4zm-4-2V9h-1l-2 1v1h1.5v4H13z',
     lyrics: 'M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zM6 9h8v2H6V9zm6 5H6v-2h6v2zm6-6H6V6h12v2z',
     queueMusic: 'M15 6H3v2h12V6zm0 4H3v2h12v-2zM3 16h8v-2H3v2zM17 6v8.18c-.31-.11-.65-.18-1-.18-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3V8h3V6h-5z',
+    dragHandle: 'M20 9H4v2h16V9zM4 15h16v-2H4v2z',
+    playlistRemove: 'M14 10H3v2h11v-2zm0-4H3v2h11V6zM3 16h7v-2H3v2zm11.41 6L17 19.41 19.59 22 21 20.59 18.41 18 21 15.41 19.59 14 17 16.59 14.41 14 13 15.41 15.59 18 13 20.59 14.41 22z',
     playlistAdd: 'M14 10H2v2h12v-2zm0-4H2v2h12V6zm4 8v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4zM2 16h8v-2H2v2z',
     search: 'M15.5 14h-.79l-.28-.27C15.41 12.59 16 11.11 16 9.5 16 5.91 13.09 3 9.5 3S3 5.91 3 9.5 5.91 16 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z',
 };
@@ -3342,6 +3416,9 @@ function setupPlayerControls() {
 function viewImage(item) {
     const streamUrl = api.getStreamUrl(item.path);
     imageTitle.textContent = item.name;
+    const add = document.getElementById('image-slideshow');
+    add.innerHTML = iconSvg('slideshow');
+    add.onclick = () => openAddToSlideshow({ paths: [item.path] }, item.name);
     stopLivePhoto();
     imageViewer.src = '';
     imageViewer.alt = item.name;
@@ -5354,6 +5431,8 @@ function setLibraryMode(libId, mode) {
 }
 
 // Shows the folders grid or the library container, and the type tabs only for folders.
+let navigations = 0; // counts the views asked for: one that loads after another was asked for isn't shown
+
 function setView(view) {
     if (view !== 'title') stopThemeMusic();
     state.view = view;
@@ -5470,22 +5549,32 @@ function refreshCurrentView() {
     else if (state.view === 'tmdbcollections') showTmdbCollections(state.libraryId, false, true);
     else if (state.view === 'tmdbcollection') showTmdbCollection(state.libraryId, state.collectionId, false, true);
     else if (MUSIC_VIEWS.includes(state.view)) showMusic(state.libraryId, state.view, state.musicId, false, true);
-    else loadMedia(false);
+    else loadMedia(false, true);
 }
 
 // Scroll restoration for Back/Forward (see the popstate handler).
 let scrollSaveTimer = null;
 let pendingScroll = null;
+let pendingRows = null; // how far along its sideways rows were (rowPositions)
+// While a view loads, the page's height isn't its own: where it's scrolled then isn't remembered.
+let scrollHeld = false;
 
 function rememberScroll() {
     clearTimeout(scrollSaveTimer);
-    if (history.state) history.replaceState({ ...history.state, scrollY: window.scrollY }, '');
+    scrollHeld = false;
+    if (history.state) {
+        const shown = state.view === 'folders' ? directoryList : document.getElementById('library-view');
+        history.replaceState({ ...history.state, scrollY: window.scrollY, rows: rowPositions(shown) }, '');
+    }
 }
 
 function restorePendingScroll() {
     if (pendingScroll === null) return;
     const y = pendingScroll;
     pendingScroll = null;
+    if (pendingRows) restoreRowPositions(state.view === 'folders' ? directoryList : document.getElementById('library-view'), pendingRows);
+    pendingRows = null;
+    window.scrollTo(0, y); // at once, before the page is drawn at its top
     requestAnimationFrame(() => window.scrollTo(0, y));
 }
 
@@ -5493,7 +5582,6 @@ function pushLibraryHistory(params) {
     const url = new URL(window.location);
     url.search = '';
     Object.entries(params).forEach(([k, v]) => url.searchParams.set(k, v));
-    rememberScroll();
     window.history.pushState(params, '', url);
 }
 
@@ -5575,28 +5663,38 @@ function libraryBreadcrumb(titleName, back = null) {
 async function showLibrary(libId, push = true, keepScroll = false) {
     const container = document.getElementById('library-view');
     const scroll = window.scrollY;
+    if (push) rememberScroll(); // before this page replaces it
+    const navigation = ++navigations;
     setView('library');
     state.libraryId = libId;
     state.titleRef = null;
     if (push) pushLibraryHistory({ view: 'library', lib: libId });
-    if (!keepScroll) container.innerHTML = '<p class="library-empty">Loading…</p>';
+    if (!keepScroll) {
+        container.innerHTML = '<p class="library-empty">Loading…</p>';
+        window.scrollTo(0, 0);
+    }
 
+    // Its rows load along with it, and the page is drawn once, whole.
+    const rows = Promise.all([createContinueRow(libId), createNewAdditionsRow(libId), playlistReady()]);
     let data;
     try {
         data = await api.getLibrary(libId);
     } catch (error) {
-        container.textContent = 'Could not load library: ' + error.message;
+        if (navigation === navigations) container.textContent = 'Could not load library: ' + error.message;
         return;
     }
+    const [continueRow, newRow] = await rows;
+    if (navigation !== navigations) return; // another view was asked for meanwhile
     state.libraryType = data.library_type;
     state.libraryName = data.library_name;
     state.mediaItems = data.unmatched.map(libraryFileItem);
     libraryBreadcrumb(null);
 
-    const [continueRow, newRow] = await Promise.all([createContinueRow(libId), createNewAdditionsRow(libId)]);
+    const rowsAt = keepScroll ? rowPositions(container) : null;
     container.innerHTML = '';
     if (continueRow) container.appendChild(continueRow);
     if (newRow) container.appendChild(newRow);
+    if (rowsAt) restoreRowPositions(container, rowsAt);
     const grid = document.createElement('div');
     grid.className = 'poster-grid';
     data.titles.forEach(t => grid.appendChild(createPosterCard(t)));
@@ -5658,18 +5756,24 @@ function createCollage(posters) {
 async function showCollections(libId, push = true, keepScroll = false) {
     const container = document.getElementById('library-view');
     const scroll = window.scrollY;
+    if (push) rememberScroll(); // before this page replaces it
+    const navigation = ++navigations;
     setView('collections');
     state.libraryId = libId;
     state.titleRef = null;
     if (push) pushLibraryHistory({ view: 'collections', lib: libId });
-    if (!keepScroll) container.innerHTML = '<p class="library-empty">Loading…</p>';
+    if (!keepScroll) {
+        container.innerHTML = '<p class="library-empty">Loading…</p>';
+        window.scrollTo(0, 0);
+    }
     let data;
     try {
         data = await api.getLibrary(libId);
     } catch (error) {
-        container.textContent = 'Could not load library: ' + error.message;
+        if (navigation === navigations) container.textContent = 'Could not load library: ' + error.message;
         return;
     }
+    if (navigation !== navigations) return; // another view was asked for meanwhile
     state.libraryType = data.library_type;
     state.libraryName = data.library_name;
     state.libraryTitles = data.titles;
@@ -5727,6 +5831,8 @@ async function showCollections(libId, push = true, keepScroll = false) {
 async function showCollection(libId, id, push = true, keepScroll = false) {
     const container = document.getElementById('library-view');
     const scroll = window.scrollY;
+    if (push) rememberScroll(); // before this page replaces it
+    const navigation = ++navigations;
     setView('collection');
     state.libraryId = libId;
     state.collectionId = id;
@@ -5746,9 +5852,10 @@ async function showCollection(libId, id, push = true, keepScroll = false) {
         }
         c = await api.getUserCollection(libId, id);
     } catch (error) {
-        container.textContent = 'Could not load collection: ' + error.message;
+        if (navigation === navigations) container.textContent = 'Could not load collection: ' + error.message;
         return;
     }
+    if (navigation !== navigations) return; // another view was asked for meanwhile
     state.mediaItems = [];
     libraryBreadcrumb(c.name, () => showCollections(libId));
     container.innerHTML = '';
@@ -5981,19 +6088,25 @@ async function openAddToCollection(t) {
 async function showTmdbCollections(libId, push = true, keepScroll = false) {
     const container = document.getElementById('library-view');
     const scroll = window.scrollY;
+    if (push) rememberScroll(); // before this page replaces it
+    const navigation = ++navigations;
     setView('tmdbcollections');
     state.libraryId = libId;
     state.titleRef = null;
     if (push) pushLibraryHistory({ view: 'tmdbcollections', lib: libId });
-    if (!keepScroll) container.innerHTML = '<p class="library-empty">Loading…</p>';
+    if (!keepScroll) {
+        container.innerHTML = '<p class="library-empty">Loading…</p>';
+        window.scrollTo(0, 0);
+    }
 
     let data;
     try {
         data = await api.getLibrary(libId);
     } catch (error) {
-        container.textContent = 'Could not load library: ' + error.message;
+        if (navigation === navigations) container.textContent = 'Could not load library: ' + error.message;
         return;
     }
+    if (navigation !== navigations) return; // another view was asked for meanwhile
     state.libraryType = data.library_type;
     state.libraryName = data.library_name;
     state.mediaItems = [];
@@ -6049,6 +6162,8 @@ function createTmdbCollectionCard(c) {
 async function showTmdbCollection(libId, id, push = true, keepScroll = false) {
     const container = document.getElementById('library-view');
     const scroll = window.scrollY;
+    if (push) rememberScroll(); // before this page replaces it
+    const navigation = ++navigations;
     setView('tmdbcollection');
     state.libraryId = libId;
     state.collectionId = id;
@@ -6067,9 +6182,10 @@ async function showTmdbCollection(libId, id, push = true, keepScroll = false) {
         }
         c = await api.getLibraryCollection(libId, id);
     } catch (error) {
-        container.textContent = 'Could not load collection: ' + error.message;
+        if (navigation === navigations) container.textContent = 'Could not load collection: ' + error.message;
         return;
     }
+    if (navigation !== navigations) return; // another view was asked for meanwhile
     state.mediaItems = [];
     libraryBreadcrumb(c.name, () => showTmdbCollections(libId));
     container.innerHTML = '';
@@ -6144,6 +6260,7 @@ function createPosterCard(t) {
     card.appendChild(title);
     card.appendChild(year);
     card.onclick = () => showTitle(state.libraryId, t.kind, t.tmdb_id);
+    playlistContextMenu(card, card.title, { library: state.libraryId, kind: t.kind, tmdb_id: t.tmdb_id });
     return card;
 }
 
@@ -6167,6 +6284,7 @@ function createUnmatchedCard(f) {
     card.appendChild(poster);
     card.appendChild(title);
     card.appendChild(meta);
+    playlistContextMenu(card, f.name, f.dir ? { dir: f.dir } : { paths: [f.path] });
     // A show's files: their folder (loose in the library itself, the first of them)
     card.onclick = () => {
         if (!f.dir) return handleMediaClick(item);
@@ -6185,6 +6303,8 @@ function libraryFileItem(f) {
 async function showTitle(libId, kind, id, push = true, keepScroll = false) {
     const container = document.getElementById('library-view');
     const scroll = window.scrollY;
+    if (push) rememberScroll(); // before this page replaces it
+    const navigation = ++navigations;
     setView('title');
     state.libraryId = libId;
     state.titleRef = { kind, id };
@@ -6201,11 +6321,12 @@ async function showTitle(libId, kind, id, push = true, keepScroll = false) {
             state.libraryName = lib.library_name;
             state.libraryType = lib.library_type;
         }
-        t = await api.getLibraryTitle(libId, kind, id);
+        [t] = await Promise.all([api.getLibraryTitle(libId, kind, id), playlistReady()]);
     } catch (error) {
-        container.textContent = 'Could not load title: ' + error.message;
+        if (navigation === navigations) container.textContent = 'Could not load title: ' + error.message;
         return;
     }
+    if (navigation !== navigations) return; // another view was asked for meanwhile
     if (!state.libraryType) state.libraryType = kind === 'show' ? 'tv' : 'movie';
     // Its theme music, unless it's already playing (a refresh of the same page)
     const themeId = `${libId}/${kind}/${id}`;
@@ -6501,6 +6622,8 @@ function createFilesSection(heading, files) {
         // As on every platform: Play (Resume, Play from start), watched, then Fix
         actions.appendChild(createPlayButtons(item));
         actions.appendChild(createWatchedToggle([item], 'btn secondary icon-btn watched-btn'));
+        actions.appendChild(createPlaylistToggle({ paths: [item.path] }, [item.path], 'btn secondary icon-btn'));
+        actions.appendChild(createSlideshowButton({ paths: [item.path] }, item.name, 'btn secondary icon-btn'));
         if (canFixMatches()) actions.appendChild(createFixIconButton(f));
         text.appendChild(actions);
         row.append(still, text);
@@ -6527,6 +6650,11 @@ function createSeasonsSection(t) {
     // Watched buttons for the season shown and the whole show, above the seasons (as on Android).
     const seasonActions = el('div', 'season-actions');
     const count = el('div', 'episode-count'); // under the seasons: the one shown's
+    // What adding episodes puts on My Playlist: those not watched yet (all, when every one is)
+    const addable = (episodes) => {
+        const unwatched = episodes.filter(ep => !ep.files.some(f => f.playback && f.playback.watched));
+        return (unwatched.length ? unwatched : episodes).map(ep => ep.files[0].path);
+    };
     const seasonItems = (se) => se.episodes.flatMap(ep => ep.files.map(libraryFileItem));
     const select = (index) => {
         state.seasonIndex = index;
@@ -6543,6 +6671,13 @@ function createSeasonsSection(t) {
             createWatchedToggle(seasonItems(seasons[index]), 'btn watched-btn',
                 { labelHtml: seasonLabelHtml(seasons[index], seasons[index].name) }),
             createWatchedToggle(seasons.flatMap(seasonItems), 'btn watched-btn', { labelHtml: 'Whole show' }),
+            createPlaylistToggle({ library: state.libraryId, kind: t.kind, tmdb_id: t.tmdb_id, season: seasons[index].season },
+                addable(seasons[index].episodes), 'btn', seasons[index].name),
+            createPlaylistToggle({ library: state.libraryId, kind: t.kind, tmdb_id: t.tmdb_id },
+                addable(seasons.flatMap(se => se.episodes)), 'btn', 'Whole show'),
+            createSlideshowButton(null, t.title || '', 'btn playlist-toggle', [
+                [seasons[index].name, { library: state.libraryId, kind: t.kind, tmdb_id: t.tmdb_id, season: seasons[index].season }],
+                ['Whole show', { library: state.libraryId, kind: t.kind, tmdb_id: t.tmdb_id }]]),
             autoSkipToggle(t));
     };
     seasons.forEach((se, i) => {
@@ -6704,6 +6839,8 @@ function createEpisodeRow(ep) {
         actions.appendChild(createPlayButtons(item, ep.files.length > 1 ? ext : ''));
     });
     actions.appendChild(createWatchedToggle(ep.files.map(libraryFileItem), 'btn secondary icon-btn watched-btn'));
+    actions.appendChild(createPlaylistToggle({ paths: [first.path] }, [first.path], 'btn secondary icon-btn'));
+    actions.appendChild(createSlideshowButton({ paths: [first.path] }, first.name, 'btn secondary icon-btn'));
     if (canFixMatches()) ep.files.forEach(f => actions.appendChild(createFixIconButton(f)));
     // The buttons go under the description, left-aligned.
     text.appendChild(actions);
@@ -6769,6 +6906,7 @@ function createCardActions(item) {
         restart.onclick = (e) => { e.stopPropagation(); playVideo(item, false, 0); };
         actions.appendChild(restart);
     }
+    actions.appendChild(createPlaylistToggle({ paths: [item.path] }, [item.path], 'card-action'));
     actions.appendChild(createWatchedToggle([item], 'card-action'));
     return actions;
 }
@@ -6828,13 +6966,14 @@ function createPlayButtons(item, label = '') {
 }
 
 // Resume or Play from start, for a partly watched video opened from a folder. A Continue Watching or
-// Recently Added card's menu also has Jump ([jump]) and Remove ([remove]), and Play for one not started.
-function showResumeChoice(item, { jump = null, remove = null } = {}) {
+// Recently Added card's menu also has Jump ([jump]) and Remove ([remove]), and Play for one not started. [play]
+// plays it from a position another way (My Playlist's cards).
+function showResumeChoice(item, { jump = null, remove = null, play = null } = {}) {
     document.querySelector('.resume-choice')?.remove();
     const overlay = el('div', 'resume-choice');
     const box = el('div', 'resume-choice-box');
     box.setAttribute('role', 'dialog');
-    const card = jump ? continueTitle(item) : { title: item.name, subtitle: '' };
+    const card = jump ? playlistItemTitle(item) : { title: item.name, subtitle: '' };
     box.setAttribute('aria-label', card.title);
     box.appendChild(el('div', 'resume-choice-title', card.title));
     if (card.subtitle) box.appendChild(el('div', 'resume-choice-meta', card.subtitle));
@@ -6850,10 +6989,15 @@ function showResumeChoice(item, { jump = null, remove = null } = {}) {
         return b;
     };
     const at = resumePosition(item);
-    const resume = at ? button('play', `Resume from ${clock(at)}`, 'btn', () => playVideo(item, false, at))
-        : button('play', 'Play', 'btn', () => playVideo(item, false, 0));
-    if (at) button('replay', 'Play from start', 'btn secondary', () => playVideo(item, false, 0));
+    const start = play || ((from) => playVideo(item, false, from));
+    const resume = at ? button('play', `Resume from ${clock(at)}`, 'btn', () => start(at))
+        : button('play', 'Play', 'btn', () => start(0));
+    if (at) button('replay', 'Play from start', 'btn secondary', () => start(0));
     if (jump) button('list', jumpLabel(item), 'btn secondary', jump);
+    const listed = onPlaylist([item.path]);
+    button(listed ? 'playlistRemove' : 'playlistAdd', playlistLabel([item.path]), 'btn secondary',
+        () => changePlaylist({ paths: [item.path] }, listed));
+    button('slideshow', 'Add to slideshow…', 'btn secondary', () => openAddToSlideshow({ paths: [item.path] }, card.title));
     if (remove) button('close', item.added_at ? 'Remove from Recently Added' : 'Remove from Continue Watching',
         'btn secondary', remove);
     const onKey = (e) => { if (e.key === 'Escape') close(); };
@@ -6873,7 +7017,7 @@ async function createContinueRow(lib = '') {
         return null;
     }
     if (!items || !items.length) return null;
-    const section = el('section', 'continue-row');
+    const section = el('section', 'continue-row continue-watching');
     section.appendChild(el('h2', 'library-section', 'Continue Watching'));
     const row = el('div', 'continue-items');
     items.forEach(item => row.appendChild(createContinueCard(item)));
@@ -6984,14 +7128,25 @@ function continueTitle(item) {
     return { title: item.name, subtitle: '' };
 }
 
-// [removed] is a Recently Added row's: it's told when a card is removed from it.
-function createContinueCard(item, removed = null) {
+// A card's picture: an episode's still, a movie's backdrop, a song's cover, else its thumbnail.
+function continuePicture(item) {
+    const md = item.metadata || {};
+    if (item.track) {
+        return item.track.cover?.startsWith('/api/music/cover') ? `${API_BASE}${item.track.cover}&size=300`
+            : item.track.cover ? api.getThumbnailUrl(item.track.cover) : '';
+    }
+    return md.still ? API_BASE + md.still : md.backdrop ? API_BASE + md.backdrop
+        : item.thumbnail_url ? api.getThumbnailUrl(item.thumbnail_url) : '';
+}
+
+// [removed] is a Recently Added row's: it's told when a card is removed from it. [playlist]: My Playlist's
+// card, which plays on through the playlist and whose menu's Remove is the playlist's.
+function createContinueCard(item, removed = null, playlist = false) {
     const card = el('div', 'continue-card');
     card.tabIndex = 0;
     const thumb = el('div', 'continue-thumb');
-    const md = item.metadata || {};
-    const src = md.still ? API_BASE + md.still : md.backdrop ? API_BASE + md.backdrop
-        : item.thumbnail_url ? api.getThumbnailUrl(item.thumbnail_url) : '';
+    if (item.track) thumb.classList.add('song');
+    const src = continuePicture(item);
     if (src) {
         const img = document.createElement('img');
         img.src = src;
@@ -6999,7 +7154,7 @@ function createContinueCard(item, removed = null) {
         img.loading = 'lazy';
         thumb.appendChild(img);
     } else {
-        thumb.innerHTML = placeholderIcon('movie');
+        thumb.innerHTML = placeholderIcon(item.track ? 'musicNote' : 'movie');
     }
     addProgressOverlay(thumb, item.playback, item.duration);
     // ⋮ (or a right-click, or the menu key): play, Jump to the episode or movie, and Remove.
@@ -7012,7 +7167,9 @@ function createContinueCard(item, removed = null) {
         }
         card.remove();
     };
-    const menu = () => showResumeChoice(item, { jump: () => jumpToContinue(item), remove });
+    const menu = () => showResumeChoice(item, playlist
+        ? { jump: () => jumpToContinue(item), play: (from) => playPlaylistItem(item, from) }
+        : { jump: () => jumpToContinue(item), remove });
     const more = el('button', 'card-action continue-more');
     more.type = 'button';
     more.title = 'More';
@@ -7021,13 +7178,13 @@ function createContinueCard(item, removed = null) {
     more.onclick = (e) => { e.stopPropagation(); menu(); };
     thumb.appendChild(more);
     card.oncontextmenu = (e) => { e.preventDefault(); menu(); };
-    const { title, subtitle } = continueTitle(item);
+    const { title, subtitle } = playlistItemTitle(item);
     card.append(thumb, el('div', 'continue-title', title));
     if (subtitle) card.appendChild(el('div', 'continue-subtitle', subtitle));
     // The episode after one finished says so; one in progress, how long is left.
     const left = item.added_at ? addedText(item.added_at) : item.up_next ? 'Up next' : timeLeftText(item);
     if (left) card.appendChild(el('div', 'continue-subtitle', left));
-    const play = () => playVideo(item, false, resumePosition(item));
+    const play = () => playlist ? playPlaylistItem(item) : playVideo(item, false, resumePosition(item));
     card.onclick = play;
     card.onkeydown = (e) => {
         if (e.key === 'Enter') play();
@@ -7036,8 +7193,10 @@ function createContinueCard(item, removed = null) {
     return card;
 }
 
-// "Jump to Episode" on a TV show's episode, "Jump to Movie" on a movie, else "Jump to Video".
+// "Jump to Episode" on a TV show's episode, "Jump to Movie" on a movie, "Jump to Album" on a music library's
+// song, else "Jump to Video".
 function jumpLabel(item) {
+    if (item.track) return item.track.album_id ? 'Jump to Album' : 'Jump to Song';
     const md = item.metadata || {};
     if (md.tmdb_id && md.kind === 'episode') return 'Jump to Episode';
     if (md.tmdb_id && md.kind === 'movie') return 'Jump to Movie';
@@ -7049,6 +7208,10 @@ function jumpLabel(item) {
 async function jumpToContinue(item) {
     const md = item.metadata || {};
     const lib = item.path.split('/')[0];
+    if (item.track?.album_id && getLibraryMode(lib) !== 'folders') {
+        await showMusic(lib, 'musicalbum', item.track.album_id);
+        return;
+    }
     const kind = md.tmdb_id && md.kind === 'episode' ? 'show' : md.tmdb_id && md.kind === 'movie' ? 'movie' : '';
     if (kind && getLibraryMode(lib) !== 'folders') {
         state.libraryName = '';
@@ -7591,4 +7754,5 @@ function createStreamCard(s) {
 // Start the app last, once every top-level variable above is declared (init uses some of them,
 // such as pendingScroll on a reload).
 console.log('Calling init()');
-init();
+// Once the scripts after this one (playlist, slideshows, guide, music) have run: the first screen draws their rows.
+document.addEventListener('DOMContentLoaded', init);

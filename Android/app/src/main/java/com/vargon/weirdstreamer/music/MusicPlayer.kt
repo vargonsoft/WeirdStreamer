@@ -71,6 +71,11 @@ object MusicPlayer {
 
     val current: Entry? get() = queue.getOrNull(index)
 
+    /** What plays once the queue has played to its end (My Playlist's next video): a new queue or a stop drops it. */
+    var then: (() -> Unit)? = null
+    /** Told a track's client path once it counts as played (which takes it off My Playlist). */
+    var onPlayed: ((String) -> Unit)? = null
+
     /** The server the queue plays from. */
     var server: ServerRepository? = null
         private set
@@ -230,6 +235,13 @@ object MusicPlayer {
             key?.let { reported -= it } // each listen counts
         }
 
+        override fun onPlaybackStateChanged(state: Int) {
+            if (state != Player.STATE_ENDED) return
+            val next = then ?: return
+            stop()
+            next()
+        }
+
         override fun onPlayerError(e: androidx.media3.common.PlaybackException) {
             val c = controller ?: return
             val now = current
@@ -286,6 +298,7 @@ object MusicPlayer {
                         if (repo != null) launch(Dispatchers.IO) {
                             try {
                                 repo.api.musicPlayed(MusicPlayed(encode(track)))
+                                scope.launch { onPlayed?.invoke(track) }
                             } catch (_: java.io.IOException) {
                                 // Offline (a download playing): sent once the server can be reached
                                 MusicDownloads.addPlay(MusicPendingPlay(repo.address, account(repo), track))
@@ -308,6 +321,7 @@ object MusicPlayer {
         if (list.isEmpty()) return
         val first = tracks.getOrNull(start)?.let { t -> list.indexOfFirst { it.track === t } }?.takeIf { it >= 0 } ?: 0
         server = repo
+        then = null
         libraryId = library
         unshuffled = null
         shuffled = false
@@ -468,6 +482,7 @@ object MusicPlayer {
 
     /** Stops and empties the queue (the notification goes). */
     fun stop() {
+        then = null
         controller?.run {
             stop()
             clearMediaItems()

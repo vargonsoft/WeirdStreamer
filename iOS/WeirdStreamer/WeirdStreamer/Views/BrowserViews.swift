@@ -10,7 +10,7 @@ struct FileBrowserScreen: View {
         // The home screen: typed libraries (TV Shows, Movies and Music) first, the Guide tile after them, then
         // the others from the next row (Android's HomeTiles; the web's renderMedia).
         let all = model.filteredEntries
-        let home = model.isServerRoot
+        let home = model.listedPath.isEmpty
         let typed = home ? all.filter { !($0.libraryType ?? "").isEmpty }
             .sorted { $0.libraryOrder < $1.libraryOrder } : [] // as config.yml lists them
         let rest = home ? all.filter { !typed.contains($0) }.sorted { $0.libraryOrder < $1.libraryOrder } : all.filter { !typed.contains($0) }
@@ -38,6 +38,7 @@ struct FileBrowserScreen: View {
                             }
                         }
                         .padding(8)
+                        .keepsScroll("folder:" + model.listedPath)
                     } else {
                         LazyVStack(spacing: 0) {
                             if model.hasTopRows {
@@ -52,6 +53,7 @@ struct FileBrowserScreen: View {
                             }
                         }
                         .padding(.vertical, 8)
+                        .keepsScroll("folder:" + model.listedPath)
                     }
                 }
                 .refreshable { model.loadPath(model.path, displayName: model.pathDisplayName) }
@@ -132,6 +134,10 @@ struct FileRow: View {
         .buttonStyle(.plain)
         .contextMenu {
             if item.isVideo { VideoMenu(item: item) }
+            if item.isVideo || item.isAudio { PlaylistMenuItem(path: item.path) }
+            if item.isImage { SlideshowMenuItem(target: .files([item.path])) }
+            // a folder's videos and songs (not a whole library's)
+            if item.isDirectory && item.path.contains("/") { PlaylistTargetMenuItem(target: PlaylistTarget(dir: item.path)) }
             FixMatchMenuItem(item: item)
         }
     }
@@ -174,6 +180,10 @@ struct FileTile: View {
         .buttonStyle(.plain)
         .contextMenu {
             if item.isVideo { VideoMenu(item: item) }
+            if item.isVideo || item.isAudio { PlaylistMenuItem(path: item.path) }
+            if item.isImage { SlideshowMenuItem(target: .files([item.path])) }
+            // a folder's videos and songs (not a whole library's)
+            if item.isDirectory && item.path.contains("/") { PlaylistTargetMenuItem(target: PlaylistTarget(dir: item.path)) }
             FixMatchMenuItem(item: item)
         }
     }
@@ -240,6 +250,8 @@ struct ContinueRows: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             VideoRow(heading: "Continue Watching", items: model.continueItems)
+            if model.rowsPage == "" { VideoRow(heading: "My Playlist", items: model.playlistItems, playlist: true) }
+            if model.rowsPage == "" { SlideshowRow() }
             ForEach(model.newRows, id: \.heading) { row in
                 VideoRow(heading: row.heading, items: row.items)
             }
@@ -254,16 +266,26 @@ struct ContinueRows: View {
 }
 
 struct VideoRow: View {
+    @Environment(AppModel.self) private var model
     let heading: String
     let items: [ContinueItem]
+    var playlist = false
 
     var body: some View {
         if !items.isEmpty {
-            Text(heading).font(.headline).padding(.top, 12).padding(.bottom, 8)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            HStack(spacing: 16) {
+                Text(heading).font(.headline)
+                if playlist {
+                    let count = model.playlistPaths.count
+                    Button(count > items.count ? "Edit all \(count)" : "Edit") { model.editPlaylist() }
+                        .font(.subheadline).foregroundStyle(Palette.accent)
+                }
+            }
+            .padding(.top, 12).padding(.bottom, 8)
+            .frame(maxWidth: .infinity, alignment: .leading)
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(alignment: .top, spacing: 12) {
-                    ForEach(items, id: \.path) { ContinueCard(item: $0) }
+                    ForEach(items, id: \.path) { ContinueCard(item: $0, playlist: playlist) }
                 }
             }
         }
@@ -275,15 +297,18 @@ struct VideoRow: View {
 struct ContinueCard: View {
     @Environment(AppModel.self) private var model
     let item: ContinueItem
+    var playlist = false
+
+    private func play(fromStart: Bool = false) {
+        if playlist { model.playPlaylistItem(item, fromStart: fromStart) } else { model.playContinue(item, fromStart: fromStart) }
+    }
 
     var body: some View {
         let (title, subtitle) = item.titleLines
-        Button { model.playContinue(item) } label: {
+        Button { play() } label: {
             VStack(alignment: .leading, spacing: 0) {
                 ZStack {
-                    Palette.raised
-                    Image(systemName: "film").font(.system(size: 28))
-                    RemoteImage(relative: item.metadata?.still ?? item.metadata?.backdrop ?? item.thumbnailUrl)
+                    EntryPicture(item: item)
                     WatchProgressOverlay(fraction: item.playback?.fraction(fallbackDuration: item.duration) ?? 0,
                                          watched: item.playback?.watched == true)
                 }
@@ -318,13 +343,16 @@ struct ContinueCard: View {
     @ViewBuilder private var menuItems: some View {
         let at = model.resumeSeconds(item.path, item.playback)
         if at > 0 {
-            Button { model.playContinue(item) } label: { Label("Resume from \(clockText(at))", systemImage: "play.fill") }
-            Button { model.playContinue(item, fromStart: true) } label: { Label("Play from start", systemImage: "arrow.counterclockwise") }
+            Button { play() } label: { Label("Resume from \(clockText(at))", systemImage: "play.fill") }
+            Button { play(fromStart: true) } label: { Label("Play from start", systemImage: "arrow.counterclockwise") }
         } else {
-            Button { model.playContinue(item) } label: { Label("Play", systemImage: "play.fill") }
+            Button { play() } label: { Label("Play", systemImage: "play.fill") }
         }
         Button { model.jumpToContinue(item) } label: { Label(item.jumpLabel, systemImage: "list.bullet") }
-        if item.addedAt != nil {
+        PlaylistMenuItem(path: item.path)
+        if playlist {
+            Button { model.editPlaylist() } label: { Label("Edit My Playlist", systemImage: "pencil") }
+        } else if item.addedAt != nil {
             Button(role: .destructive) { model.removeFromNewAdditions(item) } label: {
                 Label("Remove from Recently Added", systemImage: "xmark")
             }

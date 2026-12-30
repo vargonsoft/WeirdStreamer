@@ -96,8 +96,14 @@ final class AppModel {
     private(set) var currentAddress: String?
     private(set) var currentAccount: String?
     private(set) var client: ServerClient?
+    /// The account's slideshows (Views/Slideshows.swift).
+    let slideshows = Slideshows()
     private(set) var path = ""
     private(set) var pathDisplayName: String?
+    /// The folder `entries` lists: the one before `path` until that has loaded.
+    private(set) var listedPath = ""
+    /// Where screens were scrolled to, by their key (KeepScroll): kept for going back to them.
+    @ObservationIgnored var keptScroll: [String: CGFloat] = [:]
     private(set) var entries: [FileEntry] = []
     private(set) var isLoading = false
     private(set) var errorMessage: String?
@@ -118,6 +124,27 @@ final class AppModel {
     private(set) var newRows: [(heading: String, items: [ContinueItem])] = []
     /// The Guide row's: the library whose Guide it opens ("" the home screen's), nil for no row.
     private(set) var guideRow: String?
+    /// The page those rows are for: "" the home screen, a library's ID, nil none yet.
+    private(set) var rowsPage: String?
+    private struct TopRows {
+        var continuing: [ContinueItem] = []
+        var new: [(heading: String, items: [ContinueItem])] = []
+        var guide: String?
+    }
+    // Each page's rows as they last were: back on it they show at once, and then are asked for again.
+    @ObservationIgnored private var rowsOf: [String: TopRows] = [:]
+    @ObservationIgnored private var rowsAsked = 0
+
+    // ---- My Playlist (Views/MyPlaylist.swift): the account's own list, a row below Continue Watching ----
+    /// Its first entries, for the home screen's row.
+    private(set) var playlistItems: [ContinueItem] = []
+    /// Every entry's client path.
+    private(set) var playlistPaths: Set<String> = []
+    /// The whole playlist, while its editor is open.
+    var playlistEditing: [ContinueItem]?
+    @ObservationIgnored private var playlistTurn: Task<Void, Never>?
+    /// A short notice at the bottom of the screen ("Added to My Playlist").
+    var notice: String?
 
     // ---- The Guide (docs/GUIDE.md): live channels the server plans ----
     /// The Guide open: "" the home screen's, a library's ID its own; nil when it's closed.
@@ -241,6 +268,7 @@ final class AppModel {
         viewingImage = nil
         viewingPdf = nil
         guideOpen = nil
+        slideshows.playing = nil
         pinRequest = PinRequest(address: address, username: username, relock: true)
     }
 
@@ -336,9 +364,7 @@ final class AppModel {
         errorMessage = nil
         libraryListing = nil
         openTitle = nil
-        continueItems = []
-        newRows = []
-        guideRow = nil
+        forgetRows()
         guideOpen = nil
         thumbnailListener?.cancel()
         thumbnailListener = nil
@@ -356,9 +382,13 @@ final class AppModel {
         currentAccount = username
         client = try? ServerClient(address: address, token: token)
         if let server = servers.first(where: { $0.address == address }) { server.accountInUse = username; save() }
-        continueItems = []
-        newRows = []
-        guideRow = nil // nor the last account's Guide
+        forgetRows() // nor the last account's Guide or playlist
+        // A song played leaves the playlist: the row follows
+        MusicPlayer.shared.onPlayed = { [weak self] path in
+            guard let self, let client = self.client, self.playlistPaths.contains(path) else { return }
+            Task { await self.loadPlaylist(client) }
+        }
+        entries = []
         guideOpen = nil
         libraryTypes = [:]
         Task {
@@ -454,6 +484,7 @@ final class AppModel {
     func loadPath(_ newPath: String, displayName: String? = nil) {
         guard let client else { return }
         if let music, music.lib != String(newPath.prefix(while: { $0 != "/" })) || music.client !== client { self.music = nil }
+        if newPath != path && isLibraryView { entries = [] } // the posters' folder isn't shown on the way out
         path = newPath
         pathDisplayName = displayName ?? (newPath.isEmpty ? nil : libraryNames[newPath] ?? newPath.components(separatedBy: "/").last)
         openTitle = nil
@@ -463,10 +494,13 @@ final class AppModel {
         isLoading = true
         loadToken += 1
         let token = loadToken
+        // Its rows come with it, asked for at the same time: the page shows whole, and nothing on it moves
+        let early = !newPath.contains("/") && rowsOf[newPath] == nil
+            ? Task { await fetchRows(client, library: newPath.isEmpty ? nil : newPath) } : nil
         Task {
             do {
                 let directory: Directory = try await client.get("/api/media/browse", query: [("path", newPath)])
-                guard token == loadToken else { return }
+                guard token == loadToken else { early?.cancel(); return }
                 if newPath.isEmpty {
                     for dir in directory.dirs ?? [] {
                         libraryNames[dir.id] = dir.name
@@ -475,6 +509,15 @@ final class AppModel {
                 } else if let type = directory.libraryType, let lib = currentLibraryId {
                     libraryTypes[lib] = type
                 }
+                var rows = rowsKey.flatMap { rowsOf[$0] }
+                if rows == nil, let key = rowsKey {
+                    if let early { rows = await early.value } else { rows = await fetchRows(client, library: key.isEmpty ? nil : key) }
+                    guard token == loadToken else { return }
+                    rowsOf[key] = rows
+                }
+                let fresh = early != nil
+                showRows(rows ?? TopRows(), page: rowsKey)
+                listedPath = newPath
                 entries = (directory.dirs ?? []).enumerated().map { i, d in FileEntry(name: d.name, path: d.id, isDirectory: true, thumbnailUrl: d.thumbnailUrl, fixable: d.fixable ?? false,
                                                                  libraryType: newPath.isEmpty ? d.libraryType : nil, libraryOrder: i) }
                     .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
@@ -485,7 +528,7 @@ final class AppModel {
                     }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
                 isLoading = false
                 if isLibraryView { loadLibrary() }
-                loadContinueWatching()
+                if !fresh { loadContinueWatching() }
             } catch {
                 guard token == loadToken else { return }
                 isLoading = false
@@ -569,7 +612,7 @@ final class AppModel {
     /// files (names starting with a dot) unless Settings shows them.
     var filteredEntries: [FileEntry] {
         let entries = showHiddenFiles ? self.entries : self.entries.filter { !$0.name.hasPrefix(".") }
-        guard !isServerRoot else { return entries }
+        guard !listedPath.isEmpty else { return entries }
         switch contentFilter {
         case .all: return entries
         case .video: return entries.filter { $0.isDirectory || $0.isVideo }
@@ -585,14 +628,24 @@ final class AppModel {
 
     /// Opens a folder of the listing shown.
     func openFolder(_ folder: String, displayName: String) {
+        // gone into, it starts from the top; gone back to, where it was
+        if folder.contains("/") { keptScroll["folder:" + folder] = nil } else { enterLibrary(folder) }
         if !path.isEmpty && !folder.hasPrefix(path + "/") { openedFrom[folder] = path } else { openedFrom[folder] = nil }
         loadPath(folder, displayName: displayName)
+    }
+
+    /// A library is gone into (not back to): its pages start from the top.
+    private func enterLibrary(_ lib: String) {
+        for key in keptScroll.keys where key == "folder:\(lib)" || key.hasPrefix("folder:\(lib)/") || key.hasPrefix("library:") {
+            keptScroll[key] = nil
+        }
     }
 
     /// An unmatched tile: plays the file, or opens the folder of a show's files (loose in the library, plays the first).
     func openUnmatched(_ f: LibraryFile) {
         guard let dir = f.dir else { playLibraryFile(f); return }
         unmatchedFolder = dir
+        keptScroll["folder:" + dir] = nil
         openedFrom[dir] = path // Back: the posters
         loadPath(dir, displayName: f.name)
     }
@@ -603,7 +656,11 @@ final class AppModel {
 
     /// Back: closes a title page, then leaves Library view for the libraries, else goes up.
     func navigateBack() {
-        if openTitle != nil { openTitle = nil; return }
+        if openTitle != nil {
+            openTitle = nil
+            if libraryStale { libraryStale = false; loadLibrary(); loadContinueWatching() } // played from its page
+            return
+        }
         if openCollection != nil { openCollection = nil; return }
         if openUserCollection != nil { openUserCollection = nil; return }
         if isLibraryView, music?.back() == true { return }
@@ -628,7 +685,7 @@ final class AppModel {
     var isGridView: Bool {
         _ = settingsVersion
         guard let address = currentAddress else { return false }
-        return setting("grid_view_\(address)|\(path)") == "true"
+        return setting("grid_view_\(address)|\(listedPath)") == "true"
     }
 
     var contentFilter: ContentFilter {
@@ -714,6 +771,10 @@ final class AppModel {
     func openLibraryTitle(kind: String, tmdbId: Int, focus: String? = nil) {
         guard let client, let lib = currentLibraryId else { return }
         titleFocus = focus
+        if openTitle?.kind != kind || openTitle?.tmdbId != tmdbId {
+            keptScroll["library:title"] = nil
+            lastPlayedFile = nil // it opens where the title picks up
+        }
         Task {
             do {
                 openTitle = try await client.get("/api/library/title",
@@ -730,6 +791,7 @@ final class AppModel {
 
     func openLibraryCollection(id: Int) {
         guard let client, let lib = currentLibraryId else { return }
+        keptScroll["library:tmdb"] = nil
         Task {
             do {
                 openCollection = try await client.get("/api/library/collection", query: [("lib", lib), ("id", String(id))])
@@ -752,6 +814,7 @@ final class AppModel {
 
     func showUserCollection(id: Int64) {
         guard let client, let lib = currentLibraryId else { return }
+        if openUserCollection?.id != id { keptScroll["library:collection"] = nil }
         Task {
             do {
                 openUserCollection = try await client.get("/api/library/usercollection", query: [("lib", lib), ("id", String(id))])
@@ -896,53 +959,185 @@ final class AppModel {
     // MARK: Continue Watching and Recently Added
 
     // (the home screen's Guide is a tile after its typed libraries (TV Shows, Movies and Music); a library's own page has a Guide row)
-    var hasTopRows: Bool { !continueItems.isEmpty || !newRows.isEmpty || !(guideRow ?? "").isEmpty }
+    var hasTopRows: Bool { !continueItems.isEmpty || (rowsPage == "" && !(playlistItems.isEmpty && slideshows.list.isEmpty)) || !newRows.isEmpty || !(guideRow ?? "").isEmpty }
 
     func openGuide(_ library: String) {
         MusicPlayer.shared.pause()
         guideOpen = library
     }
 
-    /// A library's own page (Library view, or its top folder) shows its own videos; the server's
-    /// front page shows every library's (Recently Added a row per library); deeper folders none.
+    /// The page whose rows the screen shows: a library's own (Library view, or its top folder) shows its own
+    /// videos; the server's front page ("") shows every library's (Recently Added a row per library); deeper
+    /// folders none (nil).
+    private var rowsKey: String? {
+        if isLibraryView { return currentLibraryId }
+        return path.contains("/") ? nil : path
+    }
+
+    /// The rows are this page's: before that it isn't shown, or they'd push it down as they came.
+    var rowsReady: Bool { rowsPage == rowsKey }
+
+    private func showRows(_ rows: TopRows, page: String?) {
+        rowsPage = page
+        continueItems = rows.continuing
+        newRows = rows.new
+        guideRow = rows.guide
+    }
+
+    /// The rows as they are now, after a card left one.
+    private func keepRows() {
+        if let page = rowsPage { rowsOf[page] = TopRows(continuing: continueItems, new: newRows, guide: guideRow) }
+    }
+
+    private func forgetRows() {
+        showRows(TopRows(), page: nil)
+        rowsOf = [:]
+        playlistItems = []
+        playlistPaths = []
+        playlistEditing = nil
+        slideshows.clear()
+        keptScroll = [:]
+    }
+
+    /// A page's rows, asked for together. What the server doesn't answer stays as it was.
+    private func fetchRows(_ client: ServerClient, library: String?) async -> TopRows {
+        await flushPendingProgress()
+        let known = rowsOf[library ?? ""] ?? TopRows()
+        let query = library.map { [("lib", $0)] } ?? []
+        async let continuing: [ContinueItem]? = try? client.get("/api/playback/continue", query: query)
+        async let guide: GuideAvailable? = try? client.get("/api/guide/available", query: query)
+        slideshows.app = self
+        async let playlist: Void = loadPlaylist(client)
+        async let shows: Void = slideshows.load(client)
+        var rows = TopRows()
+        if let library {
+            let added: [ContinueItem]? = try? await client.get("/api/library/new", query: [("lib", library)])
+            rows.new = added.map { $0.isEmpty ? [] : [("Recently Added", $0)] } ?? known.new
+        } else {
+            let byLibrary: [LibraryAdditions]? = try? await client.get("/api/library/new", query: [("by", "library")])
+            rows.new = byLibrary?.compactMap { lib in
+                guard let items = lib.items, !items.isEmpty else { return nil }
+                return ("Recently Added in \(lib.libraryName)", items)
+            } ?? known.new
+        }
+        rows.continuing = await continuing ?? known.continuing
+        // The Guide row: the home screen's Guide, or the library's own
+        rows.guide = await guide?.available == true ? (library ?? "") : nil
+        await playlist
+        await shows
+        return rows
+    }
+
+    /// Asks for the page's rows again; they change in place.
     func loadContinueWatching() {
         guard let client else { return }
-        let atLibraryRoot = !path.isEmpty && !path.contains("/")
-        let libraryId = isLibraryView ? currentLibraryId : (atLibraryRoot ? path : nil)
-        if !isLibraryView && !atLibraryRoot && !path.isEmpty {
-            continueItems = []
-            newRows = []
-            guideRow = nil
+        rowsAsked += 1
+        let asked = rowsAsked
+        guard let page = rowsKey else { showRows(TopRows(), page: nil); return }
+        if let known = rowsOf[page], rowsPage != page { showRows(known, page: page) }
+        Task {
+            let rows = await fetchRows(client, library: page.isEmpty ? nil : page)
+            guard asked == rowsAsked, self.client === client else { return }
+            rowsOf[page] = rows
+            if page == rowsKey, rowsPage == page || isLibraryView { showRows(rows, page: page) }
+        }
+    }
+
+    // MARK: My Playlist
+
+    private func loadPlaylist(_ client: ServerClient) async {
+        let got: MyPlaylistReply? = try? await client.get("/api/playlist", query: [("limit", "50")])
+        guard let got, self.client === client else { return }
+        playlistItems = got.items ?? []
+        playlistPaths = Set(got.paths ?? [])
+    }
+
+    /// Changes go one after another, each followed by the row's entries.
+    private func changePlaylist(_ change: @escaping (ServerClient) async throws -> Void) {
+        guard let client else { return }
+        let before = playlistTurn
+        playlistTurn = Task {
+            await before?.value
+            do { try await change(client) } catch {
+                handle(error)
+                notice = "My Playlist couldn't be changed: \(error.localizedDescription)"
+            }
+            await loadPlaylist(client)
+        }
+    }
+
+    func addToPlaylist(_ target: PlaylistTarget) {
+        changePlaylist { [weak self] client in
+            let got: MyPlaylistReply = try await client.callSnake("POST", "/api/playlist", body: target)
+            switch got.added ?? 0 {
+            case 0: self?.notice = "Already on My Playlist"
+            case 1: self?.notice = "Added to My Playlist"
+            case let n: self?.notice = "Added \(n) \(got.unwatched == true ? "unwatched " : "")to My Playlist"
+            }
+        }
+    }
+
+    func removeFromPlaylist(_ paths: [String]) {
+        playlistItems.removeAll { paths.contains($0.path) }
+        playlistEditing?.removeAll { paths.contains($0.path) }
+        changePlaylist { try await $0.send("POST", "/api/playlist/remove", body: PlaylistTarget.files(paths)) }
+    }
+
+    func clearPlaylist() {
+        playlistItems = []
+        if playlistEditing != nil { playlistEditing = [] }
+        changePlaylist { try await $0.send("POST", "/api/playlist/remove", body: PlaylistTarget(all: true)) }
+    }
+
+    /// The editor's: the entries in a new order, shown at once and then saved.
+    func orderPlaylist(_ items: [ContinueItem]) {
+        playlistEditing = items
+        changePlaylist { try await $0.send("PUT", "/api/playlist", body: PlaylistTarget.files(items.map(\.path))) }
+    }
+
+    func editPlaylist() {
+        guard let client else { return }
+        Task {
+            await playlistTurn?.value
+            do {
+                let got: MyPlaylistReply = try await client.get("/api/playlist")
+                playlistEditing = got.items ?? []
+            } catch {
+                handle(error)
+                notice = "My Playlist couldn't be loaded: \(error.localizedDescription)"
+            }
+        }
+    }
+
+    /// Plays an entry, going on through the playlist: a video in the player, songs as a queue up to the next video.
+    func playPlaylistItem(_ item: ContinueItem, ask: Bool = true, fromStart: Bool = false, file: URL? = nil) {
+        guard let client else { return }
+        guard item.track != nil else {
+            let start = fromStart ? 0 : resumeSeconds(item.path, item.playback)
+            let name = item.metadata?.playerTitle ?? item.name
+            if let file { startPlaying(item.path, name: name, from: start, file: file, onPlaylist: true) }
+            else { play(item.path, name: name, from: start, ask: ask, onPlaylist: true) }
             return
         }
-        let ownPage = isLibraryView || atLibraryRoot
         Task {
-            await flushPendingProgress()
-            // Offline, the rows keep what they had.
-            if let items: [ContinueItem] = try? await client.get("/api/playback/continue",
-                                                                 query: libraryId.map { [("lib", $0)] } ?? []) {
-                continueItems = items
+            var run = PlaylistRun(items: [item])
+            do {
+                run = try await client.get("/api/playlist/run", query: [("path", ServerClient.encodePath(item.path))])
+            } catch {
+                handle(error)
+                notice = "The rest of My Playlist couldn't be loaded: \(error.localizedDescription)"
             }
-            if ownPage, let libraryId {
-                let added: [ContinueItem] = (try? await client.get("/api/library/new", query: [("lib", libraryId)])) ?? []
-                newRows = added.isEmpty ? [] : [("Recently Added", added)]
-            } else {
-                let byLibrary: [LibraryAdditions] = (try? await client.get("/api/library/new", query: [("by", "library")])) ?? []
-                newRows = byLibrary.compactMap { lib in
-                    guard let items = lib.items, !items.isEmpty else { return nil }
-                    return ("Recently Added in \(lib.libraryName)", items)
-                }
-            }
-            // The Guide row: the home screen's Guide, or the library's own
-            let available: GuideAvailable? = try? await client.get("/api/guide/available",
-                                                                   query: libraryId.map { [("lib", $0)] } ?? [])
-            guideRow = available?.available == true ? (libraryId ?? "") : nil
+            guard self.client === client else { return }
+            let player = MusicPlayer.shared
+            player.play(client, library: item.libraryId, (run.items ?? []).compactMap(\.track))
+            if let next = run.next { player.then = { [weak self] in self?.playPlaylistItem(next, ask: false) } }
         }
     }
 
     func removeFromContinue(_ item: ContinueItem) {
         guard let client else { return }
         continueItems.removeAll { $0.path == item.path }
+        keepRows()
         Task { try? await client.execute("DELETE", "/api/playback/continue", query: [("path", ServerClient.encodePath(item.path))]) }
     }
 
@@ -953,6 +1148,7 @@ final class AppModel {
             let items = row.items.filter { $0.path != item.path }
             return items.isEmpty ? nil : (row.heading, items)
         }
+        keepRows()
         Task {
             try? await client.execute("DELETE", "/api/library/new", query: [("path", ServerClient.encodePath(item.path))])
             loadContinueWatching()
@@ -968,6 +1164,11 @@ final class AppModel {
         let lib = String(folder.prefix(while: { $0 != "/" }))
         openTitle = nil; openCollection = nil; openUserCollection = nil
         let posters = libraryTypes[lib] != nil && setting("library_mode_\(address)|\(lib)") != "false"
+        enterLibrary(lib)
+        if let album = item.track?.albumId, !album.isEmpty, posters {
+            goToMusic(lib) { $0.openAlbum(album) }
+            return
+        }
         guard posters else {
             folderScrollTo = item.path
             if path != folder { loadPath(folder) }
@@ -1024,6 +1225,7 @@ final class AppModel {
         let folder = String(path[..<slash])
         let lib = String(folder.prefix(while: { $0 != "/" }))
         guideOpen = nil
+        enterLibrary(lib)
         openTitle = nil; openCollection = nil; openUserCollection = nil
         let posters = libraryTypes[lib] != nil && setting("library_mode_\(address)|\(lib)") != "false"
         if posters {
@@ -1060,18 +1262,19 @@ final class AppModel {
         let name: String
         let start: Double
         let file: URL
+        var onPlaylist = false
     }
     var sourceChoice: SourceChoice?
 
     /// Plays a server video, first asking whether to play its download instead when it has one
     /// (not when going on to the next episode by itself: `ask` false streams, as the last one did).
-    private func play(_ path: String, name: String, from start: Double, ask: Bool = true) {
+    private func play(_ path: String, name: String, from start: Double, ask: Bool = true, onPlaylist: Bool = false) {
         if ask, let d = DownloadManager.shared.find(path), d.isDone, let file = d.localURL,
            FileManager.default.fileExists(atPath: file.path) {
-            sourceChoice = SourceChoice(path: path, name: name, start: start, file: file)
+            sourceChoice = SourceChoice(path: path, name: name, start: start, file: file, onPlaylist: onPlaylist)
             return
         }
-        startPlaying(path, name: name, from: start, file: nil)
+        startPlaying(path, name: name, from: start, file: nil, onPlaylist: onPlaylist)
     }
 
     /// Answers the source choice: the download (true), the server (false), or (nil) cancel.
@@ -1079,14 +1282,14 @@ final class AppModel {
         guard let c = sourceChoice else { return }
         sourceChoice = nil
         guard let download else { return }
-        startPlaying(c.path, name: c.name, from: c.start, file: download ? c.file : nil)
+        startPlaying(c.path, name: c.name, from: c.start, file: download ? c.file : nil, onPlaylist: c.onPlaylist)
     }
 
-    private func startPlaying(_ path: String, name: String, from start: Double, file: URL?) {
+    private func startPlaying(_ path: String, name: String, from start: Double, file: URL?, onPlaylist: Bool = false) {
         MusicPlayer.shared.pause()
         lastPlayedFile = path
         playing = PlayRequest(path: path, title: name, startAt: start, libraryId: String(path.prefix(while: { $0 != "/" })),
-                              localFile: file)
+                              localFile: file, onPlaylist: onPlaylist)
     }
 
     /// Where to resume, in seconds: the newest of the server's position and the phone's.
@@ -1120,7 +1323,7 @@ final class AppModel {
             await client.session.flush() // later requests go on new connections
             listenForThumbnails()
             MusicDownloads.shared.run(client)
-            guard playing == nil, viewingImage == nil, guideOpen == nil, !isLoading else { return }
+            guard playing == nil, viewingImage == nil, guideOpen == nil, slideshows.playing == nil, !isLoading else { return }
             if errorMessage != nil { loadPath(path, displayName: pathDisplayName) }
             else {
                 playerClosed()
@@ -1129,9 +1332,12 @@ final class AppModel {
         }
     }
 
+    /// Something was played or marked on a title page: the posters behind it are asked for again on the way back.
+    @ObservationIgnored private var libraryStale = false
+
     /// After the player closes: the lists show the new progress.
     func playerClosed() {
-        if openTitle != nil { reloadTitle() }
+        if openTitle != nil { reloadTitle(); libraryStale = true }
         else if isLibraryView { loadLibrary() }
         else if currentAddress != nil { loadPath(path, displayName: pathDisplayName) }
     }

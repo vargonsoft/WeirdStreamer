@@ -106,6 +106,12 @@ struct ContinueItem: Decodable, Hashable {
     let playback: Playback?
     let upNext: Bool?
     let addedAt: Int64?
+    var track: MusicTrack? = nil   // on My Playlist: a song
+    // In a slideshow: image, video or audio, and a photo's time in seconds (0: the default)
+    var type: String? = nil
+    var seconds: Int? = nil
+
+    var isPhoto: Bool { type == "image" }
 
     var stableID: String { path }
 
@@ -120,6 +126,7 @@ struct ContinueItem: Decodable, Hashable {
     }
 
     var jumpLabel: String {
+        if let track { return track.albumId.isEmpty ? "Jump to Song" : "Jump to Album" }
         switch jumpTitle?.kind {
         case "show": return "Jump to Episode"
         case "movie": return "Jump to Movie"
@@ -129,6 +136,10 @@ struct ContinueItem: Decodable, Hashable {
 
     /// "Example Show" and "S01E02 · Example Episode", or "Example Movie (2008)" and the file name.
     var titleLines: (String, String?) {
+        if let track {
+            let line = [track.artist, track.album].filter { !$0.isEmpty }.joined(separator: " · ")
+            return (track.title.isEmpty ? name : track.title, line.isEmpty ? nil : line)
+        }
         if let md = metadata, md.kind == "episode", let season = md.season, let episode = md.episode {
             return (md.showTitle ?? md.title ?? name, String(format: "S%02dE%02d · %@", season, episode, md.title ?? ""))
         }
@@ -339,6 +350,8 @@ struct PlayRequest: Identifiable, Hashable {
     let libraryId: String
     /// A download playing from this phone: its file, played as it is.
     var localFile: URL? = nil
+    /// Started from My Playlist: its next entry plays after it.
+    var onPlaylist = false
 }
 
 // MARK: Player

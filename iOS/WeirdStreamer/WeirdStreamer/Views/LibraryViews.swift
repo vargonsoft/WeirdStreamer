@@ -6,7 +6,7 @@ struct LibraryScreen: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        if let listing = model.libraryListing {
+        if let listing = model.libraryListing, model.rowsReady {
             let titles = listing.titles ?? []
             let unmatched = listing.unmatched ?? []
             if titles.isEmpty && unmatched.isEmpty {
@@ -36,6 +36,9 @@ struct LibraryScreen: View {
                                         ) {
                                             model.openLibraryTitle(kind: t.kind, tmdbId: t.tmdbId)
                                         }
+                                        .contextMenu {
+                                            PlaylistTargetMenuItem(target: PlaylistTarget(library: listing.libraryId, kind: t.kind, tmdbId: t.tmdbId))
+                                        }
                                         .id(i)
                                     }
                                 }
@@ -53,6 +56,8 @@ struct LibraryScreen: View {
                                                 model.openUnmatched(f)
                                             }
                                             .contextMenu {
+                                                if let dir = f.dir { PlaylistTargetMenuItem(target: PlaylistTarget(dir: dir)) }
+                                                else { PlaylistMenuItem(path: f.path) }
                                                 if model.canFixMatches {
                                                     Button("Fix match") { model.openMatch(path: f.path, isDir: false, name: f.name) }
                                                 }
@@ -63,6 +68,7 @@ struct LibraryScreen: View {
                                 }
                             }
                             .padding(12)
+                            .keepsScroll("library:posters")
                         }
                         .refreshable { model.loadLibrary() }
                         .onAppear { scrollToJumped(proxy, titles: titles, unmatched: unmatched) }
@@ -162,6 +168,7 @@ struct CollectionsScreen: View {
                         }
                     }
                     .padding(12)
+                    .keepsScroll("library:tmdbs")
                 }
                 .refreshable { model.loadLibrary() }
             }
@@ -205,6 +212,7 @@ struct CollectionScreen: View {
                 }
             }
             .padding(12)
+            .keepsScroll("library:tmdb")
         }
     }
 }
@@ -244,6 +252,7 @@ struct TitleScreen: View {
                 }
             }
             .padding(.bottom, 24)
+            .keepsScroll("library:title")
         }
         .refreshable { model.reloadTitle() }
         .titleThemeMusic(title, model: model)
@@ -439,6 +448,7 @@ struct LibraryFileRow: View {
                         .accessibilityLabel("Play")
                     }
                     WatchedButton(files: [file])
+                    PlaylistButton(path: file.path)
                     DownloadButton(request: DownloadRequest(path: file.path, name: file.name,
                                                             title: file.match?.label ?? titleLabel,
                                                             thumb: file.thumbnailUrl, size: file.size ?? 0))
@@ -566,6 +576,15 @@ struct SeasonsSection: View {
                 HStack(spacing: 8) {
                     GroupWatchedButton(files: episodes.flatMap { $0.files ?? [] }, label: season.name, season: season)
                     GroupWatchedButton(files: seasons.flatMap { $0.episodes ?? [] }.flatMap { $0.files ?? [] }, label: "Whole show")
+                    Menu {
+                        PlaylistTargetMenuItem(target: PlaylistTarget(library: model.currentLibraryId, kind: "show", tmdbId: title.tmdbId,
+                                                                      season: season.season), what: season.name)
+                        PlaylistTargetMenuItem(target: PlaylistTarget(library: model.currentLibraryId, kind: "show", tmdbId: title.tmdbId),
+                                               what: "the whole show")
+                    } label: {
+                        Label("Add to…", systemImage: "text.badge.plus").frame(maxHeight: .infinity)
+                    }
+                    .buttonStyle(TonalButtonStyle())
                     Button { model.setAutoSkip(tmdbId: title.tmdbId, on: !(title.autoSkip ?? false)) } label: {
                         HStack(spacing: 6) {
                             Image(systemName: title.autoSkip == true ? "checkmark.square.fill" : "square")
@@ -611,8 +630,9 @@ struct SeasonsSection: View {
                     }
                 }
                 .onAppear {
-                    if selected == nil, let pick, pick.season == index {
-                        proxy.scrollTo("ep-\(pick.episode)", anchor: .center)
+                    // only a Jump's: else the page opens at its top
+                    if selected == nil, let jump = episodeAt(seasons, model.titleFocus), jump.season == index {
+                        proxy.scrollTo("ep-\(jump.episode)", anchor: .center)
                     }
                 }
             }
@@ -620,8 +640,8 @@ struct SeasonsSection: View {
     }
 }
 
-/// An episode (Android's PhoneEpisodeRow): its thumbnail (tap to play or resume) with Play from
-/// start and the watched check beneath, then its file names, "S01E02 · Title", date and length,
+/// An episode (Android's PhoneEpisodeRow): its thumbnail (tap to play or resume) with the
+/// watched check, its download and a ⋮ menu beneath, then its file names, "S01E02 · Title", date and length,
 /// the start of its description and where it resumes. The text opens in full.
 struct EpisodeRow: View {
     @Environment(AppModel.self) private var model
@@ -650,21 +670,25 @@ struct EpisodeRow: View {
                     .buttonStyle(.plain)
                     HStack {
                         Spacer()
-                        if (first.playback?.resumeAt ?? 0) > 0 {
-                            IconButton(system: "arrow.counterclockwise", label: "Play from start") {
-                                model.playLibraryFile(first, title: label, fromStart: true)
-                            }
-                            Spacer()
-                        }
                         WatchedButton(files: files)
                         DownloadButton(request: DownloadRequest(path: first.path, name: first.name, title: label,
                                                                 thumb: episode.still ?? first.thumbnailUrl, size: first.size ?? 0))
-                        if model.canFixMatches {
-                            Spacer()
-                            IconButton(system: "pencil", label: "Fix match") {
-                                model.openMatch(path: first.path, isDir: false, name: first.name)
+                        Menu {
+                            if (first.playback?.resumeAt ?? 0) > 0 {
+                                Button { model.playLibraryFile(first, title: label, fromStart: true) } label: {
+                                    Label("Play from start", systemImage: "arrow.counterclockwise")
+                                }
                             }
+                            PlaylistMenuItem(path: first.path)
+                            if model.canFixMatches {
+                                Button { model.openMatch(path: first.path, isDir: false, name: first.name) } label: {
+                                    Label("Fix match", systemImage: "pencil")
+                                }
+                            }
+                        } label: {
+                            Image(systemName: "ellipsis").rotationEffect(.degrees(90)).font(.system(size: 20)).frame(width: 44, height: 44)
                         }
+                        .accessibilityLabel("More")
                         Spacer()
                     }
                 }

@@ -297,8 +297,63 @@ class MediaAPI {
     }
 
     // A video's intro and credits ({ intro, credits, auto_skip, show_id, next }).
-    async getSegments(path) {
-        return this.request(`/api/media/segments?path=${encodeURIComponent(this.encodePath(path))}`);
+    // playlist: played from My Playlist, whose next entry is then the reply's `next`.
+    async getSegments(path, playlist = false) {
+        return this.request(`/api/media/segments?path=${encodeURIComponent(this.encodePath(path))}${playlist ? '&playlist=1' : ''}`);
+    }
+
+    // My Playlist: {items: its first limit entries (all without one), paths: every entry's}. An entry is a
+    // video as Continue Watching's, or a song (with its track).
+    async playlist(limit = null) {
+        return this.request('/api/playlist' + (limit === null ? '' : `?limit=${limit}`));
+    }
+
+    // target: {paths} or {library, kind, tmdb_id, season} or {library, album} or {dir}; → {added, unwatched, paths}
+    async addToPlaylist(target) {
+        return this.request('/api/playlist', { method: 'POST', body: JSON.stringify(this.playlistTarget(target)) });
+    }
+
+    // target as addToPlaylist's, or {all: true}; → {paths}
+    async removeFromPlaylist(target) {
+        return this.request('/api/playlist/remove', { method: 'POST', body: JSON.stringify(this.playlistTarget(target)) });
+    }
+
+    async orderPlaylist(paths) {
+        return this.request('/api/playlist', { method: 'PUT', body: JSON.stringify(this.playlistTarget({ paths })) });
+    }
+
+    // The songs from an entry to the next video: {items, next}
+    async playlistRun(path) {
+        return this.request(`/api/playlist/run?path=${encodeURIComponent(this.encodePath(path))}`);
+    }
+
+    // The account's slideshows: {slideshows: [{id, name, count, pictures}], default_seconds}
+    async slideshows() {
+        return this.request('/api/slideshows');
+    }
+
+    // One of them: {id, name, items (as My Playlist's, photos too, each with its seconds), default_seconds}
+    async slideshow(id) {
+        return this.request(`/api/slideshow?id=${id}`);
+    }
+
+    // to: {id}, or {name} for a new one; target as addToPlaylist's; → {id, name, added}
+    async addToSlideshow(to, target) {
+        return this.request('/api/slideshow', { method: 'POST', body: JSON.stringify({ ...this.playlistTarget(target), ...to }) });
+    }
+
+    // {id, name} renames one; {id, items: [{path, seconds}]} makes those its items, in that order
+    async changeSlideshow({ id, name, items }) {
+        return this.request('/api/slideshow', { method: 'PUT', body: JSON.stringify({ id, name,
+            items: items && items.map(i => ({ path: this.encodePath(i.path), seconds: i.seconds })) }) });
+    }
+
+    async deleteSlideshow(id) {
+        return this.request(`/api/slideshow?id=${id}`, { method: 'DELETE' });
+    }
+
+    playlistTarget(target) {
+        return target.paths ? { ...target, paths: target.paths.map(p => this.encodePath(p)) } : target;
     }
 
     // Admins: sets (or clears) a video's intro or credits by hand; returns its segments.

@@ -9,6 +9,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.RotateRight
 import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.Slideshow
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -112,6 +113,7 @@ fun PhoneImageViewer(viewModel: MediaViewModel, initialPath: String, onBack: (St
 
     BackHandler { handleBack() }
 
+    PhoneSlideshowDialogs(viewModel)
     Scaffold(
         topBar = {
             if (!immersiveMode) {
@@ -123,6 +125,11 @@ fun PhoneImageViewer(viewModel: MediaViewModel, initialPath: String, onBack: (St
                         }
                     },
                     actions = {
+                        viewModel.serverPathOf(currentPath)?.let { path ->
+                            IconButton(onClick = slideshowAction(viewModel, path, fileName).run) {
+                                Icon(Icons.Default.Slideshow, contentDescription = "Add to slideshow")
+                            }
+                        }
                         IconButton(onClick = { rotation = (rotation + 90f) % 360f }) {
                             Icon(Icons.AutoMirrored.Filled.RotateRight, contentDescription = "Rotate")
                         }

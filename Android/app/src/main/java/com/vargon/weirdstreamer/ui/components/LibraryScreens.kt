@@ -101,7 +101,11 @@ import com.vargon.weirdstreamer.api.models.CreditInfo
 import com.vargon.weirdstreamer.api.models.LibraryEpisode
 import com.vargon.weirdstreamer.api.models.LibraryFile
 import com.vargon.weirdstreamer.api.models.LibrarySeason
+import com.vargon.weirdstreamer.api.models.PlaylistTarget
 import com.vargon.weirdstreamer.api.models.TitleDetail
+import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
+import androidx.compose.material.icons.filled.PlaylistRemove
+import androidx.compose.material.icons.filled.Slideshow
 import kotlinx.coroutines.android.awaitFrame
 import java.util.Locale
 
@@ -115,9 +119,8 @@ internal const val POSTER_COLUMNS = 6
 fun LibraryScreen(viewModel: MediaViewModel, toolbarFocusRequester: FocusRequester, contentEntry: ContentEntry) {
     val listing = viewModel.libraryListing
     TvResumeDialog(viewModel) // held Continue Watching cards
-    // A first visit waits for the row; coming back from a title goes straight back to it.
-    val settled = continueSettled(viewModel, viewModel.currentLibraryId) ||
-        viewModel.libraryReturn?.libraryId == viewModel.currentLibraryId
+    // Shown once its rows are there (at once when it's been shown before), so nothing moves under focus.
+    val settled = continueSettled(viewModel, viewModel.currentLibraryId)
     when {
         listing == null && viewModel.libraryError != null -> CenteredMessage("Error: ${viewModel.libraryError}")
         listing == null || !settled -> CenteredMessage("Loading…")
@@ -127,9 +130,12 @@ fun LibraryScreen(viewModel: MediaViewModel, toolbarFocusRequester: FocusRequest
             val firstRequester = remember { FocusRequester() }
             // Coming back from a title page, scroll to and re-focus the poster that was opened. This
             // lives in the view model because the grid leaves composition while the title is shown.
+            // Focus last on one of the rows above goes back there instead.
+            val toRows = remember(listing.libraryId) { viewModel.hasTopRows && viewModel.lastRow[viewModel.rowsPage] != null }
             val returnTo = remember(listing.libraryId) {
-                viewModel.libraryReturn?.takeIf { it.libraryId == listing.libraryId }
+                viewModel.libraryReturn?.takeIf { it.libraryId == listing.libraryId && !toRows }
             }
+            val hadContinue = remember(listing.libraryId) { viewModel.hasTopRows }
             val gridState = rememberLazyGridState(returnTo?.index ?: 0, returnTo?.offset ?: 0)
             val lastRequester = remember { FocusRequester() }
             val isTv = listing.libraryType == "tv"
@@ -150,7 +156,10 @@ fun LibraryScreen(viewModel: MediaViewModel, toolbarFocusRequester: FocusRequest
                 awaitFrame()
                 val restored = returnTo != null && lastRequester.tryFocus()
                 // Start on Continue Watching when there is one: it's the top row.
-                if (!restored) runCatching { (requesters[CONTINUE_ROW] ?: firstRequester).requestFocus() }
+                if (!restored) repeat(3) {
+                    if ((requesters[CONTINUE_START] ?: firstRequester).tryFocus()) return@LaunchedEffect
+                    awaitFrame()
+                }
             }
             // A card removed from Continue Watching took focus with it: onto the next, or the posters.
             LaunchedEffect(viewModel.continueRemovals) {
@@ -162,7 +171,7 @@ fun LibraryScreen(viewModel: MediaViewModel, toolbarFocusRequester: FocusRequest
             // Continue Watching usually arrives just after the titles: show it and move onto it,
             // unless the user has already moved on or came back to a title.
             LaunchedEffect(listing.libraryId, hasContinue) {
-                if (!hasContinue || returnTo != null || viewModel.toolbarKeepsFocus) return@LaunchedEffect
+                if (!hasContinue || hadContinue || returnTo != null || viewModel.toolbarKeepsFocus) return@LaunchedEffect
                 if (gridState.firstVisibleItemIndex > 1) return@LaunchedEffect
                 gridState.scrollToItem(0)
                 awaitFrame()
@@ -264,18 +273,21 @@ fun LibraryScreen(viewModel: MediaViewModel, toolbarFocusRequester: FocusRequest
                     item(span = { GridItemSpan(maxLineSpan) }, key = CONTINUE_ROW) {
                         val continueRequester = remember { FocusRequester() }
                         val bottomRequester = remember { FocusRequester() }
+                        val startRequester = remember { FocusRequester() }
                         DisposableEffect(Unit) {
                             requesters[CONTINUE_ROW] = continueRequester
                             requesters[CONTINUE_BOTTOM] = bottomRequester
+                            requesters[CONTINUE_START] = startRequester
                             onDispose {
                                 if (requesters[CONTINUE_ROW] === continueRequester) requesters.remove(CONTINUE_ROW)
                                 if (requesters[CONTINUE_BOTTOM] === bottomRequester) requesters.remove(CONTINUE_BOTTOM)
+                                if (requesters[CONTINUE_START] === startRequester) requesters.remove(CONTINUE_START)
                             }
                         }
                         // While these rows have focus, Up and Down are theirs (moveVertically).
                         Box(Modifier.onFocusChanged { if (it.hasFocus) focusedPosition[0] = -1 }) {
                             TvContinueRow(viewModel, continueRequester, bottomRequester, up = toolbarFocusRequester,
-                                onDown = { firstRequester.tryFocus() })
+                                onDown = { firstRequester.tryFocus() }, startRequester = startRequester)
                         }
                     }
                 }
@@ -292,10 +304,12 @@ fun LibraryScreen(viewModel: MediaViewModel, toolbarFocusRequester: FocusRequest
                         progress = if (t.kind == "movie") t.progress.toFloat()
                             else if (showPart) t.watched.toFloat() / t.fileCount else 0f,
                         watched = t.allWatched,
+                        onHold = { viewModel.openActions(t.title, posterActions(viewModel,
+                            PlaylistTarget(library = listing.libraryId, kind = t.kind, tmdbId = t.tmdbId), t.title)) },
                         modifier = Modifier
                             .gridEdges(index, toolbarFocusRequester, firstRow = !hasContinue,
                                 last = listing.titles.lastIndex, bar = barRequester.takeIf { showBar })
-                            .onFocusChanged { if (it.isFocused) focusedPosition[0] = index }
+                            .onFocusChanged { if (it.hasFocus) { focusedPosition[0] = index; viewModel.lastRow.remove(viewModel.rowsPage) } }
                             .registered(key, requesters)
                             .then(if (index == 0) Modifier.focusRequester(firstRequester) else Modifier)
                             .then(if (key == returnTo?.titleKey) Modifier.focusRequester(lastRequester) else Modifier),
@@ -326,15 +340,15 @@ fun LibraryScreen(viewModel: MediaViewModel, toolbarFocusRequester: FocusRequest
                             modifier = Modifier
                                 .gridEdges(index, toolbarFocusRequester, firstRow = listing.titles.isEmpty() && !hasContinue,
                                     last = listing.unmatched.lastIndex, bar = barRequester.takeIf { showBar })
-                                .onFocusChanged { if (it.isFocused) focusedPosition[0] = listing.titles.size + index }
+                                .onFocusChanged { if (it.hasFocus) { focusedPosition[0] = listing.titles.size + index; viewModel.lastRow.remove(viewModel.rowsPage) } }
                                 .registered("file:${f.path}", requesters)
                                 .then(if (listing.titles.isEmpty() && index == 0) Modifier.focusRequester(firstRequester) else Modifier)
                                 .then(if ("file:${f.path}" == returnTo?.titleKey) Modifier.focusRequester(lastRequester) else Modifier),
-                            // Holding OK: Fix (admins)
-                            onHold = if (viewModel.canFixMatches) ({ viewModel.openMatch(f.path, false, f.name) }) else null,
+                            // Holding OK: My Playlist, and Fix (admins)
+                            onHold = { viewModel.openActions(f.name, unmatchedActions(viewModel, f)) },
                             onClick = {
-                                // Back from a show's folder: the posters as they were, on this one
-                                if (f.dir != null) viewModel.libraryReturn = LibraryReturn(listing.libraryId, "file:${f.path}",
+                                // Back from it (a show's folder, the player): the posters as they were, on this one
+                                viewModel.libraryReturn = LibraryReturn(listing.libraryId, "file:${f.path}",
                                     gridState.firstVisibleItemIndex, gridState.firstVisibleItemScrollOffset)
                                 viewModel.openUnmatched(f)
                             }
@@ -376,6 +390,7 @@ fun LibraryScreen(viewModel: MediaViewModel, toolbarFocusRequester: FocusRequest
 
 private const val UNMATCHED_HEADER = "unmatched-header"
 private const val CONTINUE_ROW = "continue-row"
+private const val CONTINUE_START = "continue-start" // the one focus was last on, for coming back
 private const val CONTINUE_BOTTOM = "continue-bottom" // the lower of the rows (Recently Added), for Up
 
 /** Attaches a focus requester recorded in [requesters] under [key] while the item is composed. */
@@ -742,6 +757,14 @@ private fun FileRow(
                             }
                         }
                         TvWatchedButton(viewModel, listOf(file))
+                        val listed = file.path in viewModel.playlistPaths
+                        val toggle = playlistAction(viewModel, file.path)
+                        Button(shape = tvButtonShape(), colors = tvButtonColors(), onClick = toggle.run) {
+                            Icon(if (listed) Icons.Default.PlaylistRemove else Icons.AutoMirrored.Filled.PlaylistAdd, contentDescription = toggle.label)
+                        }
+                        Button(shape = tvButtonShape(), colors = tvButtonColors(), onClick = slideshowAction(viewModel, file.path, file.name).run) {
+                            Icon(Icons.Default.Slideshow, contentDescription = "Add to slideshow")
+                        }
                         if (viewModel.canFixMatches) {
                             Button(shape = tvButtonShape(), colors = tvButtonColors(), onClick = { viewModel.openMatch(file.path, false, file.name) }) {
                                 Icon(Icons.Default.Edit, contentDescription = "Fix match")
@@ -802,6 +825,14 @@ private fun SeasonsAndEpisodes(
                     modifier = Modifier.fillMaxHeight())
                 TvWatchedButton(viewModel, seasons.flatMap { s -> s.episodes.flatMap { it.files } }, label = "Whole show",
                     modifier = Modifier.fillMaxHeight())
+                Button(shape = tvButtonShape(), colors = tvButtonColors(), modifier = Modifier.fillMaxHeight(),
+                    onClick = { viewModel.openActions(title.title, showActions(viewModel, viewModel.currentLibraryId, title.tmdbId, season, title.title)) }) {
+                    Row(Modifier.fillMaxHeight(), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.AutoMirrored.Filled.PlaylistAdd, contentDescription = null)
+                        Spacer(Modifier.width(6.dp))
+                        Text("My Playlist")
+                    }
+                }
                 // The players skip this show's intros and credits by themselves (for this user).
                 Button(shape = tvButtonShape(), colors = tvButtonColors(), modifier = Modifier.fillMaxHeight(),
                     onClick = { viewModel.setAutoSkip(title.tmdbId, !title.autoSkip) }) {
@@ -896,8 +927,12 @@ private fun EpisodeRow(
             .fillMaxWidth()
             .then(if (requester != null) Modifier.focusRequester(requester) else Modifier)
             .then(if (up != null) Modifier.focusProperties { this.up = up } else Modifier)
-            // Holding OK: Fix its episode or match (admins)
-            .onHoldOk(if (viewModel.canFixMatches) ({ viewModel.openMatch(first.path, false, first.name) }) else null)
+            // Holding OK: My Playlist, and Fix its episode or match (admins)
+            .onHoldOk { viewModel.openActions(String.format(Locale.US, "S%02dE%02d · %s", episode.season, episode.episode, episode.title), buildList {
+                add(playlistAction(viewModel, first.path))
+                add(slideshowAction(viewModel, first.path, first.name))
+                if (viewModel.canFixMatches) add(MenuAction("Fix match") { viewModel.openMatch(first.path, false, first.name) })
+            }) }
             .tvClickable(shape = MaterialTheme.shapes.medium, focusedScale = 1.02f, borderWidth = 2.dp,
                 onClick = { viewModel.playLibraryFile(first, queue) })
             .padding(8.dp)

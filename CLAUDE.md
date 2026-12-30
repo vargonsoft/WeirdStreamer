@@ -929,6 +929,29 @@ destination that isn't connected, or a failed install, makes it exit non-zero.
   its title page, a show's on the episode's season with the episode focused or scrolled to (`takeTitleFocus` /
   `titleFocus`, `episodeAt`; the web's `state.titleFocusPath`), Back going to the posters at the title; in folder
   view, or for an unmatched file, its folder with the file selected.
+- **My Playlist** (`database/myplaylist.go`, `handlers/myplaylist.go`, users DB; one per account): a flat, ordered list
+  of client paths, a row below Continue Watching on the home screen. `POST /api/playlist` takes a target, which the
+  server turns into files: `paths` (base64), a title or season (`library`, `kind`, `tmdb_id`, `season`), an `album` or
+  a folder (`dir`, a client path); a show watched in part adds only what isn't watched. `GET /api/playlist?limit=` gives
+  the first entries and every entry's path, `PUT` the order, `POST /api/playlist/remove` a target or `all`, `GET
+  /api/playlist/run?path=` the songs from an entry to the next video. A finished video or played song leaves it (the
+  progress and music-played handlers). Started from the list, what ends goes on to the next entry, not the next
+  episode. Added from the menus (the TV's hold OK, a long press, right-click, ⋮). Clients: web `js/playlist.js`,
+  Android `MyPlaylist.kt` (`playlistAction`, `showActions`, `posterActions`) and `PlaylistEditor.kt`, iPhone
+  `Views/MyPlaylist.swift`.
+- **Slideshows** (`database/slideshows.go`, `handlers/slideshows.go`; each account's own, any number, named): lists of
+  photos, videos and songs, a row of one card each below My Playlist. `GET /api/slideshows` (name, count, four pictures),
+  `GET|POST|PUT|DELETE /api/slideshow` (POST: `id` or a new `name`, and a playlist target, with folders' photos too,
+  leaving out Live Photos' .MOVs and folder pictures; PUT: `name` or `items` with `seconds`). A photo's `seconds` is 0 for
+  the default, `slideshowSeconds` in the handler, sent as `default_seconds`: only the server knows it. Playing: Left and
+  Right or swipes go to the previous or next item, never within a video; OK, a tap or Space pauses; an item that can't
+  be shown is passed over; it closes after the last. No progress is saved and nothing leaves the list. The editors are
+  My Playlist's, with a name and times. Clients: web `js/slideshows.js`, Android `Slideshows.kt` (`SlideshowsModel`,
+  `slideshowAction`) and `SlideshowPlayer.kt`, iPhone `Views/Slideshows.swift` and `SlideshowPlayer.swift`.
+- **Where a screen starts:** a page's rows (Continue Watching, My Playlist, …) load with its list and show together, so
+  nothing moves as they arrive. Going into a library, folder or title starts at its top; going back returns to the
+  item or scroll left (iPhone `Views/KeepScroll.swift`). The iPhone's `PlayerHost` keeps the player's cover up from one
+  video to the next. The web's `init` waits for `DOMContentLoaded`: every script file has to have run.
 - **Update banners:** the apps run `AppUpdater`'s check when they open, on another server and every
   6 hours (`UpdateChecks`), and `UpdateBanner` points to Settings: on the TV only to read, gone
   after 15 seconds; on the phone a tap opens Settings and X closes it for that version. The web

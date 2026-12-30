@@ -89,7 +89,10 @@ import com.vargon.weirdstreamer.MediaViewModel
 import com.vargon.weirdstreamer.api.models.CreditInfo
 import com.vargon.weirdstreamer.api.models.LibraryEpisode
 import com.vargon.weirdstreamer.api.models.LibraryFile
+import com.vargon.weirdstreamer.api.models.PlaylistTarget
 import com.vargon.weirdstreamer.api.models.TitleDetail
+import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
+import androidx.compose.material.icons.filled.PlaylistRemove
 import java.util.Locale
 
 /** Phone Library view: a movie or TV library as posters, with unmatched files at the end. */
@@ -98,15 +101,22 @@ fun PhoneLibraryScreen(viewModel: MediaViewModel) {
     val listing = viewModel.libraryListing
     when {
         listing == null && viewModel.libraryError != null -> PhoneMessage("Error: ${viewModel.libraryError}")
-        listing == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+        listing == null || !continueSettled(viewModel, viewModel.currentLibraryId) -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
         listing.titles.isEmpty() && listing.unmatched.isEmpty() ->
             PhoneMessage("Nothing matched yet. Titles appear here as they are looked up.")
         else -> {
-            // Back from a title page returns to where the grid was.
+            // Back from a title page, a show's folder or the player, the grid is
             val returnTo = remember(listing.libraryId) {
                 viewModel.libraryReturn?.takeIf { it.libraryId == listing.libraryId }
             }
-            val gridState = rememberLazyGridState(returnTo?.index ?: 0, returnTo?.offset ?: 0)
+            // where it was, or on the title a Jump opened it for
+            val gridKey = "posters:${listing.libraryId}"
+            remember(returnTo) {
+                returnTo?.let { viewModel.screenScroll[gridKey] = it.index to it.offset }
+                viewModel.libraryReturn = null
+            }
+            val gridState = rememberKeptGrid(viewModel, gridKey)
+            KeepAtTop(viewModel.hasTopRows, gridKey, { gridState.firstVisibleItemIndex }) { gridState.scrollToItem(0) }
             val isTv = listing.libraryType == "tv"
             // The A–Z strip: the titles' letters (as the server sorts them, without "The"), then
             // the unmatched files'. Positions count titles, then unmatched files.
@@ -148,10 +158,11 @@ fun PhoneLibraryScreen(viewModel: MediaViewModel) {
                         placeholder = if (t.kind == "show") Icons.Default.Tv else Icons.Default.Movie,
                         progress = if (t.kind == "movie") t.progress.toFloat()
                             else if (showPart) t.watched.toFloat() / t.fileCount else 0f,
-                        watched = t.allWatched
+                        watched = t.allWatched,
+                        // Long press: My Playlist
+                        onLongClick = { viewModel.openActions(t.title, posterActions(viewModel,
+                            PlaylistTarget(library = listing.libraryId, kind = t.kind, tmdbId = t.tmdbId), t.title)) }
                     ) {
-                        viewModel.libraryReturn = LibraryReturn(listing.libraryId, "${t.kind}:${t.tmdbId}",
-                            gridState.firstVisibleItemIndex, gridState.firstVisibleItemScrollOffset)
                         viewModel.openLibraryTitle(t.kind, t.tmdbId)
                     }
                 }
@@ -169,8 +180,8 @@ fun PhoneLibraryScreen(viewModel: MediaViewModel) {
                             placeholder = if (isTv) Icons.Default.Tv else Icons.Default.Theaters,
                             progress = f.playback?.fraction(f.duration) ?: 0f,
                             watched = f.playback?.watched == true,
-                            // Long press: Fix (admins)
-                            onLongClick = if (viewModel.canFixMatches) ({ viewModel.openMatch(f.path, false, f.name) }) else null
+                            // Long press: My Playlist, and Fix (admins)
+                            onLongClick = { viewModel.openActions(f.name, unmatchedActions(viewModel, f)) }
                         ) { viewModel.openUnmatched(f) }
                     }
                 }
@@ -231,7 +242,8 @@ internal fun PhonePosterTile(
 @Composable
 fun PhoneTitleScreen(viewModel: MediaViewModel, title: TitleDetail) {
     TitleThemeMusic(viewModel, title)
-    LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+    LazyColumn(state = rememberKeptList(viewModel, "title:${title.kind}:${title.tmdbId}"),
+        modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
         item(key = "header") { PhoneTitleHeader(viewModel, title) }
         item(key = "details") { PhoneTitleDetails(title) }
         // A show's watched buttons are above its seasons, as on the TV.
@@ -299,6 +311,22 @@ private fun PhoneTitleHeader(viewModel: MediaViewModel, title: TitleDetail) {
                     if (adding) PhoneAddToCollectionDialog(viewModel, com.vargon.weirdstreamer.api.models.CollectionTitle(title.kind, title.tmdbId),
                         title.title, onDismiss = { adding = false })
                 }
+            }
+        }
+    }
+}
+
+/** Puts a file on My Playlist or takes it off, or adds it to a slideshow. */
+@Composable
+private fun PhonePlaylistButton(viewModel: MediaViewModel, path: String, name: String) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { open = true }) {
+            Icon(if (path in viewModel.playlistPaths) Icons.Default.PlaylistRemove else Icons.AutoMirrored.Filled.PlaylistAdd, contentDescription = "My Playlist and slideshows")
+        }
+        androidx.compose.material3.DropdownMenu(border = phoneMenuBorder(), expanded = open, onDismissRequest = { open = false }) {
+            listOf(playlistAction(viewModel, path), slideshowAction(viewModel, path, name)).forEach { a ->
+                androidx.compose.material3.DropdownMenuItem(text = { Text(a.label) }, onClick = { open = false; a.run() })
             }
         }
     }
@@ -443,6 +471,7 @@ private fun PhoneFileRow(viewModel: MediaViewModel, file: LibraryFile, queue: Li
                     }
                 }
                 WatchedButton(viewModel, listOf(file))
+                PhonePlaylistButton(viewModel, file.path, file.name)
                 val label = file.match?.let { m -> m.title + (m.year?.let { " ($it)" } ?: "") } ?: titleLabel
                 DownloadButton(viewModel, DownloadRequest.of(viewModel, file, label))
                 PhoneFixButton(viewModel, file)
@@ -471,10 +500,11 @@ private fun PhoneSeasons(viewModel: MediaViewModel, title: TitleDetail) {
     val seasons = title.seasons.orEmpty()
     // The season of the episode Jump to Episode opened it for; else where the show picks up (the latest
     // episode played, or the next), else the first.
-    val pick = remember(title.tmdbId) { episodeAt(seasons, viewModel.takeTitleFocus()) ?: upNext(seasons, viewModel.lastPlayedFile) }
+    val jump = remember(title.tmdbId) { episodeAt(seasons, viewModel.takeTitleFocus()) }
+    val pick = remember(title.tmdbId) { jump ?: upNext(seasons, viewModel.lastPlayedFile) }
     var selected by rememberSaveable(title.tmdbId) { mutableIntStateOf(pick?.first ?: 0) }
-    // That episode is scrolled into view once, on opening (the phone has no focus to show it by).
-    var scrolled by remember(title.tmdbId) { mutableStateOf(false) }
+    // A jump's episode is scrolled into view once (the phone has no focus to show it by); else the page opens at its top.
+    var scrolled by remember(title.tmdbId) { mutableStateOf(jump == null) }
     val season = seasons[selected.coerceIn(seasons.indices)]
     val queue = remember(season) { season.episodes.flatMap { it.files } }
     Column {
@@ -486,6 +516,12 @@ private fun PhoneSeasons(viewModel: MediaViewModel, title: TitleDetail) {
             PhoneGroupWatchedButton(viewModel, season.episodes.flatMap { it.files }, season.name, season, Modifier.fillMaxHeight())
             PhoneGroupWatchedButton(viewModel, seasons.flatMap { s -> s.episodes.flatMap { it.files } }, "Whole show",
                 modifier = Modifier.fillMaxHeight())
+            FilledTonalButton(shape = AppButtonShape, modifier = Modifier.fillMaxHeight(), contentPadding = PaddingValues(horizontal = 12.dp),
+                onClick = { viewModel.openActions(title.title, showActions(viewModel, viewModel.currentLibraryId, title.tmdbId, season, title.title)) }) {
+                Icon(Icons.AutoMirrored.Filled.PlaylistAdd, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("My Playlist")
+            }
             // The players skip this show's intros and credits by themselves (for this user).
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxHeight()
                 .clickable { viewModel.setAutoSkip(title.tmdbId, !title.autoSkip) }.padding(end = 8.dp)) {
@@ -581,6 +617,7 @@ private fun PhoneEpisodeRow(viewModel: MediaViewModel, episode: LibraryEpisode, 
                 }
             }
             WatchedButton(viewModel, episode.files)
+            PhonePlaylistButton(viewModel, first.path, first.name)
             episode.files.forEach { f -> DownloadButton(viewModel, DownloadRequest.of(viewModel, f, episodeLabel(showTitle, episode), episode.still)) }
             PhoneFixButton(viewModel, first)
         }
@@ -724,6 +761,7 @@ fun PhoneCollectionsScreen(viewModel: MediaViewModel) {
         listing == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
         collections.isEmpty() -> PhoneMessage("No movies in collections yet. Collections appear here as movies are looked up.")
         else -> LazyVerticalGrid(
+            state = rememberKeptGrid(viewModel, "tmdb-collections"),
             columns = GridCells.Adaptive(108.dp),
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(12.dp),
@@ -750,6 +788,7 @@ fun PhoneCollectionsScreen(viewModel: MediaViewModel) {
 fun PhoneCollectionScreen(viewModel: MediaViewModel, collection: com.vargon.weirdstreamer.api.models.CollectionDetail) {
     val have = collection.parts.count { !it.missing }
     LazyVerticalGrid(
+        state = rememberKeptGrid(viewModel, "tmdb:${collection.id}"),
         columns = GridCells.Adaptive(108.dp),
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(12.dp),

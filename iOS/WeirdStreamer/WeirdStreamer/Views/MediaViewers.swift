@@ -45,6 +45,11 @@ struct ImageViewer: View {
                     Text(images.indices.contains(index) ? images[index].name : start.name)
                         .font(.headline).foregroundStyle(.white).lineLimit(1)
                     Spacer()
+                    if images.indices.contains(index) {
+                        PlayerIcon(system: "play.rectangle.on.rectangle", label: "Add to slideshow") {
+                            model.slideshows.adding = .files([images[index].path])
+                        }
+                    }
                     PlayerIcon(system: "rotate.right", label: "Rotate") {
                         rotation = (rotation + 90).truncatingRemainder(dividingBy: 360)
                     }

@@ -427,7 +427,8 @@ func (h *MediaHandler) MusicCover(w http.ResponseWriter, r *http.Request) {
 	fileio.ServeFile(w, r, path)
 }
 
-// MusicPlayed counts a play of a track (once it has played half its length or 4 minutes):
+// MusicPlayed counts a play of a track (once it has played half its length or 4 minutes), any library's audio file,
+// and takes it off My Playlist:
 // POST /api/music/played {"path": <base64 client path>}
 func (h *MediaHandler) MusicPlayed(w http.ResponseWriter, r *http.Request) {
 	var body struct {
@@ -442,8 +443,17 @@ func (h *MediaHandler) MusicPlayed(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	uid, ok := userID(r)
-	if lib, found := libraryForPath(path); !ok || !found || !lib.Music() {
-		respondError(w, http.StatusBadRequest, "Not a music library's track")
+	lib, found := libraryForPath(path)
+	if !ok || !found || (!lib.Music() && !config.IsAudio(path)) {
+		respondError(w, http.StatusBadRequest, "Not an audio file")
+		return
+	}
+	if err := h.db.RemoveFromMyPlaylist(uid, []string{clientPath(path)}); err != nil {
+		respondError(w, http.StatusInternalServerError, "Failed to record the play")
+		return
+	}
+	if !lib.Music() {
+		w.WriteHeader(http.StatusNoContent) // plays are counted for music libraries
 		return
 	}
 	if err := h.db.RecordMusicPlay(uid, clientPath(path)); err != nil {

@@ -73,6 +73,10 @@ final class MusicPlayer {
     @ObservationIgnored private var timeObserver: Any?
     @ObservationIgnored private var loadToken = 0
     @ObservationIgnored private var ended = false
+    /// What plays once the queue has played to its end (My Playlist's next video): a new queue or a stop drops it.
+    @ObservationIgnored var then: (() -> Void)?
+    /// Told a track's client path once it counts as played (which takes it off My Playlist).
+    @ObservationIgnored var onPlayed: ((String) -> Void)?
     @ObservationIgnored private var retried: Set<Int> = [] // entries whose original failed, tried converted
     @ObservationIgnored private var artwork: (url: URL, art: MPMediaItemArtwork)?
     @ObservationIgnored private var playingWhenInterrupted = false
@@ -180,6 +184,7 @@ final class MusicPlayer {
         guard !list.isEmpty else { return }
         let wanted = tracks.indices.contains(start) ? tracks[start] : nil
         let first = wanted.flatMap { t in list.firstIndex { $0.track == t } } ?? 0
+        then = nil
         self.client = client
         libraryId = library
         unshuffled = nil
@@ -349,6 +354,7 @@ final class MusicPlayer {
 
     /// Stops and empties the queue (the lock screen's player goes).
     func stop() {
+        then = nil
         loadToken += 1
         player.pause()
         player.removeAllItems()
@@ -495,6 +501,11 @@ final class MusicPlayer {
 
     /// The queue played to its end: Play starts it again from the top.
     private func finished() {
+        if let next = then {
+            stop()
+            next()
+            return
+        }
         ended = true
         playing = false
         position = 0
@@ -514,6 +525,7 @@ final class MusicPlayer {
         Task {
             do {
                 try await client.send("POST", "/api/music/played", body: body)
+                onPlayed?(play.path)
             } catch is URLError {
                 MusicDownloads.shared.addPlay(play) // offline: sent once the server answers
             } catch {}

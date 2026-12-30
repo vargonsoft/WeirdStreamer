@@ -79,6 +79,9 @@ func (db *DB) SavePlayback(userID int64, path string, u PlaybackUpdate, onlyIfNe
 		state = ContinueListed
 	}
 	_, err := db.userConn.Exec(query, userID, path, position, u.Duration, watched, u.UpdatedAt.UnixMilli(), state, ListedPosition)
+	if err == nil && u.Finished {
+		err = db.RemoveFromMyPlaylist(userID, []string{path}) // finished: off My Playlist
+	}
 	return err
 }
 
@@ -99,6 +102,9 @@ func (db *DB) SetWatched(userID int64, paths []string, watched bool) error {
 				INSERT INTO playback (user_id, path, position, duration, watched, updated_at) VALUES (?, ?, 0, 0, 1, ?)
 				ON CONFLICT(user_id, path) DO UPDATE SET position = 0, watched = 1, updated_at = excluded.updated_at, continue_state = 0`,
 				userID, path, now)
+			if err == nil {
+				_, err = tx.Exec(`DELETE FROM my_playlist WHERE user_id = ? AND path = ?`, userID, path)
+			}
 		} else {
 			_, err = tx.Exec(`DELETE FROM playback WHERE user_id = ? AND path = ?`, userID, path)
 		}

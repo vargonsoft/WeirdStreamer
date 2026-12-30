@@ -9,6 +9,7 @@
 // app.js calls these
 window.showMusic = showMusic;
 window.playFolderAudio = playFolderAudio;
+window.playPlaylistSongs = (tracks, lib, then) => { playTracks(tracks, 0, { lib }); player.then = then; };
 window.musicAlbumRow = (lib, heading, albums) => albumRow(lib, heading, albums);
 window.musicTrackUrl = (t, start) => trackUrl(t, start); // the Guide's music channels
 window.pauseMusicPlayer = () => { if (player.queue.length && !audioEl().paused) togglePlayback(); };
@@ -23,22 +24,26 @@ window.pauseMusicPlayer = () => { if (player.queue.length && !audioEl().paused) 
 async function showMusic(libId, view = 'musicalbums', id = null, push = true, keepScroll = false) {
     const container = document.getElementById('library-view');
     const scroll = window.scrollY;
+    if (push) rememberScroll(); // before this page replaces it
+    const navigation = ++navigations;
     setView(view);
     state.libraryId = libId;
     state.libraryType = 'music';
     state.musicId = id;
     state.titleRef = null;
     if (push) pushLibraryHistory(id ? { view, lib: libId, id } : { view, lib: libId });
-    if (!keepScroll) container.innerHTML = '<p class="library-empty">Loading…</p>';
-    const render = ++musicRenders;
+    if (!keepScroll) {
+        container.innerHTML = '<p class="library-empty">Loading…</p>';
+        window.scrollTo(0, 0);
+    }
     let page;
     try {
-        page = await MUSIC_PAGES[view](libId, id);
+        [page] = await Promise.all([MUSIC_PAGES[view](libId, id), playlistReady()]);
     } catch (error) {
-        if (render === musicRenders) container.textContent = 'Could not load the library: ' + error.message;
+        if (navigation === navigations) container.textContent = 'Could not load the library: ' + error.message;
         return;
     }
-    if (render !== musicRenders) return; // another view was asked for meanwhile
+    if (navigation !== navigations) return; // another view was asked for meanwhile
     state.libraryName = page.libraryName || state.libraryName;
     libraryBreadcrumb(page.title || null, () => showMusic(libId, 'musicalbums'));
     container.innerHTML = '';
@@ -49,7 +54,6 @@ async function showMusic(libId, view = 'musicalbums', id = null, push = true, ke
     else if (push) window.scrollTo(0, 0);
     restorePendingScroll();
 }
-let musicRenders = 0;
 
 const MUSIC_PAGES = {
     musicalbums: albumsPage,
@@ -99,8 +103,10 @@ function musicCard(cover, title, line, open, { icon = 'album', round = false } =
 }
 
 function albumCard(lib, a, line = null) {
-    return musicCard(a.cover, a.title, line ?? [a.artist, a.year].filter(Boolean).join(' · '),
+    const card = musicCard(a.cover, a.title, line ?? [a.artist, a.year].filter(Boolean).join(' · '),
         () => showMusic(lib, 'musicalbum', a.id));
+    playlistContextMenu(card, a.title, { library: lib, album: a.id });
+    return card;
 }
 
 function albumGrid(lib, albums, line = null) {
@@ -250,6 +256,8 @@ async function albumPage(lib, id) {
         ['shuffle', 'Shuffle', () => playTracks(shuffled(data.tracks), 0, { lib }), true],
         ['playlistAdd', 'Add to queue', () => addToQueue(data.tracks), true],
         ['add', 'Add to playlist', () => openAddToPlaylist(data.tracks), true],
+        ['playlistAdd', 'Add to My Playlist', () => changePlaylist({ library: lib, album: a.id }), true],
+        ['slideshow', 'Add to slideshow', () => openAddToSlideshow({ library: lib, album: a.id }, a.title), true],
         isAdminUser() && ['edit', 'Fix match', () => openMusicFix(lib, a), true]));
     if (isAdminUser() && a.match !== 'matched') {
         info.appendChild(el('div', 'music-match-note', a.match === 'tags' ? 'Names from the files\' tags'
@@ -819,6 +827,8 @@ function trackMenu(anchor, t, lib, extra = []) {
     item('Play next', () => playNext([t]));
     item('Add to queue', () => addToQueue([t]));
     item('Add to playlist…', () => openAddToPlaylist([t]));
+    item(playlistLabel([t.path]), () => changePlaylist({ paths: [t.path] }, onPlaylist([t.path])));
+    item('Add to slideshow…', () => openAddToSlideshow({ paths: [t.path] }, t.title));
     if (t.album_id) item('Go to album', () => showMusic(t.library_id || lib, 'musicalbum', t.album_id));
     extra.forEach(([label, action]) => item(label, action));
     document.body.appendChild(menu);
@@ -873,6 +883,7 @@ const player = {
     reported: false, // this play counted (api.musicPlayed)
     lib: '',
     seeking: false,
+    then: null,      // what plays after the queue: My Playlist's next video
 };
 
 function audioEl() { return player.elements[player.active]; }
@@ -916,6 +927,7 @@ function playTracks(tracks, index = 0, { lib = state.libraryId } = {}) {
     if (!tracks || !tracks.length) return;
     player.queue = [...tracks];
     player.unshuffled = null;
+    player.then = null;
     player.lib = lib;
     renderShuffleButton();
     playIndex(index);
@@ -968,6 +980,12 @@ function next(byUser = true) {
     if (player.repeat === 'one' && !byUser) return playIndex(player.index);
     if (player.index + 1 < player.queue.length) return playIndex(player.index + 1);
     if (player.repeat === 'all' || (player.repeat === 'one' && byUser)) return playIndex(0);
+    if (player.then) {
+        const then = player.then;
+        closePlayer();
+        then();
+        return;
+    }
     // The end of the queue: stopped, ready to play it again
     audioEl().pause();
     if (byUser) playIndex(0);
@@ -1057,7 +1075,9 @@ player.elements.forEach((audio, n) => {
         // A play counts once half of it (or 4 minutes) has played
         if (t && !player.reported && length && at >= Math.min(length / 2, 240)) {
             player.reported = true;
-            api.musicPlayed(t.path).catch(() => {});
+            api.musicPlayed(t.path).then(() => { // which takes it off My Playlist
+                if (playlistPaths.delete(t.path)) refreshPlaylistRow();
+            }).catch(() => {});
         }
         // The next track loads in the other element during the last 20 seconds
         const following = player.repeat === 'one' ? -1 : (player.index + 1 < player.queue.length ? player.index + 1 : (player.repeat === 'all' ? 0 : -1));
@@ -1177,6 +1197,7 @@ function closePlayer() {
     player.elements.forEach(a => { a.pause(); a.removeAttribute('src'); a.load(); });
     player.queue = [];
     player.index = -1;
+    player.then = null;
     player.preloaded = -1;
     bar.hidden = true;
     queuePanel.hidden = true;

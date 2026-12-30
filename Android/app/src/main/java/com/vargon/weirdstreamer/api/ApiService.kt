@@ -320,7 +320,39 @@ interface ApiService {
     suspend fun setWatched(@Body request: WatchedRequest): Response<Unit>
 
     @GET("/api/media/segments")
-    suspend fun getSegments(@Query("path") path: String): Response<MediaSegments>
+    suspend fun getSegments(@Query("path") path: String, @Query("playlist") playlist: Int? = null): Response<MediaSegments>
+
+    // Slideshows (ui/components/Slideshows.kt)
+    @GET("/api/slideshows")
+    suspend fun slideshows(): Response<com.vargon.weirdstreamer.api.models.SlideshowList>
+
+    @GET("/api/slideshow")
+    suspend fun slideshow(@Query("id") id: Long): Response<com.vargon.weirdstreamer.api.models.Slideshow>
+
+    @POST("/api/slideshow")
+    suspend fun addToSlideshow(@Body body: com.vargon.weirdstreamer.api.models.SlideshowAddition): Response<com.vargon.weirdstreamer.api.models.SlideshowAdded>
+
+    @PUT("/api/slideshow")
+    suspend fun changeSlideshow(@Body body: com.vargon.weirdstreamer.api.models.SlideshowChange): Response<com.vargon.weirdstreamer.api.models.Slideshow>
+
+    @DELETE("/api/slideshow")
+    suspend fun deleteSlideshow(@Query("id") id: Long): Response<Unit>
+
+    // My Playlist (ui/components/MyPlaylist.kt)
+    @GET("/api/playlist")
+    suspend fun myPlaylist(@Query("limit") limit: Int? = null): Response<com.vargon.weirdstreamer.api.models.MyPlaylistReply>
+
+    @POST("/api/playlist")
+    suspend fun addToMyPlaylist(@Body target: com.vargon.weirdstreamer.api.models.PlaylistTarget): Response<com.vargon.weirdstreamer.api.models.MyPlaylistReply>
+
+    @POST("/api/playlist/remove")
+    suspend fun removeFromMyPlaylist(@Body target: com.vargon.weirdstreamer.api.models.PlaylistTarget): Response<com.vargon.weirdstreamer.api.models.MyPlaylistReply>
+
+    @PUT("/api/playlist")
+    suspend fun orderMyPlaylist(@Body target: com.vargon.weirdstreamer.api.models.PlaylistTarget): Response<com.vargon.weirdstreamer.api.models.MyPlaylistReply>
+
+    @GET("/api/playlist/run")
+    suspend fun myPlaylistRun(@Query("path") path: String): Response<com.vargon.weirdstreamer.api.models.PlaylistRun>
 
     @GET("/api/media/upcoming")
     suspend fun upcoming(@Query("path") path: String, @Query("count") count: Int): Response<com.vargon.weirdstreamer.api.models.UpcomingEpisodes>

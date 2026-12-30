@@ -19,8 +19,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
+import androidx.compose.material.icons.filled.PlaylistRemove
+import androidx.compose.material.icons.filled.Slideshow
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Replay
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.withFrameNanos
@@ -49,6 +55,9 @@ import androidx.tv.material3.Text
 import com.vargon.weirdstreamer.MediaViewModel
 import androidx.compose.material.icons.automirrored.filled.List
 
+private const val GUIDE_ROW = "guide" // the Guide's button, as the row focus was last on
+private const val EDIT_TILE = "edit" // My Playlist's last tile, as a card's path
+
 /** Progress lines and checks on TV: white reads on every theme's dark backgrounds. */
 /**
  * TV: the rows above a folder or library grid: Continue Watching, the videos in progress, and
@@ -64,12 +73,28 @@ fun TvContinueRow(
     bottomRequester: FocusRequester,
     up: FocusRequester,
     onDown: () -> Boolean,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    // Focuses the row focus was last on (else the top one), for coming back to the page
+    startRequester: FocusRequester? = null
 ) {
-    val rows = buildList {
+    val wanted = buildList {
         if (viewModel.continueItems.isNotEmpty()) add("Continue Watching" to viewModel.continueItems)
+        if (viewModel.atFrontPage && viewModel.playlistItems.isNotEmpty()) add(PLAYLIST_HEADING to viewModel.playlistItems)
+        if (viewModel.atFrontPage && viewModel.slideshows.list.isNotEmpty()) add(SLIDESHOWS_HEADING to viewModel.slideshows.list.map { it.asCard() })
         addAll(viewModel.newRows)
     }
+    // A focused card that's to go (its video finished) stays until focus is on the one after it: taking it away
+    // first sends focus to the page's first card, and the page scrolls there.
+    val hasFocus = remember { booleanArrayOf(false) }
+    val focused = remember { arrayOfNulls<Pair<String, String>>(1) } // the card's row and path
+    val entries = remember { HashMap<String, FocusRequester>() } // each row's card that focus goes to
+    var settled by remember(viewModel.rowsPage) { mutableStateOf(wanted) }
+    val leaving = focused[0]?.takeIf { card ->
+        fun List<Pair<String, List<com.vargon.weirdstreamer.api.models.ContinueItem>>>.has() =
+            any { (heading, items) -> heading == card.first && (card.second == EDIT_TILE || items.any { it.path == card.second }) }
+        hasFocus[0] && settled.has() && !wanted.has()
+    }
+    val rows = if (leaving != null) settled else wanted
     // A library's own Guide's row last, just above the folders (the home screen's is a tile among its libraries)
     val guide = viewModel.guideRow?.takeIf { it.isNotEmpty() }
     val count = rows.size + if (guide != null) 1 else 0
@@ -80,6 +105,36 @@ fun TvContinueRow(
         if (i == count - 1) add(bottomRequester)
         if (isEmpty()) add(middle[i])
     }
+    val page = viewModel.rowsPage
+    val onGuide = guide != null && (rows.isEmpty() || viewModel.lastRow[page] == GUIDE_ROW)
+    val startRow = if (onGuide) -1 else rows.indexOfFirst { it.first == viewModel.lastRow[page] }.coerceAtLeast(0)
+    // A row that comes in above the focused one (the playlist's, its first entry added) pushes it down: kept in view
+    val inView = remember { HashMap<String, androidx.compose.foundation.relocation.BringIntoViewRequester>() }
+    LaunchedEffect(rows.map { it.first }) {
+        val heading = focused[0]?.first ?: return@LaunchedEffect
+        if (!hasFocus[0]) return@LaunchedEffect
+        withFrameNanos { }
+        inView[heading]?.bringIntoView()
+    }
+    LaunchedEffect(wanted) {
+        if (leaving != null) {
+            val (heading, path) = leaving
+            val old = settled.first { it.first == heading }.second
+            val at = old.indexOfFirst { it.path == path }
+            val left = wanted.firstOrNull { it.first == heading }?.second.orEmpty().mapTo(HashSet()) { it.path }
+            val near = (old.drop(at + 1) + old.take(at.coerceAtLeast(0)).reversed()).firstOrNull { it.path in left }
+            // In its row, else in the next one, else the one before
+            val row = rows.indexOfFirst { it.first == heading }
+            val headings = wanted.map { it.first }
+            val to = if (near != null) row else (row + 1 until rows.size).firstOrNull { rows[it].first in headings }
+                ?: (row - 1 downTo 0).firstOrNull { rows[it].first in headings }
+            if (near != null) viewModel.rowFocus[viewModel.rowKey(heading)] = near.path
+            withFrameNanos { }
+            if (to != null) entries[rows[to].first]?.tryFocus() // the row's own does nothing with focus already in it
+            withFrameNanos { }
+        }
+        settled = wanted
+    }
     // A card removed from Recently Added: focus stays in its row (on the card that took its place).
     LaunchedEffect(viewModel.continueRemovals) {
         val heading = viewModel.removedFromRow ?: return@LaunchedEffect
@@ -87,17 +142,20 @@ fun TvContinueRow(
         val i = rows.indexOfFirst { it.first == heading }
         if (i >= 0) requestersOf(i).first().tryFocus()
     }
-    Column(modifier = modifier) {
-        rows.forEachIndexed { i, (heading, items) ->
-            TvVideoRow(viewModel, heading, items, requestersOf(i),
+    Column(modifier = modifier.onFocusChanged { hasFocus[0] = it.hasFocus }) {
+        rows.forEachIndexed { i, (heading, items) -> androidx.compose.runtime.key(heading) {
+            TvVideoRow(viewModel, heading, items, requestersOf(i) + listOfNotNull(startRequester.takeIf { i == startRow }),
                 up = if (i == 0) up else requestersOf(i - 1).first(),
                 onDown = { if (i < count - 1) requestersOf(i + 1).first().tryFocus() else onDown() },
-                modifier = if (i > 0) Modifier.padding(top = 16.dp) else Modifier)
+                modifier = (if (i > 0) Modifier.padding(top = 16.dp) else Modifier)
+                    .bringIntoViewRequester(inView.getOrPut(heading) { androidx.compose.foundation.relocation.BringIntoViewRequester() }), entry = entries.getOrPut(heading) { FocusRequester() }, onFocused = { focused[0] = heading to it })
+        }
         }
         if (guide != null) {
             val i = rows.size
-            TvGuideButton(requestersOf(i), up = if (i == 0) up else requestersOf(i - 1).first(), onDown = onDown,
-                modifier = if (i > 0) Modifier.padding(top = 16.dp) else Modifier) { viewModel.openGuide(guide) }
+            TvGuideButton(requestersOf(i) + listOfNotNull(startRequester.takeIf { onGuide }), up = if (i == 0) up else requestersOf(i - 1).first(), onDown = onDown,
+                modifier = (if (i > 0) Modifier.padding(top = 16.dp) else Modifier)
+                    .onFocusChanged { if (it.hasFocus) viewModel.lastRow[page] = GUIDE_ROW }) { viewModel.openGuide(guide) }
         }
     }
 }
@@ -132,7 +190,9 @@ private fun TvVideoRow(
     requesters: List<FocusRequester>,
     up: FocusRequester,
     onDown: () -> Boolean,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    entry: FocusRequester,
+    onFocused: (String) -> Unit
 ) {
     Column(modifier = modifier) {
         Text(heading, style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(bottom = 10.dp))
@@ -140,9 +200,10 @@ private fun TvVideoRow(
         // composition) along the row: focusing the row goes to the card last focused in it, or
         // the first. The view model keeps that card, as the grid scrolls the whole row out of
         // composition too (Compose's focusRestorer then lost track of it and picked another).
-        val last = viewModel.rowFocus[heading]
+        val rowKey = viewModel.rowKey(heading)
+        val playlist = heading == PLAYLIST_HEADING
+        val last = viewModel.rowFocus[rowKey]
         val entryIndex = items.indexOfFirst { it.path == last }.coerceAtLeast(0)
-        val entry = remember { FocusRequester() }
         val rowState = rememberLazyListState(initialFirstVisibleItemIndex = entryIndex)
         LazyRow(
             state = rowState,
@@ -155,7 +216,8 @@ private fun TvVideoRow(
                 }
         ) {
             itemsIndexed(items, key = { _, it -> it.path }) { index, item ->
-                val (title, subtitle) = item.titleLines
+                val show = viewModel.slideshows.ofCard(item)
+                val (title, subtitle) = if (show != null) show.name to itemsText(show.count) else item.titleLines
                 Column(modifier = Modifier.width(260.dp)) {
                     // A press resumes; holding OK opens the card's menu (Resume, Play from start, Jump to
                     // Episode, Remove from Continue Watching or Recently Added). The key
@@ -168,7 +230,11 @@ private fun TvVideoRow(
                             .fillMaxWidth()
                             .aspectRatio(16f / 9f)
                             .then(if (index == entryIndex) Modifier.focusRequester(entry) else Modifier)
-                            .onFocusChanged { if (it.isFocused) viewModel.rowFocus[heading] = item.path }
+                            .onFocusChanged { if (it.isFocused) {
+                                viewModel.rowFocus[rowKey] = item.path
+                                viewModel.lastRow[viewModel.rowsPage] = heading
+                                onFocused(item.path)
+                            } }
                             .focusProperties { this.up = up }
                             .onPreviewKeyEvent { e ->
                                 val select = e.key == Key.DirectionCenter || e.key == Key.Enter || e.key == Key.NumPadEnter
@@ -177,7 +243,8 @@ private fun TvVideoRow(
                                     e.type == KeyEventType.KeyDown && e.nativeKeyEvent.repeatCount > 0 -> {
                                         if (!held) {
                                             held = true
-                                            viewModel.openContinueMenu(item)
+                                            if (show != null) viewModel.openActions(show.name, slideshowActions(viewModel, show))
+                                            else viewModel.openContinueMenu(item, playlist)
                                         }
                                         true
                                     }
@@ -189,12 +256,15 @@ private fun TvVideoRow(
                                 }
                             }
                             .tvClickable(shape = MaterialTheme.shapes.medium, focusedScale = 1.06f, borderWidth = 3.dp,
-                                onClick = { viewModel.playContinue(item) })
+                                onClick = {
+                                    if (show != null) viewModel.slideshows.play(show.id)
+                                    else if (playlist) viewModel.playPlaylistItem(item) else viewModel.playContinue(item)
+                                })
                             .clip(MaterialTheme.shapes.medium)
                             .background(MaterialTheme.colorScheme.surfaceVariant)
                     ) {
-                        Icon(Icons.Default.Movie, contentDescription = null, modifier = Modifier.size(40.dp))
-                        continueImage(viewModel, item)?.let { RemoteImage(it, Modifier.fillMaxSize()) }
+                        if (show?.pictures.isNullOrEmpty()) Icon(if (show != null) Icons.Default.Slideshow else if (item.track != null) Icons.Default.MusicNote else Icons.Default.Movie, contentDescription = null, modifier = Modifier.size(40.dp))
+                        if (show != null) SlideshowCollage(viewModel, show) else ContinueImage(viewModel, item, Modifier.fillMaxSize())
                         PlaybackOverlay(item.playback, item.duration, barHeight = 5.dp)
                     }
                     Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -202,6 +272,20 @@ private fun TvVideoRow(
                     listOfNotNull(subtitle, continueNote(item)).forEach {
                         Text(it, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+            // The row's last tile: the whole playlist, to reorder and remove from (also in a card's menu)
+            if (playlist) item(key = "edit") {
+                Box(contentAlignment = Alignment.Center, modifier = Modifier.width(150.dp).aspectRatio(150f / 146f)
+                    .focusProperties { this.up = up }
+                    .onFocusChanged { if (it.isFocused) { viewModel.lastRow[viewModel.rowsPage] = heading; onFocused(EDIT_TILE) } }
+                    .tvClickable(shape = MaterialTheme.shapes.medium, focusedScale = 1.06f, borderWidth = 3.dp, onClick = { viewModel.editPlaylist() })
+                    .clip(MaterialTheme.shapes.medium).background(MaterialTheme.colorScheme.surfaceVariant)) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(32.dp))
+                        Text(if (viewModel.playlistPaths.size > items.size) "Edit all ${viewModel.playlistPaths.size}" else "Edit",
+                            style = MaterialTheme.typography.titleSmall)
                     }
                 }
             }
@@ -259,11 +343,19 @@ fun TvResumeDialog(viewModel: MediaViewModel) {
                         androidx.compose.foundation.layout.Spacer(Modifier.width(8.dp))
                         Text(card.jumpLabel)
                     }
+                    if (!viewModel.choiceOnPlaylist) TvChoiceButton(playlistAction(viewModel, card.path),
+                        if (card.path in viewModel.playlistPaths) Icons.Default.PlaylistRemove else Icons.AutoMirrored.Filled.PlaylistAdd) { viewModel.chooseResume(null) }
+                    TvChoiceButton(slideshowAction(viewModel, card.path, title), Icons.Default.Slideshow) { viewModel.chooseResume(null) }
                     androidx.tv.material3.Button(shape = tvButtonShape(), colors = tvButtonColors(), onClick = { viewModel.removeChoice() }, modifier = Modifier.fillMaxWidth()) {
                         Icon(androidx.compose.material.icons.Icons.Default.Close, contentDescription = null)
                         androidx.compose.foundation.layout.Spacer(Modifier.width(8.dp))
-                        Text(if (card.addedAt != null) "Remove from Recently Added" else "Remove from Continue Watching")
+                        Text(when {
+                            viewModel.choiceOnPlaylist -> "Remove from My Playlist"
+                            card.addedAt != null -> "Remove from Recently Added"
+                            else -> "Remove from Continue Watching"
+                        })
                     }
+                    if (viewModel.choiceOnPlaylist) TvChoiceButton(MenuAction("Edit My Playlist") { viewModel.editPlaylist() }, Icons.Default.Edit) { viewModel.chooseResume(null) }
                 }
             }
         }
@@ -271,6 +363,16 @@ fun TvResumeDialog(viewModel: MediaViewModel) {
     androidx.compose.runtime.LaunchedEffect(item.path) {
         androidx.compose.runtime.withFrameNanos { }
         runCatching { resumeRequester.requestFocus() }
+    }
+}
+
+/** A button of the card menu: closes the menu, then does its action. */
+@Composable
+private fun TvChoiceButton(action: MenuAction, icon: androidx.compose.ui.graphics.vector.ImageVector, close: () -> Unit) {
+    androidx.tv.material3.Button(shape = tvButtonShape(), colors = tvButtonColors(), onClick = { close(); action.run() }, modifier = Modifier.fillMaxWidth()) {
+        Icon(icon, contentDescription = null)
+        androidx.compose.foundation.layout.Spacer(Modifier.width(8.dp))
+        Text(action.label)
     }
 }
 
@@ -282,5 +384,5 @@ fun TvResumeDialog(viewModel: MediaViewModel) {
 fun continueSettled(viewModel: MediaViewModel, page: Any?): Boolean {
     var waited by remember(page) { mutableStateOf(false) }
     LaunchedEffect(page) { delay(3_000); waited = true }
-    return viewModel.continueReady || viewModel.hasTopRows || waited
+    return viewModel.continueReady || waited
 }

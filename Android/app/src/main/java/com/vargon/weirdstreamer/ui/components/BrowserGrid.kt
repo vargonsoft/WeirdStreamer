@@ -87,6 +87,10 @@ fun BrowserGrid(
     header: (@Composable () -> Unit)? = null,
     // Focuses the header's first item: on a fresh visit it takes focus when it arrives
     headerFocus: FocusRequester? = null,
+    // Focus starts on the header: it was there last (back from what one of its cards opened)
+    startInHeader: Boolean = false,
+    // Told when an item takes focus (the header's cards tell for themselves)
+    onItemFocused: () -> Unit = {},
     onVisibleItemsChanged: (List<FileItem>) -> Unit,
     itemContent: @Composable (FileItem, Modifier) -> Unit
 ) {
@@ -113,7 +117,9 @@ fun BrowserGrid(
         if (index < 0) return
         val lazyIndex = index + headerCount
         val visible = gridState.layoutInfo.visibleItemsInfo
-        if (visible.none { it.index == lazyIndex }) gridState.scrollToItem(lazyIndex)
+        // In the top row, with the rows above it in view as far as they fit (its focus scrolls the rest)
+        if (visible.none { it.index == lazyIndex }) gridState.scrollToItem(if (headerCount > 0 && index < columns) 0 else lazyIndex)
+        if (headerCount > 0 && index < columns && gridState.layoutInfo.visibleItemsInfo.none { it.index == lazyIndex }) gridState.scrollToItem(lazyIndex)
         // Wait for the targeted item to be composed.
         repeat(3) {
             withFrameNanos { }
@@ -169,18 +175,31 @@ fun BrowserGrid(
     // A fresh visit (nothing opened here before), and whether a key was pressed in the grid
     // since: until then the header, when there is one, takes focus as it arrives.
     val freshVisit = remember(folderKey) { initialSelection == null }
+    val hadHeader = remember(folderKey) { header != null } // there from the start, so focus started where it should
     val keyPressed = remember(folderKey) { booleanArrayOf(false) }
     val gridFocused = remember { booleanArrayOf(false) }
 
     // Not keyed on isGridView: the list/grid toggle is on the toolbar, which keeps focus.
     LaunchedEffect(folderKey) {
-        if (takeFocus) initialPath?.let { focusItem(it) }
+        if (!takeFocus) return@LaunchedEffect
+        if (headerFocus != null && headerCount > 0 && (freshVisit || startInHeader)) {
+            repeat(3) {
+                withFrameNanos { }
+                if (headerFocus.tryFocus()) return@LaunchedEffect
+            }
+        }
+        initialPath?.let { focusItem(it) }
     }
     // The header (Continue Watching) usually arrives just after the items. On a fresh visit its
     // first item takes focus (the grid's first item had it, and the header would push it off
     // screen); otherwise, while focus is in the top row, the header shows whole above it.
     LaunchedEffect(folderKey, headerCount) {
-        if (headerCount == 0) return@LaunchedEffect
+        if (headerCount == 0) {
+            // The rows went as they were reloaded, and focus with them
+            if (hadHeader && focusedIndex[0] == -1 && takeFocus) { withFrameNanos { }; if (!gridFocused[0]) initialPath?.let { focusItem(it) } }
+            return@LaunchedEffect
+        }
+        if (hadHeader) return@LaunchedEffect
         withFrameNanos { }
         if (headerFocus != null && takeFocus && freshVisit && !keyPressed[0] && gridFocused[0]) {
             gridState.scrollToItem(0)
@@ -280,6 +299,7 @@ fun BrowserGrid(
                     .onFocusChanged {
                         if (!it.hasFocus) return@onFocusChanged
                         focusedIndex[0] = index
+                        onItemFocused()
                         // In the top row, show as much of the header above it as fits with the
                         // item still whole (after the scroll that brings the item into view).
                         // Scrolling to the very top can push the item off the bottom when the

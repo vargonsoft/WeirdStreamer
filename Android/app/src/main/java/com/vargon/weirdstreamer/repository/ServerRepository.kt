@@ -140,9 +140,13 @@ class ServerRepository(
     }
 
     /** A video's intro and credits (by its library path), or null when the server can't say. */
-    suspend fun segments(originalPath: String): MediaSegments? = withContext(Dispatchers.IO) {
-        runCatching { apiService.getSegments(encode(originalPath)).body() }.getOrNull()
+    /** [playlist]: played from My Playlist, whose next entry is then the reply's next. */
+    suspend fun segments(originalPath: String, playlist: Boolean = false): MediaSegments? = withContext(Dispatchers.IO) {
+        runCatching { apiService.getSegments(encode(originalPath), if (playlist) 1 else null).body() }.getOrNull()
     }
+
+    /** A client path as requests send it. */
+    fun encoded(originalPath: String): String = encode(originalPath)
 
     /** The [count] episodes after a video (by its library path), in order; none for a movie or the last episode. */
     suspend fun upcoming(originalPath: String, count: Int): List<ContinueItem> = withContext(Dispatchers.IO) {
@@ -268,7 +272,7 @@ class ServerRepository(
         name = item.name,
         path = getStreamUrl(item.path),
         isDirectory = false,
-        type = "video",
+        type = if (item.track != null) "audio" else "video",
         size = item.size,
         thumbnailUrl = absoluteUrl(item.thumbnailUrl),
         duration = item.duration,
