@@ -195,12 +195,14 @@ fun LibraryScreen(viewModel: MediaViewModel, toolbarFocusRequester: FocusRequest
             fun keyAt(position: Int): Any =
                 if (position < listing.titles.size) listing.titles[position].let { "${it.kind}:${it.tmdbId}" }
                 else "file:${listing.unmatched[position - listing.titles.size].path}"
-            val focusedPosition = remember(listing.libraryId) { intArrayOf(0) }
+            val focusedPosition = remember(listing.libraryId) { mutableIntStateOf(0) } // -1 on the rows above the posters
             var barFocused by remember { mutableStateOf(false) }
             var barLetter by remember(listing.libraryId) { mutableIntStateOf(0) }
             val scrollBefore = remember(listing.libraryId) { intArrayOf(0, 0) }
-            val topLetter by remember(letters, continueCount) {
+            // The focused title's letter, or with focus above the posters the one at the top of the screen
+            val shownLetter by remember(letters, continueCount, focusedPosition) {
                 derivedStateOf {
+                    if (focusedPosition.intValue >= 0) return@derivedStateOf letters.entryFor(focusedPosition.intValue)
                     val first = gridState.firstVisibleItemIndex - continueCount
                     letters.entryFor(if (first > listing.titles.size) first - 1 else first.coerceAtLeast(0))
                 }
@@ -213,7 +215,7 @@ fun LibraryScreen(viewModel: MediaViewModel, toolbarFocusRequester: FocusRequest
              * other tile of it. Off the posters (the rows above them), it's left to Compose.
              */
             fun moveVertically(rows: Int): Boolean {
-                val from = focusedPosition[0]
+                val from = focusedPosition.intValue
                 if (from < 0) return false
                 val titles = listing.titles.size
                 val inTitles = from < titles
@@ -287,7 +289,7 @@ fun LibraryScreen(viewModel: MediaViewModel, toolbarFocusRequester: FocusRequest
                             }
                         }
                         // While these rows have focus, Up and Down are theirs (moveVertically).
-                        Box(Modifier.onFocusChanged { if (it.hasFocus) focusedPosition[0] = -1 }) {
+                        Box(Modifier.onFocusChanged { if (it.hasFocus) focusedPosition.intValue = -1 }) {
                             TvContinueRow(viewModel, continueRequester, bottomRequester, up = toolbarFocusRequester,
                                 onDown = { firstRequester.tryFocus() }, startRequester = startRequester)
                         }
@@ -311,7 +313,7 @@ fun LibraryScreen(viewModel: MediaViewModel, toolbarFocusRequester: FocusRequest
                         modifier = Modifier
                             .gridEdges(index, toolbarFocusRequester, firstRow = !hasContinue,
                                 last = listing.titles.lastIndex, bar = barRequester.takeIf { showBar })
-                            .onFocusChanged { if (it.hasFocus) { focusedPosition[0] = index; viewModel.lastRow.remove(viewModel.rowsPage) } }
+                            .onFocusChanged { if (it.hasFocus) { focusedPosition.intValue = index; viewModel.lastRow.remove(viewModel.rowsPage) } }
                             .registered(key, requesters)
                             .then(if (index == 0) Modifier.focusRequester(firstRequester) else Modifier)
                             .then(if (key == returnTo?.titleKey) Modifier.focusRequester(lastRequester) else Modifier),
@@ -342,7 +344,7 @@ fun LibraryScreen(viewModel: MediaViewModel, toolbarFocusRequester: FocusRequest
                             modifier = Modifier
                                 .gridEdges(index, toolbarFocusRequester, firstRow = listing.titles.isEmpty() && !hasContinue,
                                     last = listing.unmatched.lastIndex, bar = barRequester.takeIf { showBar })
-                                .onFocusChanged { if (it.hasFocus) { focusedPosition[0] = listing.titles.size + index; viewModel.lastRow.remove(viewModel.rowsPage) } }
+                                .onFocusChanged { if (it.hasFocus) { focusedPosition.intValue = listing.titles.size + index; viewModel.lastRow.remove(viewModel.rowsPage) } }
                                 .registered("file:${f.path}", requesters)
                                 .then(if (listing.titles.isEmpty() && index == 0) Modifier.focusRequester(firstRequester) else Modifier)
                                 .then(if ("file:${f.path}" == returnTo?.titleKey) Modifier.focusRequester(lastRequester) else Modifier),
@@ -361,20 +363,19 @@ fun LibraryScreen(viewModel: MediaViewModel, toolbarFocusRequester: FocusRequest
             if (showBar) {
                 TvIndexBar(
                     entries = letters,
-                    current = if (barFocused) barLetter else topLetter,
+                    current = if (barFocused) barLetter else shownLetter,
                     focusRequester = barRequester,
                     onFocused = {
                         barFocused = true
                         scrollBefore[0] = gridState.firstVisibleItemIndex
                         scrollBefore[1] = gridState.firstVisibleItemScrollOffset
-                        barLetter = letters.entryFor(focusedPosition[0].coerceAtLeast(0))
+                        barLetter = letters.entryFor(focusedPosition.intValue.coerceAtLeast(0))
                     },
                     onMove = { i ->
                         barLetter = i
                         scope.launch { gridState.scrollToItem(lazyIndex(letters[i].position)) }
                     },
                     onPick = { i ->
-                        barFocused = false
                         val key = keyAt(letters[i].position)
                         scope.launch {
                             if (requesters[key] == null) gridState.scrollToItem(lazyIndex(letters[i].position))
@@ -383,8 +384,8 @@ fun LibraryScreen(viewModel: MediaViewModel, toolbarFocusRequester: FocusRequest
                         }
                     },
                     onLeave = {
-                        barFocused = false
-                        val key = keyAt(focusedPosition[0].coerceAtLeast(0))
+                        // Back to the card it came from in the rows above, or the title
+                        val key = if (focusedPosition.intValue < 0 && hasContinue) CONTINUE_START else keyAt(focusedPosition.intValue.coerceAtLeast(0))
                         scope.launch {
                             gridState.scrollToItem(scrollBefore[0], scrollBefore[1])
                             awaitFrame()

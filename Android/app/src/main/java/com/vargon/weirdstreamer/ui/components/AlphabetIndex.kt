@@ -99,7 +99,7 @@ internal val TV_INDEX_BAR_WIDTH = 32.dp
  * The TV's A–Z bar, down the right side of a grid or list. Right from an item focuses it, on the
  * letter that item is under; Up and Down move between letters ([onMove] scrolls there as it goes,
  * with a popup letter beside the bar). OK goes to that letter's first item ([onPick]); Left and Back
- * return to the item focus came from ([onLeave]). Unfocused, it marks the letter at the top of the screen ([current]).
+ * return to the item or card focus came from ([onLeave]). Unfocused, it marks the focused item's letter ([current]).
  */
 @Composable
 fun TvIndexBar(

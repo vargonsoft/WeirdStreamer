@@ -1160,7 +1160,7 @@ class MediaViewModel(application: Application) : AndroidViewModel(application) {
     private var rowsAsked = 0
 
     /** TV: the row whose card was last focused on each page, if focus was on the rows and not below them. */
-    val lastRow = HashMap<String, String>()
+    val lastRow = androidx.compose.runtime.mutableStateMapOf<String, String>()
 
     fun loadContinueWatching() {
         // A library's own page (Library view, or its top folder) shows its own library's; the

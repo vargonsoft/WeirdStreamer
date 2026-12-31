@@ -22,6 +22,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -100,10 +101,10 @@ fun BrowserGrid(
     val scope = rememberCoroutineScope()
     val currentItems by rememberUpdatedState(items)
 
-    // Requesters of the currently composed items, by path. Plain (non-state) bookkeeping, so
-    // focus moves never trigger recomposition.
+    // Requesters of the currently composed items, by path. The focused item's index (-1 on the header) is
+    // read only by callbacks and the bar's letter, so focus moves recompose nothing until that changes.
     val requesters = remember(folderKey) { HashMap<String, FocusRequester>() }
-    val focusedIndex = remember(folderKey) { intArrayOf(-1) }
+    val focusedIndex = remember(folderKey) { mutableIntStateOf(-1) }
     val initialPath = remember(folderKey) {
         items.firstOrNull { it.path == initialSelection || it.name == initialSelection }?.path
             ?: items.firstOrNull()?.path
@@ -135,7 +136,7 @@ fun BrowserGrid(
      */
     fun moveVertically(rows: Int): Boolean {
         val list = currentItems
-        val from = focusedIndex[0]
+        val from = focusedIndex.intValue
         if (from !in list.indices) return false
         var target = from + rows * columns
         if (target < 0) {
@@ -196,7 +197,7 @@ fun BrowserGrid(
     LaunchedEffect(folderKey, headerCount) {
         if (headerCount == 0) {
             // The rows went as they were reloaded, and focus with them
-            if (hadHeader && focusedIndex[0] == -1 && takeFocus) { withFrameNanos { }; if (!gridFocused[0]) initialPath?.let { focusItem(it) } }
+            if (hadHeader && focusedIndex.intValue == -1 && takeFocus) { withFrameNanos { }; if (!gridFocused[0]) initialPath?.let { focusItem(it) } }
             return@LaunchedEffect
         }
         if (hadHeader) return@LaunchedEffect
@@ -206,7 +207,7 @@ fun BrowserGrid(
             withFrameNanos { }
             if (runCatching { headerFocus.requestFocus() }.getOrDefault(false)) return@LaunchedEffect
         }
-        if (focusedIndex[0] in 0 until columns) gridState.scrollToItem(0)
+        if (focusedIndex.intValue in 0 until columns) gridState.scrollToItem(0)
     }
 
     LaunchedEffect(gridState, columns) {
@@ -238,9 +239,11 @@ fun BrowserGrid(
     var barFocused by remember { mutableStateOf(false) }
     var barLetter by remember(folderKey) { mutableStateOf(0) }
     val scrollBefore = remember(folderKey) { intArrayOf(0, 0) }
-    // Unfocused, the bar marks the letter at the top of the screen.
-    val topLetter by remember(letters, headerCount) {
-        derivedStateOf { letters.entryFor((gridState.firstVisibleItemIndex - headerCount).coerceAtLeast(0)) }
+    // Unfocused, the bar marks the focused item's letter, or with focus above the items the one at the top of the screen.
+    val shownLetter by remember(letters, headerCount, focusedIndex) {
+        derivedStateOf {
+            letters.entryFor(focusedIndex.intValue.takeIf { it >= 0 } ?: (gridState.firstVisibleItemIndex - headerCount).coerceAtLeast(0))
+        }
     }
 
     // Moving along a row to a tile already fully on screen doesn't scroll. The TV's own scrolling
@@ -282,7 +285,7 @@ fun BrowserGrid(
             if (header != null) {
                 item(key = GRID_HEADER, span = { GridItemSpan(maxLineSpan) }, contentType = GRID_HEADER) {
                     // While the header has focus, row-by-row moves are its own (Down leaves it).
-                    Box(Modifier.onFocusChanged { if (it.hasFocus) focusedIndex[0] = -1 }) { header() }
+                    Box(Modifier.onFocusChanged { if (it.hasFocus) focusedIndex.intValue = -1 }) { header() }
                 }
             }
             itemsIndexed(
@@ -299,7 +302,7 @@ fun BrowserGrid(
                     .focusRequester(requester)
                     .onFocusChanged {
                         if (!it.hasFocus) return@onFocusChanged
-                        focusedIndex[0] = index
+                        focusedIndex.intValue = index
                         onItemFocused()
                         // In the top row, show as much of the header above it as fits with the
                         // item still whole (after the scroll that brings the item into view).
@@ -342,27 +345,30 @@ fun BrowserGrid(
         if (showBar) {
             TvIndexBar(
                 entries = letters,
-                current = if (barFocused) barLetter else topLetter,
+                current = if (barFocused) barLetter else shownLetter,
                 focusRequester = barRequester,
                 onFocused = {
                     barFocused = true
                     scrollBefore[0] = gridState.firstVisibleItemIndex
                     scrollBefore[1] = gridState.firstVisibleItemScrollOffset
-                    barLetter = letters.entryFor(focusedIndex[0].coerceAtLeast(0))
+                    barLetter = letters.entryFor(focusedIndex.intValue.coerceAtLeast(0))
                 },
                 onMove = { i ->
                     barLetter = i
                     scope.launch { gridState.scrollToItem(letters[i].position + headerCount) }
                 },
                 onPick = { i ->
-                    barFocused = false
                     scope.launch { focusItem(currentItems[letters[i].position].path) }
                 },
                 onLeave = {
-                    barFocused = false
                     scope.launch {
                         gridState.scrollToItem(scrollBefore[0], scrollBefore[1])
-                        currentItems.getOrNull(focusedIndex[0].coerceAtLeast(0))?.let { focusItem(it.path) }
+                        // Back to the header's card it came from, or the item
+                        if (focusedIndex.intValue < 0 && headerFocus != null && headerCount > 0) repeat(3) {
+                            withFrameNanos { }
+                            if (headerFocus.tryFocus()) return@launch
+                        }
+                        currentItems.getOrNull(focusedIndex.intValue.coerceAtLeast(0))?.let { focusItem(it.path) }
                     }
                 },
                 modifier = Modifier
