@@ -1,6 +1,9 @@
 package com.vargon.weirdstreamer.ui.components
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.BringIntoViewSpec
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.key
@@ -32,6 +35,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -51,6 +55,7 @@ import com.vargon.weirdstreamer.api.models.CreditInfo
  * biography beside them, their titles in this library as posters (OK opens one), then their
  * filmography as rows (those in the library open too). Back closes it.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun TvPersonDialog(viewModel: MediaViewModel, cast: CreditInfo, scenes: PersonScenes? = null, onDismiss: () -> Unit) {
     val (person, error) = rememberPerson(viewModel, cast.tmdbId, scenes?.libraryId)
@@ -58,9 +63,35 @@ fun TvPersonDialog(viewModel: MediaViewModel, cast: CreditInfo, scenes: PersonSc
     val starts = scenes?.starts.orEmpty()
     val opens = scenes?.libraryId == null || scenes.openTitle != null
     val first = remember { FocusRequester() }
+    // The scene and the poster last focused, which Up from below goes back to. The list scrolls a row away
+    // once focus is below it, and Up alone can't reach a row that isn't there: goUp brings it back first.
+    val sceneFocus = remember { FocusRequester() }
+    val posterFocus = remember { FocusRequester() }
+    var scene by remember { mutableStateOf(0) }
+    var poster by remember { mutableStateOf(0) }
+    val sceneRow = androidx.compose.foundation.lazy.rememberLazyListState()
+    val posterRow = androidx.compose.foundation.lazy.rememberLazyListState()
     fun open(kind: String, id: Int) { onDismiss(); scenes?.openTitle?.invoke(kind, id) ?: viewModel.openLibraryTitle(kind, id) }
     val list = androidx.compose.foundation.lazy.rememberLazyListState()
     val scope = androidx.compose.runtime.rememberCoroutineScope()
+    // With focus on the scenes or posters, the list scrolls to their heading (below). The scroll that brings
+    // what's focused into view would stop that one partway, the heading out of sight: it leaves these rows alone.
+    val intoView = LocalBringIntoViewSpec.current
+    val onRow = remember { BooleanArray(2) } // focus is on the scenes, on the posters
+    val listIntoView = remember(intoView) {
+        object : BringIntoViewSpec {
+            override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float) =
+                if (onRow[0] || onRow[1]) 0f else intoView.calculateScrollDistance(offset, size, containerSize)
+        }
+    }
+    val postersAt = if (starts.isEmpty()) 0 else 2
+    fun goUp(item: Int, focus: FocusRequester) {
+        scope.launch {
+            list.scrollToItem(item)
+            kotlinx.coroutines.android.awaitFrame()
+            runCatching { focus.requestFocus() }
+        }
+    }
     LaunchedEffect(person != null) {
         if (person == null) return@LaunchedEffect
         runCatching { first.requestFocus() }
@@ -85,43 +116,50 @@ fun TvPersonDialog(viewModel: MediaViewModel, cast: CreditInfo, scenes: PersonSc
             }
         }
         val p = person ?: return@TvDialogFrame
+        CompositionLocalProvider(LocalBringIntoViewSpec provides listIntoView) {
         LazyColumn(Modifier.heightIn(max = 520.dp), state = list) {
             if (scenes != null && starts.isNotEmpty()) {
                 item(key = "scenes-head") { TvSectionTitle("${scenes.heading} (${starts.size})") }
-                item(key = "scenes") {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp),
+                item(key = "scenes") { CompositionLocalProvider(LocalBringIntoViewSpec provides intoView) {
+                    LazyRow(state = sceneRow, horizontalArrangement = Arrangement.spacedBy(10.dp),
                         contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = FocusBleed, vertical = 8.dp),
                         modifier = Modifier.focusBleed().onFocusChanged {
+                            onRow[0] = it.hasFocus
                             if (it.hasFocus) scope.launch { list.animateScrollToItem(0) }
                         }) {
                         itemsIndexed(starts, key = { _, at -> at }) { i, at ->
                             SceneTile(viewModel, scenes, at, 168, Modifier
                                 .then(if (i == 0) Modifier.focusRequester(first) else Modifier)
+                                .then(if (i == scene) Modifier.focusRequester(sceneFocus) else Modifier)
+                                .onFocusChanged { if (it.isFocused) scene = i }
                                 .tvClickable(shape = RoundedCornerShape(8.dp), focusedScale = 1.05f, borderWidth = 2.dp,
                                     onClick = { onDismiss(); scenes.play(at) }).padding(4.dp)) { Text(it, style = MaterialTheme.typography.labelMedium) }
                         }
                     }
-                }
+                } }
             }
             if (p.inLibrary.isNotEmpty() && opens) {
                 item(key = "lib-head") {
                     TvSectionTitle("In ${viewModel.libraryListing?.libraryName?.takeIf { scenes?.libraryId == null } ?: "this library"} (${p.inLibrary.size})")
                 }
                 item(key = "lib") {
-                    Column {
+                    CompositionLocalProvider(LocalBringIntoViewSpec provides intoView) {
                         // Room around the posters for the focused one's frame (as the cast row); with
                         // focus on them, the list is back at its top, their heading shown
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        LazyRow(state = posterRow, horizontalArrangement = Arrangement.spacedBy(14.dp),
                             contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = FocusBleed, vertical = 10.dp),
                             modifier = Modifier.focusBleed().onFocusChanged {
-                                if (it.hasFocus) scope.launch { list.animateScrollToItem(if (starts.isEmpty()) 0 else 2) }
-                            }) {
+                                onRow[1] = it.hasFocus
+                                if (it.hasFocus) scope.launch { list.animateScrollToItem(postersAt) }
+                            }.then(if (starts.isEmpty()) Modifier else Modifier.onUp { goUp(0, sceneFocus) })) {
                             itemsIndexed(p.inLibrary, key = { _, t -> "${t.kind}:${t.tmdbId}" }) { i, t ->
-                                Box(Modifier.width(120.dp)) {
+                                Box(Modifier.width(120.dp).onFocusChanged { if (it.hasFocus) poster = i }) {
                                     PosterTile(title = t.title, subtitle = listOfNotNull(t.year?.toString(), t.role).joinToString(" · "),
                                         posterUrl = viewModel.serverUrl(t.poster), placeholder = Icons.Default.Movie,
                                         progress = t.progress.toFloat(), watched = t.allWatched,
-                                        modifier = if (i == 0 && starts.isEmpty()) Modifier.focusRequester(first) else Modifier) { open(t.kind, t.tmdbId) }
+                                        modifier = Modifier
+                                            .then(if (i == 0 && starts.isEmpty()) Modifier.focusRequester(first) else Modifier)
+                                            .then(if (i == poster) Modifier.focusRequester(posterFocus) else Modifier)) { open(t.kind, t.tmdbId) }
                                 }
                             }
                         }
@@ -130,14 +168,28 @@ fun TvPersonDialog(viewModel: MediaViewModel, cast: CreditInfo, scenes: PersonSc
             }
             if (p.filmography.isNotEmpty()) {
                 item(key = "films-head") { TvSectionTitle("Filmography (${p.filmography.size})") }
+                val above: (() -> Unit)? = when {
+                    p.inLibrary.isNotEmpty() && opens -> ({ goUp(postersAt, posterFocus) })
+                    starts.isNotEmpty() -> ({ goUp(0, sceneFocus) })
+                    else -> null
+                }
                 itemsIndexed(p.filmography, key = { _, f -> "film:${f.kind}:${f.tmdbId}" }) { i, f ->
-                    TvFilmRow(viewModel, f, focus = if (i == 0 && starts.isEmpty() && (p.inLibrary.isEmpty() || !opens)) first else null) {
+                    TvFilmRow(viewModel, f, focus = if (i == 0 && starts.isEmpty() && (p.inLibrary.isEmpty() || !opens)) first else null,
+                        modifier = if (i == 0 && above != null) Modifier.onUp(above) else Modifier) {
                         if (f.inLibrary && opens) open(f.kind, f.tmdbId)
                     }
                 }
             }
         }
+        }
     }
+}
+
+/** Up runs [go] instead of moving focus by itself. */
+private fun Modifier.onUp(go: () -> Unit) = onPreviewKeyEvent { e ->
+    if (e.key != Key.DirectionUp) return@onPreviewKeyEvent false
+    if (e.type == KeyEventType.KeyDown) go()
+    true
 }
 
 /**
@@ -147,12 +199,12 @@ fun TvPersonDialog(viewModel: MediaViewModel, cast: CreditInfo, scenes: PersonSc
  */
 @Composable
 private fun TvFilmRow(viewModel: MediaViewModel, f: com.vargon.weirdstreamer.api.models.PersonFilm,
-                      focus: FocusRequester?, onClick: () -> Unit) {
+                      focus: FocusRequester?, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val spec = com.vargon.weirdstreamer.ui.theme.WeirdStreamerTheme.spec
     var focused by remember { mutableStateOf(false) }
     val text = if (focused) spec.focusLabel.takeOrElse { Color.Black } else MaterialTheme.colorScheme.onSurface
     Row(
-        Modifier.fillMaxWidth()
+        modifier.fillMaxWidth()
             .then(if (focus != null) Modifier.focusRequester(focus) else Modifier)
             .onFocusChanged { focused = it.isFocused }
             .onPreviewKeyEvent { e ->
