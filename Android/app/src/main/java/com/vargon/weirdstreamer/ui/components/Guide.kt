@@ -953,7 +953,7 @@ fun GuidePlayer(model: GuideModel, streams: SeamlessStreams, modifier: Modifier 
         player.addListener(listener)
         onDispose { player.removeListener(listener) }
     }
-    KeepLostStreams(streams, stream?.original == false) { model.goOnFromServer() }
+    KeepLostStreams(streams, stream?.original == false, again = { model.playerFailed(gone = true) }) { model.goOnFromServer() }
     WatchBandwidth(player, stream != null, smaller = { model.smallerStream() }, onFaster = { model.faster(it) }, streams = streams) {
         model.tooSlow(it)
     }
@@ -1094,7 +1094,7 @@ fun guideStreams(context: Context): SeamlessStreams {
     val connections = StreamConnections()
     val sources = androidx.media3.exoplayer.source.DefaultMediaSourceFactory(context)
         .setServerStreams(connections)
-    return SeamlessStreams(ExoPlayer.Builder(context).setLoadControl(streamLoadControl().build()).setMediaSourceFactory(sources).build(), sources, connections = connections)
+    return SeamlessStreams(ExoPlayer.Builder(context, SteadySoundRenderers(context)).setLoadControl(streamLoadControl().build()).setMediaSourceFactory(sources).build(), sources, connections = connections)
 }
 
 /** A program's time slot, its rating and genres, for the details ("8:00 – 8:30 PM · TV-PG · Comedy"). */

@@ -360,7 +360,7 @@ fun PhoneVideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -
             if (isSmbSource) setDataSourceFactory(SmbDataSourceFactory(viewModel.credentialManager, viewModel.baseContext))
             else if (!isLocal) setServerStreams(connections)
         }
-        SeamlessStreams(ExoPlayer.Builder(context)
+        SeamlessStreams(ExoPlayer.Builder(context, SteadySoundRenderers(context))
             .setMediaSourceFactory(sources)
             .setLoadControl(streamLoadControl().setBackBuffer(KEPT_MS, true).build())
             .build()
@@ -589,7 +589,7 @@ fun PhoneVideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -
     }
 
     // The server lost the stream (it restarted): the same one goes on where what has arrived ends.
-    KeepLostStreams(streams, enableTranscode && !isSmbSource && !isLocal && !isDisc && !switching) {
+    KeepLostStreams(streams, enableTranscode && !isSmbSource && !isLocal && !isDisc && !switching, again = { resumeLostStream() }) {
         val sound = choice?.sound(context) ?: 0
         val copies = choice?.copiesVideo == true
         streams.goOnFromServer(choice, transcodeStartOffset, copies, transcodeModeIndex,

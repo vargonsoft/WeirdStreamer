@@ -345,4 +345,4 @@ fun selectAudioTrack(player: androidx.media3.common.Player, index: Int, serverCo
 }
 
 /** How long the old sound output gets to close before the player starts again with another audio track. */
-private const val OUTPUT_CLOSE_MS = 300L
+internal const val OUTPUT_CLOSE_MS = 300L

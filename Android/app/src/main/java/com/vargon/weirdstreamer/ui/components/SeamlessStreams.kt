@@ -20,6 +20,7 @@ import androidx.media3.exoplayer.source.SinglePeriodTimeline
 import androidx.media3.exoplayer.source.WrappingMediaSource
 import androidx.media3.exoplayer.upstream.Allocator
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
@@ -59,6 +60,7 @@ class SeamlessStreams(val player: ExoPlayer, private val sources: MediaSource.Fa
     private val failed = mutableSetOf<String>() // the streams that can't load any more, by URL
 
     init {
+        HangWatch(player) { again }
         player.addAnalyticsListener(object : AnalyticsListener {
             override fun onLoadError(eventTime: AnalyticsListener.EventTime, loadEventInfo: LoadEventInfo, mediaLoadData: MediaLoadData,
                                      error: java.io.IOException, wasCanceled: Boolean) {
@@ -66,6 +68,9 @@ class SeamlessStreams(val player: ExoPlayer, private val sources: MediaSource.Fa
             }
         })
     }
+
+    /** Plays the server's stream anew from where the player is; null while the file itself plays. */
+    internal var again: (() -> Unit)? = null
 
     /** Whether the rest of the stream playing is lost (the server restarted, or dropped it) while the player still has some. */
     val lost: Boolean get() = pending == null && player.playbackState == androidx.media3.common.Player.STATE_READY &&
@@ -212,9 +217,15 @@ class SeamlessStreams(val player: ExoPlayer, private val sources: MediaSource.Fa
 }
 
 /** While [on], has [goOn] ask for the rest of a stream the server lost as soon as the player finds out, with what it has
- *  still playing; again every 2 seconds until it can (a server restarting takes a few). */
+ *  still playing; again every 2 seconds until it can (a server restarting takes a few). [again] plays it anew from where
+ *  the player is, for one that hangs (HangWatch). */
 @Composable
-fun KeepLostStreams(streams: SeamlessStreams, on: Boolean, goOn: suspend () -> Unit) {
+fun KeepLostStreams(streams: SeamlessStreams, on: Boolean, again: () -> Unit, goOn: suspend () -> Unit) {
+    val anew by rememberUpdatedState(again)
+    DisposableEffect(streams, on) {
+        streams.again = if (on) ({ anew() }) else null
+        onDispose { streams.again = null }
+    }
     val now by rememberUpdatedState(goOn)
     LaunchedEffect(streams, on) {
         while (on) {

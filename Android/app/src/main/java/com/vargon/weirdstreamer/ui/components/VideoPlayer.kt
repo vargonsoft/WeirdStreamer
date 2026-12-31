@@ -167,7 +167,7 @@ fun VideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -> Uni
         } else {
             DefaultMediaSourceFactory(context, KeepingExtractors()).setServerStreams(connections)
         }
-        val made = SeamlessStreams(ExoPlayer.Builder(context).setLoadControl(loadControl).setMediaSourceFactory(sources).build(), sources, keeps = true, connections = connections)
+        val made = SeamlessStreams(ExoPlayer.Builder(context, SteadySoundRenderers(context)).setLoadControl(loadControl).setMediaSourceFactory(sources).build(), sources, keeps = true, connections = connections)
 
         made.player.apply {
             // The server's subtitles are drawn over the video, so the stream's own stay off.
@@ -505,13 +505,6 @@ fun VideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -> Uni
         if (switch.plan != null && switch.plan.track != track) chooseTranscode(switch.mode, switch.beginsMs, track = track)
     }
 
-    // The server lost the stream (it restarted): the same one goes on where what has arrived ends.
-    KeepLostStreams(streams, !isSmbSource && !isDisc && !currentTranscodeMode.isOriginal && !switching) {
-        val sound = choice?.sound(context) ?: 0
-        streams.goOnFromServer(choice, transcodeStartOffset, copiesVideo, selectedTranscodeModeIndex,
-            if (copiesVideo) choice?.fileRate ?: 0 else currentTranscodeMode.takes(sound), sound, { transcodedUrl(it) })
-    }
-
     // A connection that can't keep up: on from here in a size that fits, unless the mode was picked by hand; and back
     // up once it can.
     WatchBandwidth(exoPlayer, viewModel.adjustBandwidth.videos && !isSmbSource && !modeByHand, smaller = {
@@ -652,6 +645,13 @@ fun VideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -> Uni
             streams.play(transcodedUrl(at))
             exoPlayer.prepare()
         }
+    }
+
+    // The server lost the stream (it restarted): the same one goes on where what has arrived ends.
+    KeepLostStreams(streams, !isSmbSource && !isDisc && !currentTranscodeMode.isOriginal && !switching, again = { resumeLostStream() }) {
+        val sound = choice?.sound(context) ?: 0
+        streams.goOnFromServer(choice, transcodeStartOffset, copiesVideo, selectedTranscodeModeIndex,
+            if (copiesVideo) choice?.fileRate ?: 0 else currentTranscodeMode.takes(sound), sound, { transcodedUrl(it) })
     }
 
     // Sync playback state

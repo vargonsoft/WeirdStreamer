@@ -559,6 +559,12 @@ destination that isn't connected, or a failed install, makes it exit non-zero.
     end). The web: the server names its run in `X-Server-Run` (`handlers/run.go`, on progress reports and `/api/guide/now`),
     and a converted stream opened in another run is lost (`streamLost`, `joinLost`), since Chrome only says so once it has
     run dry; the Guide asks every 5 seconds. Not discs.
+- **Sound outputs that hang** (TV and phone, `SoundOutput.kt`): for sound sent as it is over HDMI, ExoPlayer sizes the
+  output by the bitrate and opens another when that changes, so a change of size with another AC-3 bitrate (640k to 192k)
+  did, and that can hang the TV box's sound and picture for good, which looked like a slow connection.
+  `SteadySoundRenderers` leaves the bitrate out, so the output stays (every server-stream player uses it). `HangWatch`:
+  a player that stands still 3 seconds with 4 in hand is stopped and gets a new stream from there
+  (`SeamlessStreams.again`; an original is prepared again in place, which hangs a converted stream).
 - **Unreadable files:** the stream and codecs endpoints first open and read the file
   (`media.CheckReadable`). If they can't (gone: 404; refused by the disk or share, or an I/O
   error: 503), they log `[STREAM] Can't read …` and answer with the reason and
