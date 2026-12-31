@@ -708,7 +708,7 @@ destination that isn't connected, or a failed install, makes it exit non-zero.
     (`subtitleLabels`). `selectSubtitleTrack(index)` sets a `TrackSelectionOverride`, and
     `SubtitleMemory` remembers the choice per video.
   - Audio tracks (files from the server with more than one; a disc's are in its dialog): the
-    toolbar's Audio button (id 9, after Subtitles; the bar opens on its first button, then on the last one used while the player is open) opens `AudioDialog`, the server's tracks named
+    toolbar's Audio button (id 9, after Subtitles; the bar opens on its first button, then on the last one used while the player is open; the first time after a pause, on In this scene when people are listed) opens `AudioDialog`, the server's tracks named
     by `audioLabels`. The choice is `StreamChoice.audioTrack` (the server's index, -1 the default),
     kept per video in `AudioMemory` (`TrackMemory`, like `SubtitleMemory`). The original plays a
     track the device decodes itself (`selectAudioTrack`: a `TrackSelectionOverride` on the

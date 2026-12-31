@@ -224,6 +224,7 @@ fun VideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -> Uni
     // Who's on screen: shown while paused, and the toolbar's In this scene opens them
     val scenes = if (isSmbSource) null else rememberVideoScenes(viewModel, path)?.forDiscTitle(discTitle, discInfo?.mainTitle)
     var showSceneDialog by remember { mutableStateOf(false) }
+    var openedInPause by remember { mutableStateOf(false) } // the toolbar, since the video was paused
     var scenePerson by remember { mutableStateOf<com.vargon.weirdstreamer.api.models.ScenePerson?>(null) }
     val toolbarIds = toolbarButtons(isSmbSource, isDisc, hasAudioChoice, scenes != null)
     // The first button until another is used, and in place of one that's gone (another title of a disc has no scenes)
@@ -320,6 +321,7 @@ fun VideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -> Uni
         }
     }
 
+    LaunchedEffect(isPaused) { if (!isPaused) openedInPause = false }
     var isSeekingSlider by remember { mutableStateOf(false) }
     var playbackPosition by remember(path) { mutableLongStateOf(startAtMs) }
 
@@ -1013,6 +1015,9 @@ fun VideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -> Uni
                             else if (isSeekingSlider) { isSeekingSlider = false; updateInteraction(); true }
                             else if (showControls) { showControls = false; lastControlsHideTime = System.currentTimeMillis(); true }
                             else if (!showControls && !showZoomToolbar && !isZoomMode) {
+                                // The first time after a pause, with people in the scene listed: on them
+                                if (isPaused && !openedInPause && scenes?.at(playbackPosition)?.isNotEmpty() == true) toolbarFocus = SCENE_BUTTON
+                                openedInPause = isPaused
                                 showZoomToolbar = true; isSeekingSlider = false; true
                             }
                             else false
