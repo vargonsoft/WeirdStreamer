@@ -193,6 +193,7 @@ fun VideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -> Uni
     var isBuffering by remember { mutableStateOf(true) }
     var playbackFailed by remember { mutableStateOf(false) }
     var failureReason by remember { mutableStateOf<String?>(null) }
+    KeepsScreensaverAway(viewModel, isPlaying || isBuffering && !isPaused && !playbackFailed)
     var showControls by remember { mutableStateOf(false) }
     var lastInteractionTime by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var lastControlsHideTime by remember { mutableLongStateOf(0L) }

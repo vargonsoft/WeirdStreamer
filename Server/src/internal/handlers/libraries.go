@@ -121,6 +121,7 @@ type libraryBody struct {
 	ShowInGuide          string                 `json:"showInGuide"`
 	GuideFiller          bool                   `json:"guideFiller"`
 	RecognizeActors      bool                   `json:"recognizeActors"`
+	ShowInScreensaver    bool                   `json:"showInScreensaver"`
 }
 
 func (b libraryBody) into(p *config.MediaPath) error {
@@ -141,6 +142,7 @@ func (b libraryBody) into(p *config.MediaPath) error {
 	p.ContinueWatchingMode, p.ShowNewAdditions = b.ContinueWatchingMode, b.ShowNewAdditions
 	p.ShowInGuide, p.GuideFiller = b.ShowInGuide, b.GuideFiller
 	p.RecognizeActors = b.RecognizeActors && p.TMDB()
+	p.ShowInScreensaver = b.ShowInScreensaver
 	return nil
 }
 

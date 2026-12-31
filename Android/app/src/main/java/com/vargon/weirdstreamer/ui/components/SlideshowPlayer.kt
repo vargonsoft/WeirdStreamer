@@ -164,6 +164,7 @@ fun SlideshowScreen(viewModel: MediaViewModel, isTv: Boolean) {
         }
     }
     LaunchedEffect(paused) { player.playWhenReady = !paused }
+    KeepsScreensaverAway(viewModel, !paused)
 
     // A photo's time, which stands still while paused
     var left by remember(turn) { mutableLongStateOf((image?.seconds?.takeIf { it > 0 } ?: show.defaultSeconds).coerceAtLeast(1) * 1000L) }

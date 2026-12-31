@@ -1293,6 +1293,7 @@ struct PlayerView: View {
             playback.onFinished = {
                 if !playback.playNext(model) { model.playing = nil }
             }
+            Screensaver.shared.video = playback
             await playback.start(model: model)
         }
         .task(id: lastInteraction) {

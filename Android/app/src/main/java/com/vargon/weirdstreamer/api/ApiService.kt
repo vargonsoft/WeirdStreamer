@@ -319,6 +319,9 @@ interface ApiService {
     @GET("/api/media/segments")
     suspend fun getSegments(@Query("path") path: String, @Query("playlist") playlist: Int? = null): Response<MediaSegments>
 
+    @GET("/api/screensaver")
+    suspend fun getScreensaver(@Query("skip") skip: String): Response<com.vargon.weirdstreamer.api.models.ScreensaverReply>
+
     @GET("/api/media/scenes")
     suspend fun getScenes(@Query("path") path: String): Response<com.vargon.weirdstreamer.api.models.VideoScenes>
 

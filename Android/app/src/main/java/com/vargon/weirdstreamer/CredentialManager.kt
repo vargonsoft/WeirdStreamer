@@ -179,6 +179,20 @@ class CredentialManager(context: Context) {
 
     fun getThemeVolume(): String = sharedPreferences.getString("theme_volume", null) ?: "medium"
 
+    // The screensaver (Screensaver.kt): its minutes (0 off; null not chosen), and the libraries left out of it
+    fun setScreensaverMinutes(minutes: Int) {
+        sharedPreferences.edit().putInt("screensaver_minutes", minutes).apply()
+    }
+
+    fun getScreensaverMinutes(): Int? = sharedPreferences.getInt("screensaver_minutes", -1).takeIf { it >= 0 }
+
+    fun setScreensaverSkipped(ids: Set<String>) {
+        sharedPreferences.edit().putString("screensaver_skipped", ids.joinToString(",")).apply()
+    }
+
+    fun getScreensaverSkipped(): Set<String> =
+        sharedPreferences.getString("screensaver_skipped", null).orEmpty().split(",").filter { it.isNotEmpty() }.toSet()
+
     fun saveLastPath(path: String) {
         sharedPreferences.edit().putString("last_path", path).apply()
     }

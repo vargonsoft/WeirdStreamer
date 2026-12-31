@@ -12,6 +12,7 @@ window.playFolderAudio = playFolderAudio;
 window.playPlaylistSongs = (tracks, lib, then) => { playTracks(tracks, 0, { lib }); player.then = then; };
 window.musicAlbumRow = (lib, heading, albums) => albumRow(lib, heading, albums);
 window.musicTrackUrl = (t, start) => trackUrl(t, start); // the Guide's music channels
+window.musicPlaying = () => player.queue.length > 0 && !audioEl().paused;
 window.pauseMusicPlayer = () => { if (player.queue.length && !audioEl().paused) togglePlayback(); };
 
 // ---------------------------------------------------------------------------------------------

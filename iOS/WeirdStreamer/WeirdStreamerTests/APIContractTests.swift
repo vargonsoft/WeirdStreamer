@@ -36,8 +36,8 @@ struct APIContractTests {
         #expect(l.groups == ["family", "night"])
 
         let body = LibrarySave(id: "", name: "Films", paths: [LibraryFolder(path: "/m"), LibraryFolder(path: "/n/New", asFolder: true)], type: "movie", groups: ["family"],
-                               continueWatchingMode: "on", showNewAdditions: "off", showInGuide: "", guideFiller: false, recognizeActors: true)
-        #expect(try json(body) == #"{"continueWatchingMode":"on","groups":["family"],"guideFiller":false,"id":"","name":"Films","paths":[{"asFolder":false,"name":"","path":"\/m"},{"asFolder":true,"name":"","path":"\/n\/New"}],"recognizeActors":true,"showInGuide":"","showNewAdditions":"off","type":"movie"}"#)
+                               continueWatchingMode: "on", showNewAdditions: "off", showInGuide: "", guideFiller: false, recognizeActors: true, showInScreensaver: true)
+        #expect(try json(body) == #"{"continueWatchingMode":"on","groups":["family"],"guideFiller":false,"id":"","name":"Films","paths":[{"asFolder":false,"name":"","path":"\/m"},{"asFolder":true,"name":"","path":"\/n\/New"}],"recognizeActors":true,"showInGuide":"","showInScreensaver":true,"showNewAdditions":"off","type":"movie"}"#)
     }
 
     /// Who's on screen: the reply, and the people around a moment (the preview frames are 10 seconds apart).
@@ -49,6 +49,29 @@ struct APIContractTests {
         #expect(t.extraGroups.map(\.name) == ["", "Focus Point"] && t.extraGroups[1].files.count == 2)
         let md = try decode(ContinueMetadata.self, #"{"kind":"movie","tmdb_id":1,"title":"Making Armor","show_title":"Alien","extra":true}"#)
         #expect(md.playerTitle == "Making Armor · Alien")
+    }
+
+    /// The screensaver's pictures, and that a picture always covers the screen (a small one stays on it).
+    @Test func screensaver() throws {
+        let r = try decode(ScreensaverReply.self, """
+        {"libraries":[{"id":"m1","name":"Movies"}],"pictures":[{"title":"Alien","year":1979,"image":"/artwork/movie/1/backdrop.jpg?v=1"},
+         {"title":"Clip","image":"/thumbnails/a.jpg","small":true}]}
+        """)
+        #expect(r.libraries == [ScreensaverLibrary(id: "m1", name: "Movies")] && r.pictures[0].year == 1979 && r.pictures[1].small == true)
+        for screen in [CGSize(width: 390, height: 844), CGSize(width: 844, height: 390)] {
+            for image in [CGSize(width: 1280, height: 720), CGSize(width: 3000, height: 4000), CGSize(width: 9000, height: 1500)] {
+                for turn in 0..<4 {
+                    let d = Drift(image, on: screen, small: false, turn: turn)
+                    for p in [d.from, d.to] {
+                        #expect(p.x <= 0.01 && p.y <= 0.01 && p.x + d.size.width >= screen.width - 0.01 && p.y + d.size.height >= screen.height - 0.01)
+                    }
+                    let s = Drift(image, on: screen, small: true, turn: turn)
+                    for p in [s.from, s.to] {
+                        #expect(p.x >= 0 && p.y >= 0 && p.x + s.size.width <= screen.width && p.y + s.size.height <= screen.height)
+                    }
+                }
+            }
+        }
     }
 
     @Test func scenes() throws {

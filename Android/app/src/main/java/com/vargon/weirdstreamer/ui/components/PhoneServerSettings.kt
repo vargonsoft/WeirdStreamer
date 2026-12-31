@@ -246,6 +246,7 @@ fun ServerSettingsTab(server: ServerRepository, onPlay: (path: String, name: Str
                             Text(if (l.typed) "In Typed channels" else optionLabel(libraryRowModes, l.showInGuide.ifEmpty { "off" }), style = MaterialTheme.typography.bodyMedium)
                         }
                         if (l.recognizeActors) LibrarySummaryRow("Recognize Actors") { Text("On", style = MaterialTheme.typography.bodyMedium) }
+                        if (l.showInScreensaver) LibrarySummaryRow("Screensaver") { Text("On", style = MaterialTheme.typography.bodyMedium) }
                         if (l.guideFiller) LibrarySummaryRow("Guide Filler") { Text("On", style = MaterialTheme.typography.bodyMedium) }
                     }
                 }
@@ -1175,6 +1176,13 @@ private fun PhoneLibraryDialog(libs: LibrariesModel, e: LibraryEdit, groupNames:
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Switch(checked = e.guideFiller, onCheckedChange = { e.guideFiller = it })
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Show in screensaver")
+                        Text(SCREENSAVER_LIBRARY_NOTE, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Switch(checked = e.showInScreensaver, onCheckedChange = { e.showInScreensaver = it })
                 }
                 if (e.hasCast) Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {

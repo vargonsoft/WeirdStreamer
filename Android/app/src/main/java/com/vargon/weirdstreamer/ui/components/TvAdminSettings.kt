@@ -610,6 +610,10 @@ private fun TvLibraryDialog(libs: LibrariesModel, e: LibraryEdit, groupNames: Li
             e.guideFiller = !e.guideFiller; libs.saveSoon(e)
         }
         TvNote("Use for Guide Filler: videos of 15 minutes or less from this library fill gaps between Guide programs.")
+        TvValueRow("Show in screensaver", if (e.showInScreensaver) "On" else "Off", onStep = { e.showInScreensaver = !e.showInScreensaver; libs.saveSoon(e) }) {
+            e.showInScreensaver = !e.showInScreensaver; libs.saveSoon(e)
+        }
+        TvNote("Show in screensaver: $SCREENSAVER_LIBRARY_NOTE")
         if (e.hasCast) {
             if (libs.facesReady || e.recognizeActors)
                 TvValueRow("Recognize actors", if (e.recognizeActors) "On" else "Off", onStep = { e.recognizeActors = !e.recognizeActors; libs.saveSoon(e) }) {

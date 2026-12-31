@@ -419,6 +419,8 @@
                         <p class="settings-hint">Kept in this browser.</p>
                         <label class="settings-check"><input type="checkbox" id="rewind-on-resume"> Rewind 5 seconds when resuming</label>
                         <label class="settings-check theme-volume-row" title="Videos that keep stopping to load switch to a smaller size">Automatically adjust for low bandwidth <select id="adjust-bandwidth" class="settings-input"><option value="off">Off</option><option value="videos">Videos only</option><option value="guide">Guide only</option><option value="both">Guide and videos</option></select></label>
+                        <label class="settings-check theme-volume-row" title="Shows library pictures after this long without a key or the mouse, when nothing is playing">Screensaver <select id="screensaver-minutes" class="settings-input"></select></label>
+                        <div id="screensaver-libraries" class="settings-hint screensaver-libraries"></div>
                         <label class="settings-check"><input type="checkbox" id="theme-music"> Play theme music on title pages</label>
                         <label class="settings-check" title="Shows the Guide plays to the end while you're on that channel are marked watched"><input type="checkbox" id="guide-marks-watched"> Mark Guide shows watched when they play to the end</label>
                         <label class="settings-check theme-volume-row">Theme music volume <select id="theme-volume" class="settings-input"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label>
@@ -620,6 +622,8 @@
                 </div>
                 <span class="library-label">Guide filler</span>
                 <label class="library-check"><input type="checkbox" id="library-filler"> Use videos of 15 minutes or less from this library as filler between Guide programs</label>
+                <span class="library-label">Screensaver</span>
+                <label class="library-check"><input type="checkbox" id="library-screensaver"> Show in screensaver: devices’ screensavers may show its pictures, to accounts that can open it</label>
                 <span class="library-label library-top">Actors</span>
                 <div>
                     <label class="library-check"><input type="checkbox" id="library-actors"> Recognize the cast in this library’s preview frames, to show who’s in a scene</label>
@@ -668,5 +672,6 @@
     <script src="js/slideshows.js"></script>
     <script src="js/guide.js"></script>
     <script src="js/music.js"></script>
+    <script src="js/screensaver.js"></script>
 </body>
 </html>

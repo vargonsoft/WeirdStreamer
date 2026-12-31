@@ -145,6 +145,11 @@ class ServerRepository(
         runCatching { apiService.getSegments(encode(originalPath), if (playlist) 1 else null).body() }.getOrNull()
     }
 
+    /** Pictures for the screensaver, but not from the libraries of [skip]; null when the server can't say. */
+    suspend fun screensaver(skip: Set<String>): com.vargon.weirdstreamer.api.models.ScreensaverReply? = withContext(Dispatchers.IO) {
+        runCatching { apiService.getScreensaver(skip.joinToString(",")).body() }.getOrNull()
+    }
+
     /** Who's on screen when in a video, or null. */
     suspend fun scenes(originalPath: String): com.vargon.weirdstreamer.api.models.VideoScenes? = withContext(Dispatchers.IO) {
         runCatching { apiService.getScenes(encode(originalPath)).body() }.getOrNull()

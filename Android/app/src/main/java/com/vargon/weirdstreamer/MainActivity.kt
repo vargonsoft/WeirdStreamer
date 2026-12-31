@@ -59,6 +59,16 @@ class MainActivity : ComponentActivity() {
     // Back from the background (another app, home, the TV's screensaver or standby): refresh what's shown.
     private var stopped = false
 
+    // Every key and touch counts for the screensaver, and the one that ends it goes no further.
+    override fun dispatchKeyEvent(event: android.view.KeyEvent) = viewModel.screensaver.onKey(event) || super.dispatchKeyEvent(event)
+
+    override fun dispatchTouchEvent(event: android.view.MotionEvent) = viewModel.screensaver.onTouch(event) || super.dispatchTouchEvent(event)
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        viewModel.screensaver.onFocus(hasFocus)
+    }
+
     override fun onStop() {
         super.onStop()
         stopped = true
@@ -101,8 +111,11 @@ class MainActivity : ComponentActivity() {
 
         // Keep screen on when viewing media
         val isViewingMedia = selectedVideo != null || selectedImage != null || selectedPdf != null || viewModel.guideOpen != null || viewModel.slideshows.playing != null
-        DisposableEffect(isViewingMedia) {
-            if (isViewingMedia) {
+        // The screensaver keeps it on to run, and once it has run its time leaves the screen to the device.
+        val saver = viewModel.screensaver
+        val keepOn = (isViewingMedia || saver.keepsAwake()) && !saver.rested
+        DisposableEffect(keepOn) {
+            if (keepOn) {
                 window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             } else {
                 window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -211,5 +224,6 @@ class MainActivity : ComponentActivity() {
                 .background(cover.copy(alpha = 1f)))
         }
         if (isTv) TvPinPrompt(viewModel) else PhonePinPrompt(viewModel)
+        Screensaver(viewModel, isTv, reload = showSettings)
     }
 }

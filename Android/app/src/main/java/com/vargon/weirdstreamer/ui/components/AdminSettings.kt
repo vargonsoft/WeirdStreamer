@@ -75,6 +75,7 @@ class LibraryEdit(val source: AdminLibrary?, allGroups: List<String>) {
     var showInGuide by mutableStateOf(source?.showInGuide?.ifEmpty { null } ?: "off")
     var guideFiller by mutableStateOf(source?.guideFiller ?: false)
     var recognizeActors by mutableStateOf(source?.recognizeActors ?: false)
+    var showInScreensaver by mutableStateOf(source?.showInScreensaver ?: false)
     /** Movie and TV libraries have a cast to recognize. */
     val hasCast get() = type == "movie" || type == "tv"
     /** Only movie and TV libraries have channels of their own; one a typed channel uses is in no other. */
@@ -108,7 +109,7 @@ class LibraryEdit(val source: AdminLibrary?, allGroups: List<String>) {
     }
 
     fun body() = LibrarySave(id, name.trim(), folders.map { it.copy(name = if (it.asFolder) it.name.trim() else "") }, type, groups.toList(), continueWatching, newAdditions,
-        if (showInGuide == "off") "" else showInGuide, guideFiller, recognizeActors && hasCast)
+        if (showInGuide == "off") "" else showInGuide, guideFiller, recognizeActors && hasCast, showInScreensaver)
 }
 
 /** What's wrong with a library, as lines for its row and dialog: folders that can't be read, files hidden. */
@@ -240,6 +241,8 @@ internal fun jsonNames(names: List<String>) = JsonArray().apply { names.forEach 
 
 // How one of a library's folders is shown: a folder at its top level, or its contents there (merged)
 internal val folderShownOptions = listOf("folder" to "Show as a folder at the library\u2019s top level", "merge" to "Merge into the library\u2019s top level")
+
+internal const val SCREENSAVER_LIBRARY_NOTE = "Lets devices\u2019 screensavers show its pictures, to accounts that can open it."
 
 /** What Recognize actors does, or what it needs first. */
 internal fun recognizeActorsNote(ready: Boolean) =

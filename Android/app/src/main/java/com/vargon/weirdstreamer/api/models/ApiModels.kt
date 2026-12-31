@@ -1287,6 +1287,21 @@ data class LibraryFolder(
     val shownName get() = name.trim().ifEmpty { baseName }
 }
 
+/** The screensaver's pictures (Screensaver.kt), and the libraries they can come from. */
+data class ScreensaverReply(
+    @SerializedName("libraries") val libraries: List<ScreensaverLibrary>? = null,
+    @SerializedName("pictures") val pictures: List<ScreensaverPicture>? = null
+)
+
+data class ScreensaverLibrary(@SerializedName("id") val id: String = "", @SerializedName("name") val name: String = "")
+
+data class ScreensaverPicture(
+    @SerializedName("title") val title: String = "",
+    @SerializedName("year") val year: Int = 0,
+    @SerializedName("image") val image: String = "",
+    @SerializedName("small") val small: Boolean = false // too small to fill a screen
+)
+
 data class AdminLibrary(
     @SerializedName("id") val id: String = "",
     @SerializedName("name") val name: String = "",
@@ -1298,6 +1313,7 @@ data class AdminLibrary(
     @SerializedName("showInGuide") val showInGuide: String = "",
     @SerializedName("guideFiller") val guideFiller: Boolean = false,
     @SerializedName("recognizeActors") val recognizeActors: Boolean = false, // who's on screen (SceneCast.kt)
+    @SerializedName("showInScreensaver") val showInScreensaver: Boolean = false,
     @SerializedName("typed") val typed: Boolean = false, // a typed channel of the Guide uses it
     @SerializedName("missing") val missing: List<MissingFolder> = emptyList(),
     @SerializedName("hidden") val hidden: Int = 0,
@@ -1322,6 +1338,7 @@ data class LibrarySave(
     @SerializedName("showInGuide") val showInGuide: String,
     @SerializedName("guideFiller") val guideFiller: Boolean,
     @SerializedName("recognizeActors") val recognizeActors: Boolean,
+    @SerializedName("showInScreensaver") val showInScreensaver: Boolean,
 )
 
 data class LibraryOrder(@SerializedName("ids") val ids: List<String>)

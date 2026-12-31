@@ -39,6 +39,7 @@ final class SlideshowPlayback {
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
         try? AVAudioSession.sharedInstance().setActive(true)
         UIApplication.shared.isIdleTimerDisabled = true // photos wouldn't keep the screen on
+        Screensaver.shared.slideshow = self
         go(0)
     }
 

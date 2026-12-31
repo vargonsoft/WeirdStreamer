@@ -33,7 +33,8 @@ struct WeirdStreamerApp: App {
                 .environment(model)
         }
         // Back from the background (not only Control Center or a call's banner): refresh what's shown.
-        .onChange(of: scenePhase) { _, phase in
+        .onChange(of: scenePhase, initial: true) { _, phase in
+            if phase == .active { Screensaver.shared.run(model) } else { Screensaver.shared.end() }
             if phase == .background { wasInBackground = true }
             else if phase == .active, wasInBackground {
                 wasInBackground = false

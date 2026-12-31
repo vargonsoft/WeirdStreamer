@@ -721,6 +721,7 @@ fun PhoneVideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -
 
     // Going home while it plays shrinks it into a window (PhonePip), of the picture's shape.
     val inPip = viewModel.inPictureInPicture
+    KeepsScreensaverAway(viewModel, isPlaying || isBuffering && exoPlayer.playWhenReady && !playbackFailed)
     PhonePip.Track(activity, playing = isPlaying && !playbackFailed,
         aspect = (currentAspectRatio ?: videoAspectRatio).let { if ((rotation / 90f).toInt() % 2 != 0) 1f / it else it },
         onPlayPause = { togglePlay { resume() } })

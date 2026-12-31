@@ -189,6 +189,11 @@ class MediaViewModel(application: Application) : AndroidViewModel(application) {
         credentialManager.setGuideMarksWatched(on)
     }
 
+    val screensaver by lazy {
+        com.vargon.weirdstreamer.ui.components.ScreensaverModel(credentialManager,
+            getApplication<android.app.Application>().packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK))
+    }
+
     /** Title pages play their theme music (ThemeMusic.kt), at this volume: "low", "medium" or "high". */
     var themeMusic by mutableStateOf(credentialManager.getThemeMusic())
         private set

@@ -3521,6 +3521,7 @@ function selectSettingsTab(tabName) {
     else stopJobsView();
     if (tabName === 'streams') startStreamsView();
     else stopStreamsView();
+    if (tabName === 'account') window.showScreensaverLibraries?.();
     if (tabName === 'guide') loadGuideSettings();
     if (tabName === 'users') loadUsers();
     if (history.state && history.state.screen === 'settings' && history.state.tab !== tabName) {
@@ -3899,6 +3900,7 @@ function renderLibraries() {
         row('Recently Added', where[lib.showNewAdditions || 'off'] || lib.showNewAdditions);
         if (lib.type === 'movie' || lib.type === 'tv') row('Guide', lib.typed ? 'A typed channel’s' : where[lib.showInGuide || 'off']);
         if (lib.guideFiller) row('Guide filler', 'Yes');
+        if (lib.showInScreensaver) row('Screensaver', 'Shown');
         if (lib.recognizeActors) row('Actors', 'Recognized in scenes');
         div.append(head, details);
         const problems = libraryProblems(lib);
@@ -3943,6 +3945,7 @@ function openLibraryDialog(lib) {
     fill('library-new', LIBRARY_WHERE, lib?.showNewAdditions || 'off');
     fill('library-guide', LIBRARY_WHERE, lib?.showInGuide || 'off');
     document.getElementById('library-filler').checked = !!lib?.guideFiller;
+    document.getElementById('library-screensaver').checked = !!lib?.showInScreensaver;
     document.getElementById('library-actors').checked = !!lib?.recognizeActors;
     const groups = document.getElementById('library-groups');
     groups.innerHTML = '';
@@ -4100,6 +4103,7 @@ async function saveLibraryDialog() {
         showInGuide: document.getElementById('library-guide').value === 'off' ? '' : document.getElementById('library-guide').value,
         guideFiller: document.getElementById('library-filler').checked,
         recognizeActors: document.getElementById('library-actors').checked,
+        showInScreensaver: document.getElementById('library-screensaver').checked,
     };
     if (!body.name || !body.paths.length) {
         message.classList.add('error');

@@ -1195,6 +1195,7 @@ struct AdminLibrary: Decodable, Hashable, Identifiable {
     let showInGuide: String?
     let guideFiller: Bool?
     let recognizeActors: Bool? // who's on screen (SceneCast.swift)
+    let showInScreensaver: Bool?
     let typed: Bool // a typed channel of the Guide uses it
     let missing: [MissingFolder]
     let hidden: Int
@@ -1226,4 +1227,5 @@ struct LibrarySave: Encodable, Equatable {
     var showInGuide: String
     var guideFiller: Bool
     var recognizeActors: Bool
+    var showInScreensaver: Bool
 }

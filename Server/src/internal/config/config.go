@@ -343,6 +343,8 @@ type MediaPath struct {
 	// Recognize the titles' actors in their preview frames, for who's on screen (movie and TV
 	// libraries only; media.facesCommand).
 	RecognizeActors bool `json:"recognizeActors,omitempty" yaml:"recognizeActors,omitempty"`
+	// Devices' screensavers may show this library's pictures, to the accounts that can open it.
+	ShowInScreensaver bool `json:"showInScreensaver,omitempty" yaml:"showInScreensaver,omitempty"`
 }
 
 // Continue Watching modes (MediaPath.ContinueWatchingMode)

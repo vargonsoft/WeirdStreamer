@@ -5884,3 +5884,71 @@ html:has(> body > .slideshow) {
         display: none; /* dragged by the handle */
     }
 }
+
+/* The screensaver (js/screensaver.js): pictures that drift over the page */
+.screensaver {
+    position: fixed;
+    inset: 0;
+    width: 100vw;
+    height: 100vh;
+    max-width: none;
+    max-height: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    overflow: hidden;
+    background: #000;
+    cursor: none;
+    z-index: 3000;
+}
+
+.screensaver-slide {
+    position: absolute;
+    inset: 0;
+    background: #000;
+}
+
+.screensaver-slide > img {
+    position: absolute;
+    left: 0;
+    top: 0;
+    max-width: none;
+    will-change: transform;
+}
+
+.screensaver-title {
+    position: absolute;
+    bottom: 5vh;
+    left: 4vw;
+    max-width: 70vw;
+    color: #fff;
+    text-shadow: 0 2px 12px #000, 0 0 3px rgba(0, 0, 0, 0.8);
+}
+
+.screensaver-title.right {
+    left: auto;
+    right: 4vw;
+    text-align: right;
+}
+
+.screensaver-name {
+    font-size: clamp(22px, 3.4vw, 60px);
+    font-weight: 600;
+    line-height: 1.2;
+}
+
+.screensaver-year {
+    font-size: clamp(16px, 2.1vw, 36px);
+    opacity: 0.85;
+}
+
+.screensaver-libraries {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 14px;
+}
+
+.screensaver-libraries[hidden] { display: none; }
+
+/* The page's scrollbar isn't shown beside it */
+html:has(> body > .screensaver) { overflow: hidden; }

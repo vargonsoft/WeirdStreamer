@@ -328,6 +328,7 @@ async function playSlideshow(id) {
     };
     const setPaused = (on) => {
         if (paused === on) return;
+        box.toggleAttribute('data-paused', on);
         paused = on;
         button('pause', on ? 'play' : 'pause', on ? 'Play (Space)' : 'Pause (Space)');
         if (media) { if (on) media.pause(); else media.play().catch(() => {}); }

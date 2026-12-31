@@ -335,6 +335,11 @@ class MediaAPI {
         return this.request(`/api/playlist/run?path=${encodeURIComponent(this.encodePath(path))}`);
     }
 
+    // Pictures for the screensaver, but not from the libraries of skip: {libraries: [{id, name}], pictures: [{title, year, image, small}]}
+    async screensaver(skip) {
+        return this.request(`/api/screensaver?skip=${encodeURIComponent(skip.join(','))}`);
+    }
+
     // The account's slideshows: {slideshows: [{id, name, count, pictures}], default_seconds}
     async slideshows() {
         return this.request('/api/slideshows');

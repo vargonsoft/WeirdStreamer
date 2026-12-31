@@ -78,6 +78,8 @@ media:
     # stay the library's, browsed and played as usual).
     # recognizeActors: true (movie and TV libraries; off by default) recognizes the titles' actors in
     # their preview frames, for who's in a scene. It needs facesCommand, below.
+    # showInScreensaver: true (off by default) lets the apps' and web UI's screensaver show this
+    # library's pictures, to the accounts that can open it.
     - name: Movies
       paths:
         - /path/to/media/movies

@@ -597,6 +597,26 @@ final class AppModel {
         return setting("rewind_on_resume") == "true"
     }
 
+    /// Minutes without a touch before the screensaver, 0 when off (Settings, off by default; Screensaver.swift).
+    var screensaverMinutes: Int {
+        _ = settingsVersion
+        return setting("screensaver_minutes").flatMap(Int.init) ?? 0
+    }
+
+    /// The libraries this phone leaves out of it, by ID, comma separated.
+    var screensaverSkipped: String {
+        _ = settingsVersion
+        return setting("screensaver_skipped") ?? ""
+    }
+
+    func screensaverSkips(_ id: String) -> Bool { screensaverSkipped.split(separator: ",").contains(Substring(id)) }
+
+    func setScreensaver(_ id: String, shown: Bool) {
+        var ids = screensaverSkipped.split(separator: ",").map(String.init).filter { $0 != id }
+        if !shown { ids.append(id) }
+        setSetting("screensaver_skipped", ids.joined(separator: ","))
+    }
+
     /// Title pages play their theme music (Settings, on by default), at this volume: "low",
     /// "medium" or "high" (ThemeMusic.swift).
     var themeMusic: Bool {

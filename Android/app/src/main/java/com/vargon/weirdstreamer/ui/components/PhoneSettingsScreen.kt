@@ -142,6 +142,8 @@ fun PhoneSettingsScreen(viewModel: MediaViewModel, onBack: () -> Unit, onThemeCh
                 )
             }
 
+            item { PhoneScreensaverSettings(viewModel) }
+
             item {
                 ListItem(
                     headlineContent = { Text("Mark Guide shows watched") },

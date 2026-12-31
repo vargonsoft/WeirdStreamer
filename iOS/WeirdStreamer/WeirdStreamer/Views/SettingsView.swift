@@ -162,6 +162,7 @@ struct AppTab: View {
                     }
                     .labelsHidden()
                 }
+                ScreensaverSettings()
                 SettingsRow(title: "Mark Guide shows watched",
                             detail: "Shows the Guide plays to the end while you're on that channel are marked watched") {
                     Toggle("", isOn: Binding(get: { model.guideMarksWatched },

@@ -20,6 +20,7 @@ struct LibraryDraft: Identifiable {
     var showInGuide: String
     var guideFiller: Bool
     var recognizeActors: Bool
+    var showInScreensaver: Bool
     /// Movie and TV libraries have a cast to recognize.
     var hasCast: Bool { type == "movie" || type == "tv" }
 
@@ -35,6 +36,7 @@ struct LibraryDraft: Identifiable {
         showInGuide = lib?.showInGuide.flatMap { $0.isEmpty ? nil : $0 } ?? "off"
         guideFiller = lib?.guideFiller ?? false
         recognizeActors = lib?.recognizeActors ?? false
+        showInScreensaver = lib?.showInScreensaver ?? false
     }
 
     var body: LibrarySave {
@@ -44,7 +46,7 @@ struct LibraryDraft: Identifiable {
                     type: type,
                     groups: groups, continueWatchingMode: continueWatching, showNewAdditions: newAdditions,
                     showInGuide: showInGuide == "off" ? "" : showInGuide, guideFiller: guideFiller,
-                    recognizeActors: recognizeActors && hasCast)
+                    recognizeActors: recognizeActors && hasCast, showInScreensaver: showInScreensaver)
     }
 
     /// The Guide note in place of Show in Guide, or nil when the library has the choice.
@@ -124,6 +126,7 @@ struct LibrariesSection: View {
             if l.type == "movie" || l.type == "tv" {
                 summaryRow("Guide", l.typed ? "In Typed channels" : label(libraryRowModes, l.showInGuide, "off"))
             }
+            if l.showInScreensaver == true { summaryRow("Screensaver", "On") }
             if l.recognizeActors == true { summaryRow("Recognize Actors", "On") }
             if l.guideFiller == true { summaryRow("Guide Filler", "On") }
         }
@@ -218,6 +221,13 @@ private struct LibraryEditorSheet: View {
                         VStack(alignment: .leading) {
                             Text("Use for Guide Filler")
                             Text("Uses videos of 15 minutes or less from this library as filler between Guide programs")
+                                .font(.caption).foregroundStyle(Palette.muted)
+                        }
+                    }
+                    Toggle(isOn: $draft.showInScreensaver) {
+                        VStack(alignment: .leading) {
+                            Text("Show in screensaver")
+                            Text("Lets devices\u{2019} screensavers show its pictures, to accounts that can open it.")
                                 .font(.caption).foregroundStyle(Palette.muted)
                         }
                     }

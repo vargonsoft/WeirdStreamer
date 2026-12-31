@@ -11,6 +11,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DeleteSweep
+import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Switch
@@ -71,6 +72,10 @@ fun SettingsScreen(viewModel: MediaViewModel, onBack: () -> Unit, onThemeChanged
     val subtitleStyleFocus = remember { FocusRequester() }
     val firstSourceFocus = remember { FocusRequester() }
     var showSubtitleStyle by remember { mutableStateOf(false) }
+    val screensaverFocus = remember { FocusRequester() }
+    val screensaverLibrariesFocus = remember { FocusRequester() }
+    var showScreensaverLibraries by remember { mutableStateOf(false) }
+    if (showScreensaverLibraries) TvScreensaverLibraries(viewModel.screensaver) { showScreensaverLibraries = false }
     if (showSubtitleStyle) TvSubtitleStyleDialog(onDismiss = { showSubtitleStyle = false })
     // The account's languages (on the server), with a server open.
     val languagesFocus = remember { FocusRequester() }
@@ -196,13 +201,25 @@ fun SettingsScreen(viewModel: MediaViewModel, onBack: () -> Unit, onThemeChanged
                     val bandwidth = AdjustBandwidth.entries
                     TvSettingsRow("Automatically adjust for low bandwidth",
                         "Videos that keep stopping to load switch to a smaller size",
-                        focus = bandwidthFocus, up = rewindFocus, down = matchDisplayFocus,
+                        focus = bandwidthFocus, up = rewindFocus, down = screensaverFocus,
                         stepValue = viewModel.adjustBandwidth.label,
                         onStep = { by -> viewModel.updateAdjustBandwidth(bandwidth[(viewModel.adjustBandwidth.ordinal + by).coerceIn(0, bandwidth.lastIndex)]) },
                         onClick = { viewModel.updateAdjustBandwidth(bandwidth[(viewModel.adjustBandwidth.ordinal + 1) % bandwidth.size]) }) {}
+                    val saver = viewModel.screensaver
+                    fun stepSaver(i: Int) = saver.updateMinutes(SCREENSAVER_MINUTES[i.coerceIn(0, SCREENSAVER_MINUTES.lastIndex)])
+                    val saverAt = SCREENSAVER_MINUTES.indexOf(saver.minutes).coerceAtLeast(0)
+                    TvSettingsRow("Screensaver", "Shows library pictures after this long without a press, when nothing is playing",
+                        focus = screensaverFocus, up = bandwidthFocus, down = screensaverLibrariesFocus,
+                        stepValue = screensaverLabel(saver.minutes), onStep = { by -> stepSaver(saverAt + by) },
+                        onClick = { stepSaver((saverAt + 1) % SCREENSAVER_MINUTES.size) }) {}
+                    TvSettingsRow("Screensaver libraries", screensaverSummary(saver, viewModel.connectedServer != null),
+                        focus = screensaverLibrariesFocus, up = screensaverFocus, down = matchDisplayFocus,
+                        onClick = { if (saver.libraries.isNotEmpty()) showScreensaverLibraries = true }) {
+                        Icon(Icons.Default.PhotoLibrary, contentDescription = null)
+                    }
                     TvSettingsRow("Match the display to the video",
                         "Switches to the video frame rate and resets the display after HDR. The device Match content frame rate setting still applies.",
-                        focus = matchDisplayFocus, up = bandwidthFocus, down = switchDelayFocus,
+                        focus = matchDisplayFocus, up = screensaverLibrariesFocus, down = switchDelayFocus,
                         onClick = { viewModel.updateMatchDisplay(!viewModel.matchDisplay) }) {
                         Switch(checked = viewModel.matchDisplay, onCheckedChange = null, colors = tvSwitchColors())
                     }
