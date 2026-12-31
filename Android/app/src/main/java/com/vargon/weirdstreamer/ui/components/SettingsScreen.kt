@@ -127,7 +127,7 @@ fun SettingsScreen(viewModel: MediaViewModel, onBack: () -> Unit, onThemeChanged
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .padding(48.dp)
+            .padding(horizontal = TvMarginX, vertical = TvMarginY)
             .onPreviewKeyEvent { 
                 if (it.key == Key.Backspace && it.type == KeyEventType.KeyUp) {
                     onBack()

@@ -140,7 +140,7 @@ fun TvGuideScreen(viewModel: MediaViewModel) {
 
     val textColor = MaterialTheme.colorScheme.onSurface
     val logoColor = remember(textColor) { guideLogoColor(textColor) }
-    Column(keys.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(horizontal = 32.dp, vertical = 20.dp)) {
+    Column(keys.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(horizontal = TvMarginX, vertical = TvMarginY)) {
         Row(Modifier.fillMaxWidth().fillMaxHeight(0.44f), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
             var playerFocused by remember { mutableStateOf(false) }
             GuidePlayer(model, streams, Modifier.fillMaxHeight().aspectRatio(16f / 9f)

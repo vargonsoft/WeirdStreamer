@@ -152,7 +152,7 @@ fun TvNowPlaying(viewModel: MediaViewModel) {
     val spec = WeirdStreamerTheme.spec
     val accent = spec.headingColor.takeOrElse { MaterialTheme.colorScheme.primary }
     Dialog(onDismissRequest = { MusicPlayer.nowPlayingOpen = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(48.dp)) {
+        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(horizontal = 32.dp, vertical = 24.dp)) {
             Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.fillMaxHeight().aspectRatio(1f, matchHeightConstraintsFirst = true)) {
                     if (showQueue) TvQueue(onSave = { savingQueue = true })

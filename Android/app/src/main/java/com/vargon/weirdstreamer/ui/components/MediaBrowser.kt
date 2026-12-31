@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -149,28 +150,10 @@ fun MediaBrowser(viewModel: MediaViewModel, onOpenSettings: () -> Unit) {
         backdropTitle?.let { TitleBackdrop(viewModel, it) }
         // The boxes let a title's backdrop show through (their contents stay opaque).
         val panelAlpha = if (backdropTitle != null) 0.5f else 1f
-        // The wordmark and the source on the clock's line, left; the source list shows the
-        // wordmark large instead.
-        if (currentSource != null) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.align(Alignment.TopStart).padding(top = 14.dp, start = 48.dp)
-            ) {
-                Wordmark(MaterialTheme.colorScheme.onSurface, Modifier.height(20.dp))
-                Spacer(Modifier.width(16.dp))
-                Text(
-                    text = viewModel.headerLine(currentSource),
-                    style = MaterialTheme.typography.titleMedium, // as the clock's
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
-        Clock(Modifier.align(Alignment.TopEnd).padding(top = 14.dp, end = 52.dp))
-
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(start = 48.dp, top = 48.dp, end = 48.dp)
+                .padding(start = TvMarginX, top = TvMarginY, end = TvMarginX)
                 .onPreviewKeyEvent { 
                     if (it.key == Key.Backspace && it.type == KeyEventType.KeyUp) {
                         if (currentSource != null) {
@@ -180,11 +163,11 @@ fun MediaBrowser(viewModel: MediaViewModel, onOpenSettings: () -> Unit) {
                     } else false
                 }
         ) {
-            // Header (in a box, in themes that draw them)
-            Panel(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp), alpha = panelAlpha) {
+            // Header: one line on the background, for the content to have the height. The logo, source
+            // and account small over the page's title, the buttons, the clock.
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.onPreviewKeyEvent { event ->
+                modifier = Modifier.height(TvHeaderHeight).padding(horizontal = 8.dp).onPreviewKeyEvent { event ->
                     if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionDown) {
                         if (miniPlayerShown && miniPlayerFocus.tryFocus()) true
                         else contentEntry.focusTop?.invoke() ?: false
@@ -192,7 +175,20 @@ fun MediaBrowser(viewModel: MediaViewModel, onOpenSettings: () -> Unit) {
                 }
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    if (currentSource != null) {
+                    if (currentSource != null && viewModel.isServerRoot && !viewModel.isLibraryView && !viewModel.slideshows.shown) {
+                        // The home screen has no title of its own
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Wordmark(MaterialTheme.colorScheme.onSurface, Modifier.height(20.dp))
+                            Spacer(Modifier.width(16.dp))
+                            HeaderSource(viewModel.headerLine(currentSource), MaterialTheme.typography.titleSmall)
+                        }
+                    } else if (currentSource != null) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Wordmark(MaterialTheme.colorScheme.onSurface, Modifier.height(15.dp))
+                            Spacer(Modifier.width(12.dp))
+                            HeaderSource(viewModel.headerLine(currentSource), MaterialTheme.typography.labelMedium)
+                        }
+                        Spacer(Modifier.height(4.dp))
                         val display = when {
                             viewModel.slideshows.shown -> SLIDESHOWS_HEADING
                             viewModel.openTitle != null -> viewModel.openTitle!!.title
@@ -206,43 +202,43 @@ fun MediaBrowser(viewModel: MediaViewModel, onOpenSettings: () -> Unit) {
                         }
                         TextWithStartEllipsis(
                             text = display,
-                            style = MaterialTheme.typography.headlineMedium,
+                            style = MaterialTheme.typography.titleLarge,
                             color = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.fillMaxWidth().padding(end = 16.dp)
                         )
                     } else {
-                        Wordmark(MaterialTheme.colorScheme.onSurface, Modifier.height(60.dp))
+                        Wordmark(MaterialTheme.colorScheme.onSurface, Modifier.height(32.dp))
                     }
                 }
                 
                 if (currentSource != null) {
-                    Button(shape = tvButtonShape(), colors = tvButtonColors(),
+                    Button(shape = tvButtonShape(), colors = tvButtonColors(), contentPadding = HeaderButtonPadding,
                         onClick = { viewModel.returnToSourceSelection() },
                         modifier = Modifier.focusRequester(toolbarFocusRequester)
                     ) {
-                        Icon(Icons.Default.Home, contentDescription = "Back to Servers")
+                        Icon(Icons.Default.Home, contentDescription = "Back to Servers", modifier = Modifier.size(20.dp))
                     }
-                    Spacer(modifier = Modifier.width(16.dp))
+                    Spacer(modifier = Modifier.width(10.dp))
                     // Replaces the ".." entry: up a folder, or back out of a title or library.
-                    Button(shape = tvButtonShape(), colors = tvButtonColors(), onClick = goBack, modifier = Modifier.focusRequester(upFocusRequester)) {
-                        Icon(Icons.Default.ArrowUpward, contentDescription = "Up")
+                    Button(shape = tvButtonShape(), colors = tvButtonColors(), contentPadding = HeaderButtonPadding, onClick = goBack, modifier = Modifier.focusRequester(upFocusRequester)) {
+                        Icon(Icons.Default.ArrowUpward, contentDescription = "Up", modifier = Modifier.size(20.dp))
                     }
-                    Spacer(modifier = Modifier.width(16.dp))
+                    Spacer(modifier = Modifier.width(10.dp))
                 } else {
-                    Button(shape = tvButtonShape(), colors = tvButtonColors(),
+                    Button(shape = tvButtonShape(), colors = tvButtonColors(), contentPadding = HeaderButtonPadding,
                         onClick = { showMainAddDialog = true },
                         modifier = Modifier.focusRequester(toolbarFocusRequester)
                     ) {
-                        Icon(Icons.Default.Add, contentDescription = "Add Source")
+                        Icon(Icons.Default.Add, contentDescription = "Add Source", modifier = Modifier.size(20.dp))
                         Spacer(modifier = Modifier.width(8.dp))
                         Text("Add Source")
                     }
-                    Spacer(modifier = Modifier.width(16.dp))
+                    Spacer(modifier = Modifier.width(10.dp))
                 }
 
                 // Not on the server list, which has one layout.
                 if (currentSource != null && !viewModel.slideshows.shown) {
-                    Button(shape = tvButtonShape(), colors = tvButtonColors(), onClick = { viewModel.toggleViewMode() }) {
+                    Button(shape = tvButtonShape(), colors = tvButtonColors(), contentPadding = HeaderButtonPadding, onClick = { viewModel.toggleViewMode() }) {
                         // Shows the mode it switches to: list -> grid -> library (movie/tv libraries) -> list
                         Icon(
                             when {
@@ -255,23 +251,24 @@ fun MediaBrowser(viewModel: MediaViewModel, onOpenSettings: () -> Unit) {
                                 viewModel.libraryType != null -> Icons.Default.VideoLibrary
                                 else -> Icons.AutoMirrored.Filled.ViewList
                             },
-                            contentDescription = "Switch View"
+                            contentDescription = "Switch View",
+                            modifier = Modifier.size(20.dp)
                         )
                     }
-                    Spacer(modifier = Modifier.width(16.dp))
+                    Spacer(modifier = Modifier.width(10.dp))
                 }
 
                 if (currentSource != null && !viewModel.slideshows.shown) {
                     if (viewModel.supportsThumbnailRegeneration) {
-                        Button(shape = tvButtonShape(), colors = tvButtonColors(), onClick = { showRegenerateThumbnailsDialog = true }) {
-                            Icon(Icons.Default.Refresh, contentDescription = "Regenerate Thumbnails")
+                        Button(shape = tvButtonShape(), colors = tvButtonColors(), contentPadding = HeaderButtonPadding, onClick = { showRegenerateThumbnailsDialog = true }) {
+                            Icon(Icons.Default.Refresh, contentDescription = "Regenerate Thumbnails", modifier = Modifier.size(20.dp))
                         }
-                        Spacer(modifier = Modifier.width(16.dp))
+                        Spacer(modifier = Modifier.width(10.dp))
                     }
 
                     // Not in Library view, nor among the libraries (no files there).
                     if (!viewModel.isLibraryView && !viewModel.isServerRoot) {
-                        Button(shape = tvButtonShape(), colors = tvButtonColors(), onClick = { viewModel.toggleContentFilter() }) {
+                        Button(shape = tvButtonShape(), colors = tvButtonColors(), contentPadding = HeaderButtonPadding, onClick = { viewModel.toggleContentFilter() }) {
                             Icon(
                                 when (viewModel.contentFilter) {
                                     ContentFilter.ALL -> Icons.Default.FilterList
@@ -280,22 +277,24 @@ fun MediaBrowser(viewModel: MediaViewModel, onOpenSettings: () -> Unit) {
                                     ContentFilter.AUDIO -> Icons.Default.MusicNote
                                     ContentFilter.PDF -> Icons.Default.PictureAsPdf
                                 },
-                                contentDescription = "Content Filter"
+                                contentDescription = "Content Filter",
+                                modifier = Modifier.size(20.dp)
                             )
                         }
-                        Spacer(modifier = Modifier.width(16.dp))
+                        Spacer(modifier = Modifier.width(10.dp))
                     }
                 }
 
                 // Settings stands a little apart from the page's own buttons, on every page.
-                Spacer(modifier = Modifier.width(16.dp))
-                Button(shape = tvButtonShape(), colors = tvButtonColors(), onClick = onOpenSettings) {
-                    Icon(Icons.Default.Settings, contentDescription = "Settings")
+                Spacer(modifier = Modifier.width(10.dp))
+                Button(shape = tvButtonShape(), colors = tvButtonColors(), contentPadding = HeaderButtonPadding, onClick = onOpenSettings) {
+                    Icon(Icons.Default.Settings, contentDescription = "Settings", modifier = Modifier.size(20.dp))
                 }
-            }
+                Spacer(Modifier.width(20.dp))
+                Clock()
             }
 
-            Spacer(modifier = Modifier.height(if (miniPlayerShown) 16.dp else 24.dp))
+            Spacer(modifier = Modifier.height(10.dp))
             if (miniPlayerShown) {
                 TvMiniPlayer(miniPlayerFocus, Modifier.onPreviewKeyEvent { event ->
                     if (event.type != KeyEventType.KeyDown) false
@@ -305,7 +304,7 @@ fun MediaBrowser(viewModel: MediaViewModel, onOpenSettings: () -> Unit) {
                         else -> false
                     }
                 })
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(10.dp))
             }
 
             // Content area: a box to the bottom (the source list boxes each server on its own instead)
@@ -313,8 +312,8 @@ fun MediaBrowser(viewModel: MediaViewModel, onOpenSettings: () -> Unit) {
                 viewModel.authRequiredSource == null
             Panel(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
-                margin = PaddingValues(bottom = 24.dp),
-                contentPadding = PaddingValues(if (serverList) 0.dp else 16.dp),
+                margin = PaddingValues(bottom = TvMarginY),
+                contentPadding = PaddingValues(if (serverList) 0.dp else 12.dp),
                 alpha = if (serverList) 0f else panelAlpha
             ) {
             when {
@@ -782,6 +781,17 @@ private fun handleFileClick(viewModel: MediaViewModel, item: FileItem) {
         }
     }
 }
+
+/** The TV screens' margins: 2.5% of the screen, what a TV that still overscans cuts off. */
+internal val TvMarginX = 24.dp
+internal val TvMarginY = 12.dp
+private val TvHeaderHeight = 50.dp
+private val HeaderButtonPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
+
+/** The open source and account, in the header. */
+@Composable
+private fun HeaderSource(text: String, style: androidx.compose.ui.text.TextStyle) = Text(text, style = style,
+    color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
 
 /** The current time, in the device's 12/24-hour format, updated on each minute. */
 @Composable
