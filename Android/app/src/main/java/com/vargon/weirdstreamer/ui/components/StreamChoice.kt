@@ -267,13 +267,15 @@ class StreamChoice(private val api: ApiService, private val encodedPath: String)
     private fun channelsName(channels: Int) = if (channels >= 8) "7.1" else if (channels >= 6) "5.1" else "$channels.0"
 
     /** Where a stream asked to start at [ms] begins: the keyframe the server's seek lands on, up to seconds earlier. */
-    suspend fun startOf(ms: Long): Long {
-        if (ms <= 0) return 0
+    suspend fun startOf(ms: Long): Long = if (ms <= 0) 0 else keyframeBefore(ms) ?: ms
+
+    /** The same, null when the server doesn't answer. */
+    suspend fun keyframeBefore(ms: Long): Long? {
         val point = withContext(Dispatchers.IO) {
             runCatching { api.getSeekPoint(encodedPath, streamStart(ms)).body() }.getOrNull()
         }
         // Below 0 is no time at all (an older server reading an AVI's missing timestamp).
-        return point?.let { (it.start * 1000).toLong() }?.takeIf { it >= 0 } ?: ms
+        return point?.let { (it.start * 1000).toLong() }?.takeIf { it >= 0 }
     }
 
     /** Where to ask a stream to start for a jump from [fromMs] to [targetMs], and where it then begins.

@@ -133,9 +133,9 @@ final class GuideModel {
         again(n, path: path)
     }
 
-    private func again(_ n: GuideNow, path: String) {
+    private func again(_ n: GuideNow, path: String, transcode: Bool = false) {
         streamKey = ""
-        Task { await play(n, path: path, transcode: false) }
+        Task { await play(n, path: path, transcode: transcode) }
     }
 
     /// Plays the item in size `mode` because of the connection: without a break when it can be done (as far behind the
@@ -158,32 +158,57 @@ final class GuideModel {
         }
     }
 
+    /// The stream's connection was lost: the same goes on from the server where what has arrived of it ends, once it
+    /// answers. When that plays out first: from where the channel is.
+    private func goOnFromServer() {
+        guard !joining, hasQuality, let n = now, let path = n.path, let playing = player.currentItem else { return }
+        let left = Double(n.end - serverNow()) / 1000, ahead = streams.arrived(relay) - player.currentTime().seconds
+        guard left > ahead + 1 else { return }
+        if ahead < 0.5 { again(n, path: path, transcode: fellBack); return }
+        joining = true
+        Task {
+            defer { joining = false }
+            guard let next = await nextStream(n, mode: size, up: false, again: true) else { return }
+            if now?.start == n.start, now?.channel.number == n.channel.number, player.currentItem === playing,
+               next.begins - filePosition >= JoinPoint.margin(up: false) {
+                streams.queue(next, offset: fileStart, relay: relay)
+            } else if let relay = next.relay {
+                HLSServer.shared.remove(relay)
+            }
+        }
+    }
+
     /// Where in the item's file the player is, in seconds.
     private var filePosition: Double { fileStart + player.currentTime().seconds }
 
     /// The item in size `mode` as a stream that can take over from the one playing; nil: none can.
-    private func nextStream(_ n: GuideNow, mode index: Int, up: Bool) async -> StreamSwitch? {
-        guard let path = n.path, let codecs = fileCodecs, player.currentItem?.status == .readyToPlay else { return nil }
+    private func nextStream(_ n: GuideNow, mode index: Int, up: Bool, again: Bool = false) async -> StreamSwitch? {
+        let codecs = fileCodecs
+        guard let path = n.path, codecs != nil || again, player.currentItem?.status == .readyToPlay else { return nil }
         let mode = TranscodeMode.all[index]
-        let plan = plan(codecs, path: path, mode: mode, transcode: false)
+        let plan = plan(codecs, path: path, mode: mode, transcode: again && fellBack)
         var ask = "", begins = 0.0
         if up {
             guard let join = await JoinPoint.up(pos: filePosition, copies: plan.copies, client: client, path: path) else { return nil }
+            (ask, begins) = join
+        } else if again {
+            guard let join = await JoinPoint.again(pos: filePosition, arrived: streams.arrived(relay) + fileStart, copies: plan.copies,
+                                                   client: client, path: path) else { return nil }
             (ask, begins) = join
         } else {
             guard let end = JoinPoint.down(pos: filePosition, arrived: streams.arrived(relay) + fileStart - (relay == nil ? 0.3 : 0)) else { return nil }
             ask = String(format: "%.2f", end)
             begins = end
         }
-        let key = Self.key(n, transcode: false, size: index)
+        let key = again ? streamKey : Self.key(n, transcode: false, size: index)
         if plan.original {
             return StreamSwitch(up: up, mode: index, item: AVPlayerItem(asset: OriginalLoader.asset(for: client.streamURL(for: path), token: client.token)),
-                                relay: nil, offset: 0, begins: begins, rate: codecs.bitrate ?? 0, key: key)
+                                relay: nil, offset: 0, begins: begins, rate: codecs?.bitrate ?? 0, key: key)
         }
         guard let (item, relay) = try? await SeamlessStreams.relayed(client.streamURL(for: path, query: plan.query + "&start=" + ask),
             token: client.token, length: Double(n.end - serverNow()) / 1000 - (begins - filePosition), next: true) else { return nil }
         return StreamSwitch(up: up, mode: index, item: item, relay: relay, offset: begins, begins: begins, copies: plan.copies,
-                            rate: plan.rate, key: key)
+                            rate: plan.rate, key: key, again: again)
     }
 
     private static func key(_ n: GuideNow, transcode: Bool, size: Int) -> String {
@@ -198,11 +223,11 @@ final class GuideModel {
         fileStart = next.offset
         streamRate = next.rate
         streamKey = next.key
-        slowSize = next.mode
+        if !next.again { slowSize = next.mode }
         if next.up { fellBack = false }
         observe(next.item, seekTo: nil)
         if next.item.status == .failed { playerFailed() }
-        showOsd(Bandwidth.note(up: next.up, mode: next.mode, video: fileCodecs?.video), nil)
+        if !next.again { showOsd(Bandwidth.note(up: next.up, mode: next.mode, video: fileCodecs?.video), nil) }
     }
 
     /// What plays when a slow connection made it smaller, for going back up; nil when it didn't.
@@ -269,7 +294,9 @@ final class GuideModel {
                 arriving.tick(time, self.player.currentItem, relay: self.relay)
                 let joined = last != nil && self.player.currentItem === last
                 last = self.streams.coming?.item
-                if let slow = watch.tick(self.player, joined: joined, speed: arriving.now) {
+                if self.streams.lost(self.relay, now: time) {
+                    self.goOnFromServer()
+                } else if let slow = watch.tick(self.player, joined: joined, speed: arriving.now) {
                     self.tooSlow(slow)
                 } else if let coming = self.streams.coming {
                     let left = self.streams.untilNext

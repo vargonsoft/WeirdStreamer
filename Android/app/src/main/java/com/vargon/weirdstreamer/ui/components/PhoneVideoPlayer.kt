@@ -469,6 +469,7 @@ fun PhoneVideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -
 
     /** The stream queued has taken over: what the player's position and the menus go by. */
     fun tookOver(switch: StreamSwitch) {
+        if (switch.again) { transcodeStartOffset = switch.beginsMs; return }
         val track = choice?.audioTrack ?: -1
         tookOver = true
         if (switch.plan != null) choice?.apply(switch.plan) else choice?.clear()
@@ -585,6 +586,14 @@ fun PhoneVideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -
             }
             exoPlayer.release()
         }
+    }
+
+    // The server lost the stream (it restarted): the same one goes on where what has arrived ends.
+    KeepLostStreams(streams, enableTranscode && !isSmbSource && !isLocal && !isDisc && !switching) {
+        val sound = choice?.sound(context) ?: 0
+        val copies = choice?.copiesVideo == true
+        streams.goOnFromServer(choice, transcodeStartOffset, copies, transcodeModeIndex,
+            if (copies) choice?.fileRate ?: 0 else transcodeModes[transcodeModeIndex].takes(sound), sound, { transcodedUrl(it) })
     }
 
     // A connection that can't keep up: on from here in a size that fits, unless the mode was picked by hand; and back

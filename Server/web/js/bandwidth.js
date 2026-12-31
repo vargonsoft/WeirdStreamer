@@ -279,19 +279,32 @@ function joinDown(pos, arrived) {
 }
 
 // Going up: where to ask for the stream of path and where it begins (a copied video starts only at a keyframe).
-async function joinUp(path, pos, copies) {
-    const at = pos + JOIN_UP;
+async function joinUp(path, pos, copies, ahead = JOIN_UP, least = JOIN_LOAD + 3) {
+    const at = pos + ahead;
     if (!copies) return { start: at, begins: at };
     try {
         const { start: begins } = await api.getSeekPoint(path, at.toFixed(2));
-        if (begins - pos >= JOIN_LOAD + 3) return { start: at, begins };
+        if (begins - pos >= least) return { start: at, begins };
         const next = await api.getSeekPoint(path, at.toFixed(2), true);
         const wait = next.start - pos;
-        return parseFloat(next.ask) > 0 && wait >= JOIN_LOAD + 3 && wait <= JOIN_LATEST
+        return parseFloat(next.ask) > 0 && wait >= least && wait <= JOIN_LATEST
             ? { start: parseFloat(next.ask), begins: next.start } : null;
     } catch (error) {
         return null;
     }
+}
+
+// Where a lost stream's successor begins, as joinUp: soon, since there's no telling how much of the lost one is here.
+function joinLost(path, pos, copies) { return joinUp(path, pos, copies, 6, 4); }
+
+// Whether the converted stream playing is lost: the server has restarted since it was opened. runs: kept with the stream.
+// The browser itself says so only once what it has loaded runs out.
+function streamLost(runs, stream) {
+    if (runs.stream !== stream || !runs.id) {
+        runs.stream = stream;
+        runs.id = api.serverRun;
+    }
+    return runs.id !== api.serverRun;
 }
 
 // Changes what a <video> plays without a break: a second one beside it loads the new stream, paused, and takes its

@@ -292,6 +292,10 @@ final class PlaybackModel {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .milliseconds(500))
                 guard let self, !Task.isCancelled else { return }
+                if self.streams.lost(self.relay, now: ProcessInfo.processInfo.systemUptime) {
+                    _ = await self.goOver(to: self.modeIndex, up: false, again: true)
+                    continue
+                }
                 guard let model = self.model, model.adjustBandwidth.forVideos, !self.modeByHand else { continue }
                 let time = ProcessInfo.processInfo.systemUptime
                 arriving.tick(time, self.player.currentItem, relay: self.relay)
@@ -369,7 +373,8 @@ final class PlaybackModel {
 
     /// Has mode `index` take over a little ahead of what plays, without a break. False when that can't be done: a disc,
     /// too little video in hand, or no keyframe near enough.
-    private func goOver(to index: Int, up: Bool) async -> Bool {
+    /// `again`: the same stream, whose connection was lost, from where what has arrived of it ends.
+    private func goOver(to index: Int, up: Bool, again: Bool = false) async -> Bool {
         guard !isDisc, skip == nil, !joining, streams.coming == nil, let client = model?.client,
               let playing = player.currentItem, playing.status == .readyToPlay, pendingSeek == nil else { return false }
         joining = true
@@ -381,6 +386,11 @@ final class PlaybackModel {
             guard let join = await JoinPoint.up(pos: now(), copies: plan(target, start: "").copies, client: client, path: request.path)
             else { return false }
             (ask, begins) = join
+        } else if again {
+            guard duration <= 0 || duration - streams.arrived(relay) - offset > 2,
+                  let join = await JoinPoint.again(pos: now(), arrived: streams.arrived(relay) + offset, copies: copiesVideo,
+                                                   client: client, path: request.path) else { return false }
+            (ask, begins) = join
         } else {
             // (a little before the end of an original's)
             guard let end = JoinPoint.down(pos: now(), arrived: streams.arrived(relay) + offset - (relay == nil ? 0.3 : 0)) else { return false }
@@ -390,7 +400,7 @@ final class PlaybackModel {
         }
         let plan = plan(target, start: ask)
         let url = client.streamURL(for: request.path, query: plan.query)
-        let next: StreamSwitch
+        var next: StreamSwitch
         if target.isOriginal {
             next = StreamSwitch(up: up, mode: index, item: AVPlayerItem(asset: OriginalLoader.asset(for: url, token: client.token)),
                                 relay: nil, offset: 0, begins: begins, rate: codecs?.bitrate ?? 0)
@@ -399,6 +409,7 @@ final class PlaybackModel {
             next = StreamSwitch(up: up, mode: index, item: item, relay: relay, offset: begins, begins: begins, copies: plan.copies,
                                 rate: plan.copies ? codecs?.bitrate ?? 0 : target.takes(sound))
         }
+        next.again = again
         // finding it took a moment: the player may have moved on
         guard opened == opening, skip == nil, player.currentItem === playing, begins - now() >= JoinPoint.margin(up: up) else {
             if let relay = next.relay { HLSServer.shared.remove(relay) }
@@ -412,7 +423,9 @@ final class PlaybackModel {
     private func tookOver() {
         guard let now = streams.tookOver() else { return }
         tearDownItem()
-        if now.up {
+        if now.again {
+            // nothing to say
+        } else if now.up {
             modeIndex = now.mode
             slowNote = Bandwidth.note(up: true, mode: now.mode, video: codecs?.video)
         } else {
@@ -620,7 +633,8 @@ final class PlaybackModel {
 
     private func ended() {
         if streams.coming != nil { return } // the next stream goes on
-        if streams.cutShort { // it was to, but was given up
+        let broke = relay?.broke == true && (duration <= 0 || duration - position > 2)
+        if streams.cutShort || broke { // it was to, but was given up; or its connection was lost
             Task { await open(at: position) }
             return
         }

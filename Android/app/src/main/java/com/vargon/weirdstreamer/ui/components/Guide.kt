@@ -203,12 +203,34 @@ class GuideModel(
         sayChanged(mode, up)
     }
 
+    /** The server lost the stream (it restarted): the same one goes on where what has arrived ends, unless that lasts to
+     *  the item's end. */
+    suspend fun goOnFromServer() {
+        val n = now ?: return
+        val s = stream ?: return
+        val all = streams ?: return
+        if (s.original || n.path == null || n.channel.kind == "music") return
+        if (n.end - serverNow() < all.player.bufferedPosition - all.player.currentPosition) return
+        all.goOver(s.fileStartMs) { position, buffered ->
+            val ask = SwitchPoint.down(position(), buffered()) ?: return@goOver null
+            // asked for either way: it tells that the server is there
+            val keyframe = StreamChoice.forStream(s.url)?.keyframeBefore(ask) ?: return@goOver null
+            val begins = if (s.copies) keyframe else ask
+            turn++
+            val next = streamFor(n, n.path, fellBack, at = ask).copy(fileStartMs = begins)
+            if (now !== n || stream !== s || next.original) return@goOver null
+            leaving = s
+            StreamSwitch(false, size, null, next.url, ask, begins, original = false, guide = next, rate = next.rate, sound = sound(codecs), again = true)
+        }
+    }
+
     /** The stream queued has taken over in the player. */
     fun tookOver(switch: StreamSwitch) {
         val s = switch.guide ?: return
         val n = now ?: return
         // another item or choice came meanwhile: that starts now
         if (stream !== leaving || !s.key.startsWith("${n.channel.number}|${n.start}|")) return
+        if (switch.again) { stream = s; return }
         slowSize = switch.mode
         if (switch.up) fellBack = false
         stream = s
@@ -931,6 +953,7 @@ fun GuidePlayer(model: GuideModel, streams: SeamlessStreams, modifier: Modifier 
         player.addListener(listener)
         onDispose { player.removeListener(listener) }
     }
+    KeepLostStreams(streams, stream?.original == false) { model.goOnFromServer() }
     WatchBandwidth(player, stream != null, smaller = { model.smallerStream() }, onFaster = { model.faster(it) }, streams = streams) {
         model.tooSlow(it)
     }

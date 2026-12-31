@@ -125,6 +125,7 @@ type streamProgress struct {
 
 // ReportStreamProgress takes a player's position and paused state for the Streams page.
 func (h *MediaHandler) ReportStreamProgress(w http.ResponseWriter, r *http.Request) {
+	sayRun(w)
 	var req streamProgress
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		respondError(w, http.StatusBadRequest, "Invalid request body")

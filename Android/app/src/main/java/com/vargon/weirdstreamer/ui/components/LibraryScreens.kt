@@ -198,6 +198,7 @@ fun LibraryScreen(viewModel: MediaViewModel, toolbarFocusRequester: FocusRequest
             val focusedPosition = remember(listing.libraryId) { intArrayOf(0) }
             var barFocused by remember { mutableStateOf(false) }
             var barLetter by remember(listing.libraryId) { mutableIntStateOf(0) }
+            val scrollBefore = remember(listing.libraryId) { intArrayOf(0, 0) }
             val topLetter by remember(letters, continueCount) {
                 derivedStateOf {
                     val first = gridState.firstVisibleItemIndex - continueCount
@@ -364,6 +365,8 @@ fun LibraryScreen(viewModel: MediaViewModel, toolbarFocusRequester: FocusRequest
                     focusRequester = barRequester,
                     onFocused = {
                         barFocused = true
+                        scrollBefore[0] = gridState.firstVisibleItemIndex
+                        scrollBefore[1] = gridState.firstVisibleItemScrollOffset
                         barLetter = letters.entryFor(focusedPosition[0].coerceAtLeast(0))
                     },
                     onMove = { i ->
@@ -375,6 +378,15 @@ fun LibraryScreen(viewModel: MediaViewModel, toolbarFocusRequester: FocusRequest
                         val key = keyAt(letters[i].position)
                         scope.launch {
                             if (requesters[key] == null) gridState.scrollToItem(lazyIndex(letters[i].position))
+                            awaitFrame()
+                            runCatching { requesters[key]?.requestFocus() }
+                        }
+                    },
+                    onLeave = {
+                        barFocused = false
+                        val key = keyAt(focusedPosition[0].coerceAtLeast(0))
+                        scope.launch {
+                            gridState.scrollToItem(scrollBefore[0], scrollBefore[1])
                             awaitFrame()
                             runCatching { requesters[key]?.requestFocus() }
                         }

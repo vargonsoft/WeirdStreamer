@@ -9,13 +9,21 @@ import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.source.ClippingMediaPeriod
 import androidx.media3.exoplayer.source.ForwardingTimeline
+import androidx.media3.exoplayer.source.LoadEventInfo
+import androidx.media3.exoplayer.source.MediaLoadData
 import androidx.media3.exoplayer.source.MediaPeriod
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.SinglePeriodTimeline
 import androidx.media3.exoplayer.source.WrappingMediaSource
 import androidx.media3.exoplayer.upstream.Allocator
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
+import kotlinx.coroutines.delay
 
 /*
  * Changing a video's size without a break (Bandwidth.kt decides when): the stream that plays gets an end some seconds
@@ -29,7 +37,8 @@ import androidx.media3.exoplayer.upstream.Allocator
 class StreamSwitch(val up: Boolean, val mode: Int, val plan: StreamChoice.Plan?, val url: String, val askMs: Long, val beginsMs: Long,
                    val original: Boolean = plan == null, val guide: GuideStream? = null, // guide: the Guide's, which has no plan
                    val rate: Long = 0, // the bits a second it takes, 0 not known
-                   val sound: Long = 0) // what the file's Dolby track takes where a small size keeps it (dolbyRate)
+                   val sound: Long = 0, // what the file's Dolby track takes where a small size keeps it (dolbyRate)
+                   val again: Boolean = false) // the same stream further on, for one the server lost: nothing else changes
 
 /** A player's streams of one video: [play] starts one, [queue] has the next follow it without a break. [keeps]: the player
  *  keeps what it played for a while (KeepingPeriod), so [holds] can tell what a skip needn't ask the server for. */
@@ -47,6 +56,37 @@ class SeamlessStreams(val player: ExoPlayer, private val sources: MediaSource.Fa
     var last: StreamSwitch? = null
         private set
 
+    private val failed = mutableSetOf<String>() // the streams that can't load any more, by URL
+
+    init {
+        player.addAnalyticsListener(object : AnalyticsListener {
+            override fun onLoadError(eventTime: AnalyticsListener.EventTime, loadEventInfo: LoadEventInfo, mediaLoadData: MediaLoadData,
+                                     error: java.io.IOException, wasCanceled: Boolean) {
+                if (wasCanceled) failed.add(loadEventInfo.dataSpec.uri.toString()) // it isn't tried again
+            }
+        })
+    }
+
+    /** Whether the rest of the stream playing is lost (the server restarted, or dropped it) while the player still has some. */
+    val lost: Boolean get() = pending == null && player.playbackState == androidx.media3.common.Player.STATE_READY &&
+        player.currentMediaItem?.localConfiguration?.uri.toString() in failed
+
+    /** Whether the stream queued failed to load. */
+    val pendingLost: Boolean get() = pending?.let { it.url in failed } == true
+
+    /** Has the stream playing, lost, go on where what has arrived of it ends, without a break: [url] gives it from a place
+     *  in the file. [copies]: it copies the video, so it starts at a keyframe. False when it can't now: the server doesn't
+     *  answer yet, or too little is left to play. */
+    suspend fun goOnFromServer(choice: StreamChoice?, offsetMs: Long, copies: Boolean, mode: Int, rate: Long, sound: Long,
+                               url: (Long) -> String): Boolean {
+        val c = choice ?: return false
+        return goOver(offsetMs) { position, buffered ->
+            val ask = SwitchPoint.down(position(), buffered()) ?: return@goOver null
+            val keyframe = c.keyframeBefore(ask) ?: return@goOver null // asked for either way: it tells that the server is there
+            StreamSwitch(false, mode, null, url(ask), ask, if (copies) keyframe else ask, original = false, rate = rate, sound = sound, again = true)
+        }
+    }
+
     private fun item(url: String, id: String) =
         MediaItem.Builder().setUri(url).apply { if (id.isNotEmpty()) setMediaId(id) }.build()
 
@@ -55,6 +95,7 @@ class SeamlessStreams(val player: ExoPlayer, private val sources: MediaSource.Fa
         pending = null
         next = null
         current = null
+        failed.clear()
         player.stop()
         player.clearMediaItems()
     }
@@ -63,6 +104,7 @@ class SeamlessStreams(val player: ExoPlayer, private val sources: MediaSource.Fa
     fun play(url: String, startMs: Long = 0, id: String = "") {
         pending = null
         next = null
+        failed.clear()
         val source = EndableSource(sources.createMediaSource(item(url, id)), 0, keeps)
         current = source
         player.setMediaSource(source, startMs)
@@ -115,6 +157,7 @@ class SeamlessStreams(val player: ExoPlayer, private val sources: MediaSource.Fa
         // an original keeps the file's time and starts partway; a millisecond on, to be past its keyframe's own time
         val startUs = if (switch.original) (switch.beginsMs + 1) * 1000 else 0
         val source = EndableSource(sources.createMediaSource(item(switch.url, switch.guide?.key.orEmpty())), startUs, keeps)
+        failed.remove(switch.url)
         pending = switch
         next = source
         player.addMediaSource(source)
@@ -165,6 +208,22 @@ class SeamlessStreams(val player: ExoPlayer, private val sources: MediaSource.Fa
     fun seekTo(ms: Long) {
         val uri = player.currentMediaItem?.localConfiguration?.uri
         if (pending != null && !holds(ms) && uri != null) play(uri.toString(), ms) else player.seekTo(ms)
+    }
+}
+
+/** While [on], has [goOn] ask for the rest of a stream the server lost as soon as the player finds out, with what it has
+ *  still playing; again every 2 seconds until it can (a server restarting takes a few). */
+@Composable
+fun KeepLostStreams(streams: SeamlessStreams, on: Boolean, goOn: suspend () -> Unit) {
+    val now by rememberUpdatedState(goOn)
+    LaunchedEffect(streams, on) {
+        while (on) {
+            delay(500)
+            if (streams.pendingLost) streams.unqueue()
+            if (!streams.lost) continue
+            now()
+            delay(1_500)
+        }
     }
 }
 

@@ -18,6 +18,7 @@ struct StreamSwitch {
     var copies = false
     var rate = 0.0 // what it takes of the connection, in bits a second; 0 not known
     var key = ""   // the Guide's
+    var again = false // the same stream as the one playing, whose connection was lost
 
     /// Where it takes over, in its own time.
     var start: CMTime { CMTime(seconds: max(begins - offset, 0), preferredTimescale: 600) }
@@ -46,7 +47,7 @@ final class SeamlessStreams {
     func queue(_ next: StreamSwitch, offset: Double, relay: HLSRelay?) {
         guard let playing = player.currentItem else { return }
         coming = next
-        cutShort = relay?.isFinished != true // all of it is here: it can still play to its end
+        cutShort = relay?.isFinished != true || relay?.broke == true // all of it is here: it can still play to its end
         let end = next.begins - offset
         Self.log.info("To \(TranscodeMode.all[next.mode].name) at \(next.begins) s, playing \(end - playing.currentTime().seconds) s before it")
         // What it has is enough: the connection is the new one's
@@ -76,6 +77,16 @@ final class SeamlessStreams {
         player.currentItem?.forwardPlaybackEndTime = .invalid
         if let relay = next.relay { HLSServer.shared.remove(relay) }
     }
+
+    /// Whether the stream playing, which `relay` brings, lost its connection and needs another to go on from the server;
+    /// asked about every half second, true every 2 seconds at most.
+    func lost(_ relay: HLSRelay?, now: Double) -> Bool {
+        if let next = coming, let failed = next.relay, failed.failed != nil, failed.arrived == 0 { drop() } // that one as well
+        guard relay?.broke == true, coming == nil, now - askedAt >= 2 else { return false }
+        askedAt = now
+        return true
+    }
+    private var askedAt = 0.0
 
     /// The stream that was `coming`, once it plays; the caller has its relay from then on.
     func tookOver() -> StreamSwitch? {
@@ -131,6 +142,16 @@ enum JoinPoint {
 
     /// Going down: at the end of what has arrived, so nothing more of the large stream is needed. Nil: too little.
     static func down(pos: Double, arrived: Double) -> Double? { arrived - pos >= least ? arrived : nil }
+
+    /// Going on with a stream whose connection was lost, once the server answers again: what to ask for and where it begins.
+    /// What arrived of a copied video ends at a keyframe, where the new one can start.
+    static func again(pos: Double, arrived: Double, copies: Bool, client: ServerClient, path: String) async -> (ask: String, begins: Double)? {
+        guard let end = down(pos: pos, arrived: arrived) else { return nil }
+        let ask = String(format: "%.2f", copies ? end + 0.1 : end)
+        guard let point = try? await client.get("/api/media/seekpoint", query: [("path", ServerClient.encodePath(path)), ("start", ask)]) as SeekPoint
+        else { return nil }
+        return (ask, copies ? min(point.start ?? end, end) : end)
+    }
 
     /// What has to be left of that once the new stream has been found.
     static func margin(up: Bool) -> Double { up ? load - 1 : least / 2 }

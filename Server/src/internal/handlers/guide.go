@@ -389,6 +389,7 @@ func (h *GuideHandler) specialNow(r *http.Request, c database.GuideChannel, sc g
 // Now is what a channel airs now: GET /api/guide/now?channel=N[&lib=]. The player plays path from
 // offset and asks again at end.
 func (h *GuideHandler) Now(w http.ResponseWriter, r *http.Request) {
+	sayRun(w)
 	c, ok := h.channelByNumber(r)
 	if !ok {
 		respondError(w, http.StatusNotFound, "No such channel")

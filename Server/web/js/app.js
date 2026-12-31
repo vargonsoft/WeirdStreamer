@@ -1577,8 +1577,9 @@ async function onPlayerError() {
 }
 
 // Has the video go on as change (applied to a copy of player, whose stream then takes over) without a break: a
-// little ahead of here. Returns false when that can't be done.
-async function goOverTo(p, up, change) {
+// little ahead of here. Returns false when that can't be done. lost: the same stream, which
+// a restart of the server lost.
+async function goOverTo(p, up, change, lost = false) {
     const next = { ...p };
     change(next);
     const load = p.load, position = () => p.offset + videoPlayer.currentTime;
@@ -1586,7 +1587,7 @@ async function goOverTo(p, up, change) {
         const original = playsOriginalFile(next);
         let end = 0;
         for (let i = 0; i < videoPlayer.buffered.length; i++) end = Math.max(end, videoPlayer.buffered.end(i));
-        const join = up ? await joinUp(p.item.path, position(), !original && copiesVideo(next)) : joinDown(position(), p.offset + end);
+        const join = up ? await (lost ? joinLost : joinUp)(p.item.path, position(), !original && copiesVideo(next)) : joinDown(position(), p.offset + end);
         if (!join || player !== p || p.load !== load || skipHold) return null;
         if (p.duration && p.duration - join.begins < 10) return null;
         return {
@@ -1601,7 +1602,7 @@ async function goOverTo(p, up, change) {
                 renderFileControls();
                 updatePlayerPosition();
                 updatePlayerButtons();
-                showPlayerNote(sizeNote(up, TRANSCODE_MODES.find(m => m.id === p.mode), p.codecs && p.codecs.video));
+                if (!lost) showPlayerNote(sizeNote(up, TRANSCODE_MODES.find(m => m.id === p.mode), p.codecs && p.codecs.video));
             },
         };
     });
@@ -2653,7 +2654,17 @@ function startPlaybackReports(item) {
         if (!started && !ended) return;
         const extra = { ended };
         if (disc && disc.info) extra.title = disc.title === disc.info.main_title ? 0 : disc.title;
-        api.reportPlayback(item.path, playerPosition(), videoPlayer.paused, extra).catch(() => {});
+        const p = player, src = videoPlayer.getAttribute('src');
+        api.reportPlayback(item.path, playerPosition(), videoPlayer.paused, extra).then(() => {
+            if (!p || disc || player !== p || playsOriginalFile(p) || videoPlayer.getAttribute('src') !== src) return;
+            // Lost by a restart: the same stream again from a little ahead, while what's here plays
+            if (streamLost(p.runs = p.runs || {}, src) && !skipHold) goOverTo(p, true, () => {}, true);
+        }).catch((error) => {
+            // No answer: the server may be restarting. Asked again soon, to go on before what's here runs out
+            if (!(error instanceof TypeError) || !p || player !== p || playsOriginalFile(p) || ended) return;
+            clearTimeout(p.asking);
+            p.asking = setTimeout(() => { if (player === p) send(); }, 1000);
+        });
     };
     playbackReport = send;
     playbackReportTimer = setInterval(() => send(), 5000);

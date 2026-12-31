@@ -493,6 +493,7 @@ fun VideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -> Uni
 
     /** The stream queued has taken over: what the player's position and the menus go by. */
     fun tookOver(switch: StreamSwitch) {
+        if (switch.again) { copyStartMs = switch.askMs; transcodeStartOffset = switch.beginsMs; return }
         val track = choice?.audioTrack ?: -1
         tookOver = switch.url to playerKey
         if (switch.plan != null) choice?.apply(switch.plan) else choice?.clear()
@@ -502,6 +503,13 @@ fun VideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -> Uni
         sayChanged(switch.up, switch.mode)
         // another audio track was chosen meanwhile
         if (switch.plan != null && switch.plan.track != track) chooseTranscode(switch.mode, switch.beginsMs, track = track)
+    }
+
+    // The server lost the stream (it restarted): the same one goes on where what has arrived ends.
+    KeepLostStreams(streams, !isSmbSource && !isDisc && !currentTranscodeMode.isOriginal && !switching) {
+        val sound = choice?.sound(context) ?: 0
+        streams.goOnFromServer(choice, transcodeStartOffset, copiesVideo, selectedTranscodeModeIndex,
+            if (copiesVideo) choice?.fileRate ?: 0 else currentTranscodeMode.takes(sound), sound, { transcodedUrl(it) })
     }
 
     // A connection that can't keep up: on from here in a size that fits, unless the mode was picked by hand; and back

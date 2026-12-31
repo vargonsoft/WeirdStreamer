@@ -36,6 +36,9 @@ class MediaAPI {
             credentials: 'same-origin',
         });
 
+        // Which run of the server answered: a restart loses its converted streams (streamLost)
+        this.serverRun = response.headers.get('X-Server-Run') || this.serverRun;
+
         if (response.status === 401) {
             this.logout();
             throw new Error('Unauthorized');

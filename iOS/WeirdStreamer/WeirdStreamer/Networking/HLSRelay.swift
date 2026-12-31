@@ -87,6 +87,10 @@ final class HLSRelay: NSObject, URLSessionDataDelegate, @unchecked Sendable {
     var arrived: Double { lock.withLock { segments.reduce(0) { $0 + $1.duration } } }
     var isFinished: Bool { lock.withLock { finished } }
 
+    /// The connection was lost partway (the server restarted, say): what has arrived plays, but it isn't all of the video.
+    var broke: Bool { lock.withLock { lost } }
+    private var lost = false
+
     /// Reads no more: what has arrived is all there will be.
     func halt() {
         lock.withLock {
@@ -151,7 +155,14 @@ final class HLSRelay: NSObject, URLSessionDataDelegate, @unchecked Sendable {
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
         lock.withLock {
-            if let error, (error as NSError).code != NSURLErrorCancelled { failure = failure ?? error }
+            guard !finished else { return } // halted
+            if let error, (error as NSError).code != NSURLErrorCancelled {
+                failure = failure ?? error
+                if !segments.isEmpty {
+                    lost = true
+                    fragments.removeAll() // the last one's length isn't known
+                }
+            }
             // The last fragment: its length is what's left of the video.
             if let last = fragments.last {
                 let done = segments.reduce(0) { $0 + $1.duration }

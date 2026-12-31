@@ -540,18 +540,20 @@ async function playGuideItem(now, request) {
     let step = 'full';
     // Has the item go on in size small (null: as it plays without one) without a break, as far behind the channel as it is
     // by then; false when that can't be done.
-    const goOver = async (up, small) => {
-        const as = small ? 'full' : plays(null), from = () => guide.fileStart + guideVideo.currentTime;
+    // again: the stream playing, which a restart of the server lost.
+    const goOver = async (up, small, again = false) => {
+        const as = again ? step : small ? 'full' : plays(null), from = () => guide.fileStart + guideVideo.currentTime;
         return await seamlessGuide.goOver(async () => {
             let end = 0;
             for (let i = 0; i < guideVideo.buffered.length; i++) end = Math.max(end, guideVideo.buffered.end(i));
-            const join = up ? await joinUp(now.path, from(), as === 'copy') : joinDown(from(), guide.fileStart + end);
-            if (!join || request !== guide.request || guide.quality) return null;
+            const join = up ? await (again ? joinLost : joinUp)(now.path, from(), as === 'copy') : joinDown(from(), guide.fileStart + end);
+            if (!join || request !== guide.request || (guide.quality && !again)) return null;
             return {
                 url: as === 'original' ? api.getStreamUrl(now.path) : streamUrl(as === 'full', small, join.start),
                 at: join.begins - guide.fileStart, seek: as === 'original' ? join.begins : 0,
                 took: () => {
                     guide.fileStart = as === 'original' ? 0 : join.begins;
+                    if (again) return;
                     guide.slowSize = small;
                     step = as;
                     updateGuideQuality(true);
@@ -578,6 +580,24 @@ async function playGuideItem(now, request) {
         showGuideNote(sizeNote(false, smaller, codecs && codecs.video));
         playStream(true);
     };
+    // Now and then, whether the server restarted since the stream was opened
+    const runs = {};
+    const check = async () => {
+        const src = guideVideo.getAttribute('src');
+        if (request !== guide.request || !src) return;
+        let wait = 5000;
+        if (step !== 'original' && now.end - serverNow() > 20000) {
+            try {
+                await api.guideNow(now.channel.number, guide.lib);
+                if (request !== guide.request) return;
+                if (guideVideo.getAttribute('src') === src && streamLost(runs, src)) goOver(true, size(), true);
+            } catch (error) {
+                wait = 1000; // no answer: it may be restarting
+            }
+        }
+        setTimeout(check, wait);
+    };
+    setTimeout(check, 2000);
     // What plays when a slow connection made it smaller, and going back up from where the channel is
     guide.smaller = () => request === guide.request && !guide.quality && guide.slowSize && adjustsBandwidth('guide')
         ? { current: guide.slowSize.id, full: 'original', rate, left: now.end - serverNow() } : null;

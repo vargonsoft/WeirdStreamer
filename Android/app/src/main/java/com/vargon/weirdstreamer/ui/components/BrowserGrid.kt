@@ -228,8 +228,8 @@ fun BrowserGrid(
     }
 
     // The A–Z bar: folders' letters, then files'. Right from an item (from a row's last tile in
-    // grid view) moves onto it; Up/Down scroll letter by letter and Left goes to the letter's
-    // first item.
+    // grid view) moves onto it; Up/Down scroll letter by letter, OK goes to the letter's
+    // first item, and Left back to the item, with the grid as it was.
     val letters = remember(items) {
         buildIndex(items, { if (HomeTiles.isTile(it)) null else indexLabel(it.name) }, { if (it.isDirectory) 0 else 1 })
     }
@@ -237,6 +237,7 @@ fun BrowserGrid(
     val barRequester = remember { FocusRequester() }
     var barFocused by remember { mutableStateOf(false) }
     var barLetter by remember(folderKey) { mutableStateOf(0) }
+    val scrollBefore = remember(folderKey) { intArrayOf(0, 0) }
     // Unfocused, the bar marks the letter at the top of the screen.
     val topLetter by remember(letters, headerCount) {
         derivedStateOf { letters.entryFor((gridState.firstVisibleItemIndex - headerCount).coerceAtLeast(0)) }
@@ -345,6 +346,8 @@ fun BrowserGrid(
                 focusRequester = barRequester,
                 onFocused = {
                     barFocused = true
+                    scrollBefore[0] = gridState.firstVisibleItemIndex
+                    scrollBefore[1] = gridState.firstVisibleItemScrollOffset
                     barLetter = letters.entryFor(focusedIndex[0].coerceAtLeast(0))
                 },
                 onMove = { i ->
@@ -354,6 +357,13 @@ fun BrowserGrid(
                 onPick = { i ->
                     barFocused = false
                     scope.launch { focusItem(currentItems[letters[i].position].path) }
+                },
+                onLeave = {
+                    barFocused = false
+                    scope.launch {
+                        gridState.scrollToItem(scrollBefore[0], scrollBefore[1])
+                        currentItems.getOrNull(focusedIndex[0].coerceAtLeast(0))?.let { focusItem(it.path) }
+                    }
                 },
                 modifier = Modifier
                     .padding(start = 4.dp, top = 8.dp, bottom = 8.dp)

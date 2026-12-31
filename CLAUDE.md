@@ -551,6 +551,14 @@ destination that isn't connected, or a failed install, makes it exit non-zero.
     416: the players start the same stream again where they are (Android `streamGone`, `resumeLostStream`, the Guide's
     `playerFailed(gone)`; the web when a stream that played over 5 s errors). The iPhone's `HLSRelay` never stops reading, so a proxy
     doesn't close its connection for that.
+  - A stream lost while there's still video in hand (a restart of the server, above all) goes on without a break: the same
+    one is asked for again and takes over as a change of size does (Slow connections). TV, phone and their Guide:
+    `KeepLostStreams`, `SeamlessStreams.goOnFromServer`, once a load has failed for good (`StreamSwitch.again`), where what
+    has arrived ends; it asks the server for a seek point first, so nothing is queued while it's down. iPhone:
+    `HLSRelay.broke`, `SeamlessStreams.lost`, `JoinPoint.again` (the relay's playlist ends there, which isn't the video's
+    end). The web: the server names its run in `X-Server-Run` (`handlers/run.go`, on progress reports and `/api/guide/now`),
+    and a converted stream opened in another run is lost (`streamLost`, `joinLost`), since Chrome only says so once it has
+    run dry; the Guide asks every 5 seconds. Not discs.
 - **Unreadable files:** the stream and codecs endpoints first open and read the file
   (`media.CheckReadable`). If they can't (gone: 404; refused by the disk or share, or an I/O
   error: 503), they log `[STREAM] Can't read …` and answer with the reason and

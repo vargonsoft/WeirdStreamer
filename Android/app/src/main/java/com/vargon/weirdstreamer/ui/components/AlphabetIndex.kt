@@ -1,5 +1,6 @@
 package com.vargon.weirdstreamer.ui.components
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
@@ -97,8 +98,8 @@ internal val TV_INDEX_BAR_WIDTH = 32.dp
 /**
  * The TV's A–Z bar, down the right side of a grid or list. Right from an item focuses it, on the
  * letter that item is under; Up and Down move between letters ([onMove] scrolls there as it goes,
- * with a popup letter beside the bar), and Left, OK or Back go to that letter's first item
- * ([onPick]). Unfocused, it marks the letter at the top of the screen ([current]).
+ * with a popup letter beside the bar). OK goes to that letter's first item ([onPick]); Left and Back
+ * return to the item focus came from ([onLeave]). Unfocused, it marks the letter at the top of the screen ([current]).
  */
 @Composable
 fun TvIndexBar(
@@ -108,6 +109,7 @@ fun TvIndexBar(
     onFocused: () -> Unit,
     onMove: (Int) -> Unit,
     onPick: (Int) -> Unit,
+    onLeave: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var focused by remember { mutableStateOf(false) }
@@ -116,6 +118,9 @@ fun TvIndexBar(
     val onAccent = spec.focusLabel.takeOrElse { MaterialTheme.colorScheme.onPrimary }
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val divider = entries.dividerBefore()
+
+    // Newer Androids send Back here instead of as a key
+    if (focused) BackHandler(onBack = onLeave)
 
     BoxWithConstraints(
         modifier
@@ -137,9 +142,8 @@ fun TvIndexBar(
                 when (event.key) {
                     Key.DirectionUp -> { if (current > 0) onMove(current - 1); true }
                     Key.DirectionDown -> { if (current < entries.lastIndex) onMove(current + 1); true }
-                    Key.DirectionLeft, Key.DirectionCenter, Key.Enter, Key.NumPadEnter, Key.Back -> {
-                        onPick(current); true
-                    }
+                    Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> { onPick(current); true }
+                    Key.DirectionLeft, Key.Back -> { onLeave(); true }
                     Key.DirectionRight -> true
                     else -> false
                 }
