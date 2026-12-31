@@ -150,10 +150,10 @@ fun PlayerControlsProgress(
 // The toolbar's buttons, in order: Left and Right move through this list (ids aren't in order).
 fun toolbarButtons(isSmbSource: Boolean, isDisc: Boolean, hasAudioChoice: Boolean, hasScenes: Boolean = false): List<Int> = buildList {
     if (hasScenes) add(SCENE_BUTTON)
-    if (!isSmbSource) add(0) // Transcode
-    addAll(listOf(1, 2, 3, 4, 5, 6))
+    add(6) // Subtitles
     if (hasAudioChoice && !isDisc) add(9) // Audio
-    add(7)
+    if (!isSmbSource) add(0) // Transcode
+    addAll(listOf(5, 1, 7, 2, 3, 4)) // Aspect ratio, Zoom, Rotate, Speed, Fill+, Fill-
     if (isDisc) add(8) // Disc: chapters, angles, tracks, titles
 }
 

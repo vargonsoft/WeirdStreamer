@@ -174,15 +174,15 @@ private fun GuideBackHandler(onHold: () -> Unit, onPress: () -> Unit) {
     }
 }
 
-/** The full-screen menu's buttons, in order: Jump to Original (a library's program only), Audio (more than one
- *  track), Subtitles (a server file), then the picture's. Ids as the normal player's toolbar ([ToolbarButton]). */
+/** The full-screen menu's buttons, in order: Jump to Original (a library's program only), Subtitles
+ *  (a server file), Audio (more than one track), Quality, then the picture's, as the player's. Ids as the normal player's toolbar ([ToolbarButton]). */
 private fun guideMenuButtons(model: GuideModel): List<Int> = buildList {
     if (model.now?.channel?.kind?.isNotEmpty() == true) return@buildList // the Guide and Weather channels draw their own screens
     if (model.originalAt() != null) add(JUMP_TO_ORIGINAL)
-    if (model.hasQuality) add(0)
-    if (model.audioTracks.size > 1) add(9)
     if (model.subtitles != null && model.stream != null) add(6)
-    addAll(listOf(5, 1, 3, 4, 7))
+    if (model.audioTracks.size > 1) add(9)
+    if (model.hasQuality) add(0)
+    addAll(listOf(5, 1, 7, 3, 4))
 }
 
 /** Full screen: the channel, with its banner (Right) and its menu (OK). */

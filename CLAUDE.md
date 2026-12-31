@@ -708,7 +708,7 @@ destination that isn't connected, or a failed install, makes it exit non-zero.
     (`subtitleLabels`). `selectSubtitleTrack(index)` sets a `TrackSelectionOverride`, and
     `SubtitleMemory` remembers the choice per video.
   - Audio tracks (files from the server with more than one; a disc's are in its dialog): the
-    toolbar's Audio button (id 9, after Subtitles) opens `AudioDialog`, the server's tracks named
+    toolbar's Audio button (id 9, after Subtitles; the bar opens on its first button, then on the last one used while the player is open) opens `AudioDialog`, the server's tracks named
     by `audioLabels`. The choice is `StreamChoice.audioTrack` (the server's index, -1 the default),
     kept per video in `AudioMemory` (`TrackMemory`, like `SubtitleMemory`). The original plays a
     track the device decodes itself (`selectAudioTrack`: a `TrackSelectionOverride` on the
@@ -1335,8 +1335,8 @@ What's built (server):
     LATER on the banner), Up and Down show the other channels' at the same time without tuning, OK tunes to the
     one shown if it's on now (a later one: nothing), Back hides it, and it hides itself after 6 seconds untouched
     (`BANNER_MS`). Without the banner, OK opens a toolbar like the player's (`guideMenuButtons`; none on the Guide
-    and Weather channels): Jump to Original (id 10, `JUMP_TO_ORIGINAL`), Quality, Audio, Subtitles (with online search
-    and timing), aspect ratio, Zoom, Fill and Rotate. Audio and subtitle choices are the item's
+    and Weather channels): Jump to Original (id 10, `JUMP_TO_ORIGINAL`), Subtitles (with online search
+    and timing), Audio, Quality, aspect ratio, Zoom, Rotate and Fill. Audio and subtitle choices are the item's
     (`GuideModel.chooseAudio`, `chooseSubtitle`; a burned-in or other-track stream restarts from where the
     channel is), not remembered, and so are the picture's. Number keys tune, and Play/Pause mutes.
   - Jump to Original (`GuideModel.originalAt`, `MediaViewModel.jumpToOriginal`; phone too): leaves the Guide

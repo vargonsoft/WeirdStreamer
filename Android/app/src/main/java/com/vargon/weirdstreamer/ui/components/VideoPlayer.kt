@@ -219,13 +219,15 @@ fun VideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -> Uni
     val aspectRatioValues = listOf(null, 16f / 9f, 21f / 9f, 4f / 3f, 5f / 4f, 1f)
     var currentAspectRatioIndex by remember { mutableIntStateOf(0) }
     var currentAspectRatio by remember { mutableStateOf<Float?>(null) }
-    var toolbarFocusedButton by remember { mutableIntStateOf(0) }
+    var toolbarFocus by remember { mutableIntStateOf(-1) } // the button last used while this player is open; -1 none yet
     val hasAudioChoice = (choice?.audioTracks?.size ?: 0) > 1
     // Who's on screen: shown while paused, and the toolbar's In this scene opens them
     val scenes = if (isSmbSource) null else rememberVideoScenes(viewModel, path)?.forDiscTitle(discTitle, discInfo?.mainTitle)
     var showSceneDialog by remember { mutableStateOf(false) }
     var scenePerson by remember { mutableStateOf<com.vargon.weirdstreamer.api.models.ScenePerson?>(null) }
     val toolbarIds = toolbarButtons(isSmbSource, isDisc, hasAudioChoice, scenes != null)
+    // The first button until another is used, and in place of one that's gone (another title of a disc has no scenes)
+    val toolbarFocusedButton = toolbarFocus.takeIf { it in toolbarIds } ?: toolbarIds.first()
     var videoAspectRatio by remember { mutableFloatStateOf(16f / 9f) }
     var videoPaddingPx by remember { mutableIntStateOf(0) }
     
@@ -1011,8 +1013,6 @@ fun VideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -> Uni
                             else if (isSeekingSlider) { isSeekingSlider = false; updateInteraction(); true }
                             else if (showControls) { showControls = false; lastControlsHideTime = System.currentTimeMillis(); true }
                             else if (!showControls && !showZoomToolbar && !isZoomMode) {
-                                // paused with people in the scene listed: they're the button it opens on
-                                if (isPaused && scenes?.at(playbackPosition)?.isNotEmpty() == true) toolbarFocusedButton = SCENE_BUTTON
                                 showZoomToolbar = true; isSeekingSlider = false; true
                             }
                             else false
@@ -1056,7 +1056,7 @@ fun VideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -> Uni
                             }
                         }
                         Key.DirectionLeft -> {
-                            if (showZoomToolbar && !isZoomMode) { toolbarFocusedButton = toolbarStep(toolbarIds, toolbarFocusedButton, -1); true }
+                            if (showZoomToolbar && !isZoomMode) { toolbarFocus = toolbarStep(toolbarIds, toolbarFocusedButton, -1); true }
                             else if (isZoomMode && zoomLevel > 1f) {
                                 val (maxPX, _) = calculatePanLimits(1920f, 1080f)
                                 panX = (panX + 100f).coerceIn(-maxPX, maxPX); updateInteraction(); true
@@ -1085,7 +1085,7 @@ fun VideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -> Uni
                             }
                         }
                         Key.DirectionRight -> {
-                            if (showZoomToolbar && !isZoomMode) { toolbarFocusedButton = toolbarStep(toolbarIds, toolbarFocusedButton, 1); true }
+                            if (showZoomToolbar && !isZoomMode) { toolbarFocus = toolbarStep(toolbarIds, toolbarFocusedButton, 1); true }
                             else if (isZoomMode && zoomLevel > 1f) {
                                 val (maxPX, _) = calculatePanLimits(1920f, 1080f)
                                 panX = (panX - 100f).coerceIn(-maxPX, maxPX); updateInteraction(); true
@@ -1205,7 +1205,7 @@ fun VideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -> Uni
             isDisc = isDisc,
             hasAudioChoice = hasAudioChoice,
             hasScenes = scenes != null,
-            onButtonFocused = { toolbarFocusedButton = it },
+            onButtonFocused = { toolbarFocus = it },
             onButtonClicked = { pressToolbarButton(it) },
             modifier = Modifier.align(Alignment.BottomCenter)
         )
