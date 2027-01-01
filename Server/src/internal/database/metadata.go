@@ -242,6 +242,7 @@ type Season struct {
 	Poster       string
 	Status       string
 	FetchedAt    time.Time
+	GuestPhotos  bool // its guest stars' photos were downloaded with it, for recognizing them
 }
 
 type Episode struct {
@@ -295,6 +296,7 @@ func (db *DB) initMetadataSchema() error {
 	}
 	_, _ = db.mediaConn.Exec("ALTER TABLE shows ADD COLUMN network_id INTEGER NOT NULL DEFAULT 0")
 	_, _ = db.mediaConn.Exec("ALTER TABLE shows ADD COLUMN network TEXT NOT NULL DEFAULT ''")
+	_, _ = db.mediaConn.Exec("ALTER TABLE seasons ADD COLUMN guest_photos INTEGER NOT NULL DEFAULT 0")
 	return nil
 }
 
@@ -475,8 +477,8 @@ func (db *DB) GetShow(id int) (*Show, error) {
 func (db *DB) GetSeason(showID, season int) (*Season, error) {
 	s := &Season{}
 	err := db.mediaConn.QueryRow(`SELECT show_id, season_number, COALESCE(name, ''), COALESCE(overview, ''),
-		COALESCE(poster, ''), status, fetched_at FROM seasons WHERE show_id = ? AND season_number = ?`, showID, season).
-		Scan(&s.ShowID, &s.SeasonNumber, &s.Name, &s.Overview, &s.Poster, &s.Status, &s.FetchedAt)
+		COALESCE(poster, ''), status, fetched_at, guest_photos FROM seasons WHERE show_id = ? AND season_number = ?`, showID, season).
+		Scan(&s.ShowID, &s.SeasonNumber, &s.Name, &s.Overview, &s.Poster, &s.Status, &s.FetchedAt, &s.GuestPhotos)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
@@ -555,8 +557,8 @@ func (db *DB) SaveSeason(s *Season, episodes []Episode, credits map[int][]Credit
 		return err
 	}
 	defer tx.Rollback()
-	if _, err := tx.Exec(`INSERT OR REPLACE INTO seasons (show_id, season_number, name, overview, poster, status, fetched_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?)`, s.ShowID, s.SeasonNumber, s.Name, s.Overview, s.Poster, s.Status, s.FetchedAt); err != nil {
+	if _, err := tx.Exec(`INSERT OR REPLACE INTO seasons (show_id, season_number, name, overview, poster, status, fetched_at, guest_photos)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, s.ShowID, s.SeasonNumber, s.Name, s.Overview, s.Poster, s.Status, s.FetchedAt, s.GuestPhotos); err != nil {
 		return err
 	}
 	for _, e := range episodes {

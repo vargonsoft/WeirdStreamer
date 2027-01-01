@@ -2981,6 +2981,7 @@ const MATERIAL_ICONS = {
     android: 'M17.6 9.48l1.84-3.18c.16-.31.04-.69-.26-.85-.29-.15-.65-.06-.83.22l-1.88 3.24c-2.86-1.21-6.08-1.21-8.94 0L5.65 5.67c-.19-.29-.58-.38-.87-.2-.28.18-.37.54-.22.83L6.4 9.48C3.3 11.25 1.28 14.44 1 18h22c-.28-3.56-2.3-6.75-5.4-8.52zM7 15.25c-.69 0-1.25-.56-1.25-1.25s.56-1.25 1.25-1.25 1.25.56 1.25 1.25-.56 1.25-1.25 1.25zm10 0c-.69 0-1.25-.56-1.25-1.25s.56-1.25 1.25-1.25 1.25.56 1.25 1.25-.56 1.25-1.25 1.25z',
     musicNote: 'M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z',
     album: 'M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 14.5c-2.49 0-4.5-2.01-4.5-4.5S9.51 7.5 12 7.5s4.5 2.01 4.5 4.5-2.01 4.5-4.5 4.5zm0-5.5c-.55 0-1 .45-1 1s.45 1 1 1 1-.45 1-1-.45-1-1-1z',
+    groups: 'M12 12.75c1.63 0 3.07.39 4.24.9 1.08.48 1.76 1.56 1.76 2.73V18H6v-1.61c0-1.18.68-2.26 1.76-2.73 1.17-.52 2.61-.91 4.24-.91zM4 13c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm1.13 1.1c-.37-.06-.74-.1-1.13-.1-.99 0-1.93.21-2.78.58C.48 14.9 0 15.62 0 16.43V18h4.5v-1.61c0-.83.23-1.61.63-2.29zM20 13c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm4 3.43c0-.81-.48-1.53-1.22-1.85-.85-.37-1.79-.58-2.78-.58-.39 0-.76.04-1.13.1.4.68.63 1.46.63 2.29V18H24v-1.57zM12 6c1.66 0 3 1.34 3 3s-1.34 3-3 3-3-1.34-3-3 1.34-3 3-3z',
     person: 'M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z',
     category: 'M12 2l-5.5 9h11L12 2zm5.5 11c-2.49 0-4.5 2.01-4.5 4.5s2.01 4.5 4.5 4.5 4.5-2.01 4.5-4.5-2.01-4.5-4.5-4.5zM3 21.5h8v-8H3v8z',
     skipNext: 'M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z',
@@ -6463,37 +6464,81 @@ function createTitleHero(t) {
     if ((t.cast || []).length) {
         const cast = document.createElement('div');
         cast.className = 'title-cast';
-        t.cast.slice(0, 10).forEach(c => {
-            // Opens their window: a larger photo, their details and filmography
-            const person = document.createElement('button');
-            person.type = 'button';
-            person.className = 'cast-member';
-            person.title = `About ${c.name}`;
-            person.onclick = () => openPersonDialog(state.libraryId, c, scenesOfPerson(t, c.tmdb_id));
-            const face = document.createElement('div');
-            face.className = 'cast-face';
-            if (c.profile) {
-                const img = document.createElement('img');
-                img.src = API_BASE + c.profile;
-                img.alt = '';
-                img.loading = 'lazy';
-                face.appendChild(img);
-            } else {
-                face.textContent = c.name.charAt(0);
-            }
-            const name = document.createElement('div');
-            name.className = 'cast-name';
-            name.textContent = c.name;
-            const role = document.createElement('div');
-            role.className = 'cast-role';
-            role.textContent = c.character || '';
-            person.append(face, name, role);
-            cast.appendChild(person);
-        });
+        t.cast.slice(0, 10).forEach(c => cast.appendChild(createCastMember(c, () => scenesOfPerson(t, c.tmdb_id))));
         info.appendChild(withScrollButtons(cast));
     }
     hero.appendChild(info);
     return hero;
+}
+
+// One of a cast: their face, name and part. Opens their window (a larger photo, their details and
+// filmography), with the scenes that scenesOf() promises them.
+function createCastMember(c, scenesOf) {
+    const person = el('button', 'cast-member');
+    person.type = 'button';
+    person.title = `About ${c.name}`;
+    person.onclick = () => openPersonDialog(state.libraryId, c, scenesOf());
+    const face = el('div', 'cast-face');
+    if (c.profile) {
+        const img = document.createElement('img');
+        img.src = creditPhotoUrl(c.profile);
+        img.alt = '';
+        img.loading = 'lazy';
+        face.appendChild(img);
+    } else {
+        face.textContent = c.name.charAt(0);
+    }
+    person.append(face, el('div', 'cast-name', c.name), el('div', 'cast-role', c.character || ''));
+    return person;
+}
+
+// The address of a picture the server names: its own, or TMDB's.
+function creditPhotoUrl(url) {
+    return url.startsWith('http') ? url : API_BASE + url;
+}
+
+// An episode's cast, from its Cast button: who directed and wrote it, then its people under headings.
+async function openEpisodeCast(ep) {
+    const modal = el('div', 'modal active');
+    modal.innerHTML = `<div class="modal-content person-dialog" role="dialog" aria-modal="true">
+        <span class="match-close" aria-label="Close" role="button" tabindex="0">&times;</span>
+        <h2></h2><div class="episode-cast"><p class="library-empty">Loading…</p></div></div>`;
+    modal.querySelector('h2').textContent = `${episodeCode(ep.season, ep.episode)} · ${ep.title}`;
+    const closer = modal.querySelector('.match-close');
+    const close = () => modal.remove();
+    closer.onclick = close;
+    modal.addEventListener('click', e => { if (e.target === modal) close(); });
+    modal.addEventListener('keydown', e => {
+        if (e.key === 'Escape' || (e.key === 'Enter' && e.target === closer)) close();
+    });
+    document.body.appendChild(modal);
+    closer.focus();
+
+    const body = modal.querySelector('.episode-cast');
+    const file = ep.files[0];
+    let cast;
+    try {
+        cast = await api.getEpisodeCast(file.path, ep.season, ep.episode);
+    } catch (error) {
+        body.textContent = 'Could not load the cast: ' + error.message;
+        return;
+    }
+    body.innerHTML = '';
+    [['Directed by', cast.directors], ['Written by', cast.writers]].forEach(([label, people]) => {
+        if (!people || !people.length) return;
+        const line = el('p', 'title-credit');
+        line.append(el('strong', '', label), ' ' + people.map(p => p.name).join(', '));
+        body.appendChild(line);
+    });
+    cast.groups.forEach(g => {
+        const row = el('div', 'episode-cast-people');
+        g.people.forEach(c => row.appendChild(createCastMember(c, async () => {
+            const scenes = await scenesInFile(file, c.tmdb_id, 'Scenes in this episode');
+            return { heading: '', starts: [], ...scenes, leave: close, play: t => { close(); scenes.play(t); } };
+        })));
+        body.append(el('h3', '', g.heading), row);
+    });
+    if (!body.children.length) body.appendChild(el('p', 'library-empty', 'TMDB has no cast for this episode.'));
 }
 
 // A person's window, from a title page's cast: a larger photo, their details and biography, their
@@ -6509,7 +6554,7 @@ async function openPersonDialog(libId, cast, scenes = null) {
         <div class="person-body"><p class="library-empty">Loading…</p></div></div>`;
     const $ = sel => modal.querySelector(sel);
     $('h2').textContent = cast.name;
-    if (cast.profile) $('.person-photo').innerHTML = `<img alt="" src="${API_BASE + cast.profile}">`;
+    if (cast.profile) $('.person-photo').innerHTML = `<img alt="" src="${creditPhotoUrl(cast.profile)}">`;
     const close = () => modal.remove();
     $('.match-close').onclick = close;
     modal.addEventListener('click', e => { if (e.target === modal) close(); });
@@ -6914,6 +6959,13 @@ function createEpisodeRow(ep) {
     actions.appendChild(createWatchedToggle(ep.files.map(libraryFileItem), 'btn secondary icon-btn watched-btn'));
     actions.appendChild(createPlaylistToggle({ paths: [first.path] }, [first.path], 'btn secondary icon-btn'));
     actions.appendChild(createSlideshowButton({ paths: [first.path] }, first.name, 'btn secondary icon-btn'));
+    const cast = el('button', 'btn secondary icon-btn');
+    cast.type = 'button';
+    cast.title = 'Cast';
+    cast.setAttribute('aria-label', `Cast of ${ep.title}`);
+    cast.innerHTML = iconSvg('groups');
+    cast.onclick = () => openEpisodeCast(ep);
+    actions.appendChild(cast);
     if (canFixMatches()) ep.files.forEach(f => actions.appendChild(createFixIconButton(f)));
     // The buttons go under the description, left-aligned.
     text.appendChild(actions);

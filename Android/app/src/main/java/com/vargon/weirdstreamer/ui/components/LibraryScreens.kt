@@ -49,6 +49,7 @@ import androidx.compose.material.icons.filled.CheckBox
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Tv
 import androidx.compose.runtime.Composable
@@ -441,7 +442,7 @@ private fun Modifier.gridEdges(index: Int, toolbar: FocusRequester, firstRow: Bo
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun Modifier.wholeInView(margin: Dp = 16.dp): Modifier {
+internal fun Modifier.wholeInView(margin: Dp = 16.dp): Modifier {
     val scope = rememberCoroutineScope()
     val requester = remember { BringIntoViewRequester() }
     var size by remember { mutableStateOf(IntSize.Zero) }
@@ -640,14 +641,14 @@ private fun TitleHero(
                 }
                 CreditLine(label, it)
             }
-            title.cast?.takeIf { it.isNotEmpty() }?.let { CastRow(viewModel, title, it, onCastFocused) }
+            title.cast?.takeIf { it.isNotEmpty() }?.let { CastRow(viewModel, it, onFocused = onCastFocused) { id -> titleScenes(viewModel, title, id) } }
             below()
         }
     }
 }
 
 @Composable
-private fun CreditLine(label: String, people: List<CreditInfo>) {
+internal fun CreditLine(label: String, people: List<CreditInfo>) {
     Row(modifier = Modifier.padding(top = 6.dp)) {
         Text("$label ", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
         Text(people.joinToString(", ") { it.name }, style = MaterialTheme.typography.bodyMedium,
@@ -655,12 +656,14 @@ private fun CreditLine(label: String, people: List<CreditInfo>) {
     }
 }
 
+/** People as a row of faces; OK opens one's window, with [scenesOf] them. */
 @Composable
-private fun CastRow(viewModel: MediaViewModel, title: TitleDetail, cast: List<CreditInfo>, onFocused: () -> Unit) {
+internal fun CastRow(viewModel: MediaViewModel, cast: List<CreditInfo>, firstRequester: FocusRequester? = null, onFocused: () -> Unit = {},
+                     scenesOf: suspend (Int) -> PersonScenes?) {
     // Focusable so the whole cast can be scrolled through with the D-pad; OK opens a person's window.
     var hadFocus by remember { mutableStateOf(false) }
     var opened by remember { mutableStateOf<CreditInfo?>(null) }
-    var scenes by remember { mutableStateOf<PersonScenes?>(null) } // theirs in the movie, read before it opens
+    var scenes by remember { mutableStateOf<PersonScenes?>(null) } // theirs in the video, read before it opens
     val scope = rememberCoroutineScope()
     opened?.let { TvPersonDialog(viewModel, it, scenes, onDismiss = { opened = null }) }
     LazyRow(
@@ -674,12 +677,13 @@ private fun CastRow(viewModel: MediaViewModel, title: TitleDetail, cast: List<Cr
                 hadFocus = it.hasFocus
             }
     ) {
-        itemsIndexed(cast, key = { i, person -> "$i:${person.tmdbId}" }) { _, person ->
+        itemsIndexed(cast, key = { i, person -> "$i:${person.tmdbId}" }) { i, person ->
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier
                     .width(120.dp)
-                    .tvClickable(shape = MaterialTheme.shapes.medium, focusedScale = 1.05f, borderWidth = 2.dp, onClick = { scope.launch { scenes = titleScenes(viewModel, title, person.tmdbId); opened = person } })
+                    .then(if (i == 0 && firstRequester != null) Modifier.focusRequester(firstRequester) else Modifier)
+                    .tvClickable(shape = MaterialTheme.shapes.medium, focusedScale = 1.05f, borderWidth = 2.dp, onClick = { scope.launch { scenes = scenesOf(person.tmdbId); opened = person } })
                     .padding(6.dp)
             ) {
                 Box(
@@ -845,6 +849,8 @@ private fun SeasonsAndEpisodes(
     var selected by rememberSaveable(title.tmdbId) { mutableIntStateOf(pick?.first ?: 0) }
     val season = seasons[selected.coerceIn(seasons.indices)]
     val queue = remember(season) { season.episodes.flatMap { it.files } }
+    var castOf by remember(title.tmdbId) { mutableStateOf<LibraryEpisode?>(null) }
+    castOf?.let { TvEpisodeCastDialog(viewModel, it, queue, onDismiss = { castOf = null }) }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         val pickerRequester = remember { FocusRequester() }
@@ -939,6 +945,9 @@ private fun SeasonsAndEpisodes(
                         }
                     }
                     TvWatchedButton(viewModel, episode.files, iconOnly = true)
+                    Button(shape = tvButtonShape(), colors = tvButtonColors(), onClick = { castOf = episode }) {
+                        Icon(Icons.Default.Groups, contentDescription = "Cast")
+                    }
                 }
             }
         }

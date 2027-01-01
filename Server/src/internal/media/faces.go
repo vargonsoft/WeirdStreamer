@@ -154,6 +154,10 @@ func (j *FacesJob) runOnce(ctx context.Context) string {
 		if !j.job.Wait(ctx, func() (bool, string) { return busyFor(dir, j.streams) }) {
 			break
 		}
+		// As they are by now: guest stars' photos may have come since the list was made
+		if photos := j.cast(w.path); len(photos) > 0 {
+			w.photos, w.source = photos, facesSource(w.path, photos, w.frames)
+		}
 		j.job.SetRunner(0, filepath.Base(w.path))
 		people, err := findFaces(ctx, w.photos, w.frames)
 		j.job.SetRunner(0, "")

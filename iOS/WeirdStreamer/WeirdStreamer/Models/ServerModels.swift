@@ -264,6 +264,18 @@ struct CollectionDetail: Decodable {
     let parts: [LibraryTitle]
 }
 
+/// Who's in an episode (GET /api/media/cast), under headings in the order to show them.
+struct EpisodeCast: Decodable {
+    let directors: [CreditInfo]?
+    let writers: [CreditInfo]?
+    let groups: [CastGroup]
+}
+
+struct CastGroup: Decodable {
+    let heading: String
+    let people: [CreditInfo]
+}
+
 struct LibraryEpisode: Decodable, Identifiable, Hashable {
     let season: Int
     let episode: Int

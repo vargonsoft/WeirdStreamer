@@ -27,7 +27,7 @@ const (
 	refreshDetails      = 30 * 24 * time.Hour
 	headshotsPerCredits = 20 // the whole cast's: actors are recognised by them too (media/faces.go)
 	castPerTitle        = 20
-	guestsPerEpisode    = 10
+	guestsPerEpisode    = 30
 )
 
 // Service matches files in "movie" and "tv" libraries to TMDB in the background and stores
@@ -558,11 +558,40 @@ func (s *Service) ensureShow(ctx context.Context, client *Client, id int) (bool,
 	return true, s.db.SaveShow(sh, credits)
 }
 
+// recognized reports whether a show is in a library that recognizes actors: its guest stars' photos are
+// downloaded too, to recognize them by.
+func (s *Service) recognized(showID int) bool {
+	ids, err := s.db.LibrariesForTMDB(config.LibraryTypeTV, showID)
+	if err != nil {
+		return false
+	}
+	for _, id := range ids {
+		if recognizesActors(id) {
+			return true
+		}
+	}
+	return false
+}
+
+// recognizesActors reports whether the library recognizes its titles' actors.
+func recognizesActors(libraryID string) bool {
+	if config.GlobalConfig == nil {
+		return false
+	}
+	for _, lib := range config.GlobalConfig.Media.Paths {
+		if lib.ID == libraryID {
+			return lib.RecognizeActors && lib.TMDB()
+		}
+	}
+	return false
+}
+
 func (s *Service) runSeason(ctx context.Context, client *Client, showID, number int, notifyPath string) error {
+	photos := s.recognized(showID)
 	if existing, err := s.db.GetSeason(showID, number); err != nil {
 		return err
 	} else if existing != nil {
-		fresh := existing.Status == "fetched" && time.Since(existing.FetchedAt) < refreshDetails
+		fresh := existing.Status == "fetched" && time.Since(existing.FetchedAt) < refreshDetails && (existing.GuestPhotos || !photos)
 		if fresh || (existing.Status != "fetched" && !due(existing.Status, existing.FetchedAt)) {
 			return nil
 		}
@@ -583,7 +612,7 @@ func (s *Service) runSeason(ctx context.Context, client *Client, showID, number 
 	season := &database.Season{ShowID: showID, SeasonNumber: number, Name: d.Name, Overview: d.Overview,
 		Poster:    s.download(ctx, client, "w500", d.PosterPath, fmt.Sprintf("%s/season%02d", dir, number)),
 		Status:    "fetched",
-		FetchedAt: time.Now(),
+		FetchedAt: time.Now(), GuestPhotos: photos,
 	}
 	var episodes []database.Episode
 	credits := map[int][]database.Credit{}
@@ -599,7 +628,7 @@ func (s *Service) runSeason(ctx context.Context, client *Client, showID, number 
 			if i >= guestsPerEpisode {
 				break
 			}
-			c = append(c, database.Credit{Person: s.person(ctx, client, g, false), Role: "guest", Character: g.Character, Order: g.Order})
+			c = append(c, database.Credit{Person: s.person(ctx, client, g, photos), Role: "guest", Character: g.Character, Order: g.Order})
 		}
 		credits[e.EpisodeNumber] = c
 	}
@@ -1055,7 +1084,7 @@ func (s *Service) needsWork(l *database.Lookup, seasons []int) bool {
 		if err != nil || season == nil {
 			return true
 		}
-		if season.Status == "fetched" && time.Since(season.FetchedAt) > refreshDetails {
+		if season.Status == "fetched" && (time.Since(season.FetchedAt) > refreshDetails || !season.GuestPhotos && recognizesActors(l.LibraryID)) {
 			return true
 		}
 		if season.Status != "fetched" && due(season.Status, season.FetchedAt) {

@@ -1277,13 +1277,19 @@ final class AppModel {
 
     /// A movie title page's person: their scenes in its (first) file, nil for none.
     func titleScenes(_ title: TitleDetail, person id: Int) async -> PersonScenes? {
-        guard title.kind == "movie", let file = title.files?.first, let client else { return nil }
-        let path = [("path", ServerClient.encodePath(file.path))]
+        guard title.kind == "movie", let file = title.files?.first else { return nil }
+        return await fileScenes(file.path, name: title.title, heading: "Scenes in \(title.title)", person: id)
+    }
+
+    /// A person's scenes in a file, nil for none; one picked plays it from there, as `name`.
+    func fileScenes(_ file: String, name: String, heading: String, person id: Int) async -> PersonScenes? {
+        guard let client else { return nil }
+        let path = [("path", ServerClient.encodePath(file))]
         guard let found: VideoScenes = try? await client.get("/api/media/scenes", query: path),
               let person = found.people.first(where: { $0.id == id }) else { return nil }
         let frames: TrickplayInfo? = try? await client.get("/api/media/trickplay", query: path)
-        return PersonScenes(heading: "Scenes in \(title.title)", starts: person.scenes, frames: frames?.frames ?? [],
-                            play: { [weak self] in self?.play(file.path, name: title.title, from: Double($0), ask: false) })
+        return PersonScenes(heading: heading, starts: person.scenes, frames: frames?.frames ?? [],
+                            play: { [weak self] in self?.play(file, name: name, from: Double($0), ask: false) })
     }
 
     /// Whether the library `lib` shows title pages (Library view).

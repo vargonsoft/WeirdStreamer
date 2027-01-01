@@ -146,6 +146,9 @@ func (db *DB) initSchema() error {
 	if err := db.initScenesSchema(); err != nil {
 		return err
 	}
+	if err := db.initEpisodeCastSchema(); err != nil {
+		return err
+	}
 	if err := db.initMusicSchema(); err != nil {
 		return err
 	}

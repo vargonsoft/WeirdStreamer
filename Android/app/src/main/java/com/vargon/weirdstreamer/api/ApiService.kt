@@ -325,6 +325,9 @@ interface ApiService {
     @GET("/api/media/scenes")
     suspend fun getScenes(@Query("path") path: String): Response<com.vargon.weirdstreamer.api.models.VideoScenes>
 
+    @GET("/api/media/cast")
+    suspend fun getEpisodeCast(@Query("path") path: String, @Query("season") season: Int, @Query("episode") episode: Int): Response<com.vargon.weirdstreamer.api.models.EpisodeCast>
+
     // Slideshows (ui/components/Slideshows.kt)
     @GET("/api/slideshows")
     suspend fun slideshows(): Response<com.vargon.weirdstreamer.api.models.SlideshowList>

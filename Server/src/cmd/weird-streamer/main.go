@@ -352,6 +352,7 @@ func serve(parent context.Context) {
 	api.HandleFunc("/media/seekpoint", mediaHandler.GetSeekPoint).Methods("GET")
 	api.HandleFunc("/media/segments", mediaHandler.GetSegments).Methods("GET")
 	api.HandleFunc("/media/scenes", mediaHandler.GetScenes).Methods("GET")
+	api.HandleFunc("/media/cast", mediaHandler.GetEpisodeCast).Methods("GET")
 	api.HandleFunc("/screensaver", mediaHandler.Screensaver).Methods("GET")
 	api.HandleFunc("/media/upcoming", mediaHandler.Upcoming).Methods("GET")
 	api.HandleFunc("/media/subtitle-offset", mediaHandler.SetSubtitleOffset).Methods("PUT")

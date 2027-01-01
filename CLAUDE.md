@@ -810,18 +810,29 @@ destination that isn't connected, or a failed install, makes it exit non-zero.
   stored title credits can be opened. The web's policy allows images from `https://image.tmdb.org` for these
   and the Fix dialog's search results. Clients: web `openPersonDialog`, phone `PhonePersonDialog` and TV
   `TvPersonDialog` (`PersonDialogs.kt`, `TvPersonDialog.kt`), iPhone `PersonSheet`.
+- **An episode's cast** (`GET /api/media/cast?path=&season=&episode=`, `metadata/episodecast.go`): who directed and wrote it,
+  and its people under headings the server names (`groups`). Read from TMDB's episode credits when first opened and kept 30
+  days (`episode_cast`, `database/episodecast.go`); without TMDB, the stored credits. TMDB gives the season's regulars, not
+  which of them are in the episode: those recognized in its file (Actors on screen) come first as "Seen in this episode",
+  the rest last as "Other regular cast". Photos not stored here are TMDB's addresses; the apps must never send those the
+  sign-in (iPhone `ServerClient.sameServer`). Clients: the web's and TV's Cast button on an episode (`openEpisodeCast`,
+  `TvEpisodeCastDialog` in `EpisodeCastViews.kt`), the phone's and iPhone's episode details (`PhoneEpisodeDetails`,
+  `EpisodeDetails`); each person opens their window, with their scenes in the episode.
 - **Actors on screen** (movie and TV libraries with `recognizeActors`, off by default; "Recognize actors" in a
   library's settings): the "Actors on screen" job (`media/faces.go`, id `faces`; 5 minutes after start, after scans, when
   a library's setting changes, every 6 hours) matches the faces in a video's trickplay frames (nothing else is read, no
   picture is kept) with its title's cast photos (`handlers/scenes.go` `castOf`; the whole stored cast's, up to 20,
-  `headshotsPerCredits`), and stores who's in which frame in `actor_scenes` (`database/scenes.go`: by client path, people
+  `headshotsPerCredits`, and an episode's guest stars, up to 30: their photos
+  are downloaded with the season, only for a library that recognizes actors, `seasons.guest_photos`; a season without them is
+  fetched again at the next sync), and stores who's in which frame in `actor_scenes` (`database/scenes.go`: by client path, people
   as JSON, `source` a hash of the version, frames and photos, so a change is done again). A disc's are its main title's (the frames'):
   `/api/media/scenes` gives its `title`, and the players show nobody while another title plays. Never anyone but
   the title's listed cast. Turning it off for a library forgets its videos'. The matching is `media/faces.py`
   (embedded), run by `media.facesCommand`, a Python with OpenCV (YuNet finds faces, SFace compares them; the models in
   `media.facesModels`), JSON in and out: a clear match (over 0.42, 0.1 ahead of the next) names a face; a plain one (0.363)
   only someone clearly matched elsewhere in the video; then faces like named ones, twice. In a trial of six films under
-  1% of the names were decoys' (actors not in the film), two thirds of close-ups got a name and few small faces did.
+  1% of the names were decoys' (actors not in the film), two thirds of close-ups got a name and few small faces did. With guest
+  stars (16 episodes): 59 of them named beside 83 regulars, and none of about 260 decoys mixed into each of four episodes.
   Without `facesCommand` at startup the job is off until a restart (`faces_ready` in `/api/admin/libraries`).
   Installed by `setup.sh faces [--check]` / `setup.cmd faces [-Check]` (OpenCV, pinned, in `var/faces`, the models in
   `var/face-models` from `guide-extras.tsv`), which runs `wscli config set-faces`.

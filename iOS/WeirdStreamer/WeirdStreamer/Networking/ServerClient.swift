@@ -486,8 +486,13 @@ final class ServerClient: Sendable {
     /// Fetches an image with the token (the server requires it), for AsyncImage-style views.
     func image(at url: URL) async throws -> Data {
         var req = URLRequest(url: url)
-        if let token { req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
+        // Only the server's own: TMDB's pictures (a filmography's, an episode's cast) never get the sign-in
+        if let token, Self.sameServer(url, baseURL) { req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
         return try await perform(req)
+    }
+
+    static func sameServer(_ url: URL, _ server: URL) -> Bool {
+        url.scheme?.lowercased() == server.scheme?.lowercased() && url.host?.lowercased() == server.host?.lowercased() && url.port == server.port
     }
 
     private func decode<T: Decodable>(_ type: T.Type, from data: Data) throws -> T {

@@ -302,6 +302,10 @@ class MediaAPI {
     // A video's intro and credits ({ intro, credits, auto_skip, show_id, next }).
     // playlist: played from My Playlist, whose next entry is then the reply's `next`.
     // Who's on screen when: {library_id, people: [{id, name, character, photo, times, scenes}]}.
+    async getEpisodeCast(path, season, episode) {
+        return this.request(`/api/media/cast?path=${encodeURIComponent(this.encodePath(path))}&season=${season}&episode=${episode}`);
+    }
+
     async getScenes(path) {
         return this.request(`/api/media/scenes?path=${encodeURIComponent(this.encodePath(path))}`);
     }

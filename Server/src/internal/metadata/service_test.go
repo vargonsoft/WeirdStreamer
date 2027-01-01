@@ -39,7 +39,7 @@ func fakeTMDB(t *testing.T) *httptest.Server {
 		"/3/tv/157744/season/1": `{"season_number":1,"name":"Season 1","episodes":[
 			{"id":1,"season_number":1,"episode_number":2,"name":"Nature's Empty Throne","overview":"Ep two.","air_date":"2022-12-25",
 			 "runtime":48,"still_path":"/s.jpg","crew":[{"id":8,"name":"Ben Richardson","job":"Director"}],
-			 "guest_stars":[{"id":9,"name":"Guest","character":"Someone","order":0}]}]}`,
+			 "guest_stars":[{"id":9,"name":"Guest","character":"Someone","order":0,"profile_path":"/g.jpg"}]}]}`,
 	}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasPrefix(r.URL.Path, "/t/p/") {

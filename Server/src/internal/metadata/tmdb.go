@@ -392,6 +392,19 @@ func (c *Client) Season(ctx context.Context, showID, season int) (*Season, error
 	return &s, err
 }
 
+// EpisodeCredits are an episode's: Cast is its season's regulars, in it or not.
+type EpisodeCredits struct {
+	Cast       []Person `json:"cast"`
+	GuestStars []Person `json:"guest_stars"`
+	Crew       []Person `json:"crew"`
+}
+
+func (c *Client) EpisodeCredits(ctx context.Context, showID, season, episode int) (*EpisodeCredits, error) {
+	var e EpisodeCredits
+	err := c.get(ctx, fmt.Sprintf("/tv/%d/season/%d/episode/%d/credits", showID, season, episode), nil, &e)
+	return &e, err
+}
+
 // DownloadImage saves a TMDB image (imagePath like "/abc.jpg") at size ("w500", "original")
 // to dest, writing to a temp file first so readers never see a partial image.
 func (c *Client) DownloadImage(ctx context.Context, size, imagePath, dest string) error {

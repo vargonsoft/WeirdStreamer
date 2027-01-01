@@ -233,7 +233,7 @@ struct TitleScreen: View {
                     GroupWatchedButton(files: title.files ?? [], label: "Mark All Watched")
                         .padding(.horizontal, 16).padding(.vertical, 4)
                 }
-                if let cast = title.cast, !cast.isEmpty { CastRow(cast: cast, title: title) }
+                if let cast = title.cast, !cast.isEmpty { CastRow(cast: cast) { await model.titleScenes(title, person: $0) } }
                 if isMovie {
                     let files = title.files ?? []
                     SectionHeader(text: files.count > 1 ? "Files" : "File")
@@ -377,9 +377,9 @@ struct CreditLine: View {
 struct CastRow: View {
     @Environment(AppModel.self) private var model
     let cast: [CreditInfo]
-    let title: TitleDetail
+    let scenesOf: (Int) async -> PersonScenes?
     @State private var opened: CreditInfo?   // a tap opens their window
-    @State private var scenes: PersonScenes? // their scenes in the movie
+    @State private var scenes: PersonScenes? // their scenes in the video
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
@@ -408,7 +408,7 @@ struct CastRow: View {
         }
         .sheet(item: Binding(get: { opened.map(PersonRef.init) }, set: { if $0 == nil { opened = nil } })) { ref in
             PersonSheet(cast: ref.cast, scenes: scenes)
-                .task { scenes = await model.titleScenes(title, person: ref.id) }
+                .task { scenes = await scenesOf(ref.id) }
         }
     }
 }
@@ -795,15 +795,19 @@ struct EpisodeRow: View {
                 .buttonStyle(.plain)
             }
             .padding(.horizontal, 16).padding(.vertical, 10)
-            .sheet(isPresented: $showDetails) { EpisodeDetails(episode: episode) }
+            .sheet(isPresented: $showDetails) { EpisodeDetails(episode: episode, label: label) }
         }
     }
 }
 
-/// An episode's text in full: the files, title, date and length, and the whole description.
+/// An episode's text in full: the files, title, date and length, and the whole description, then its cast.
 struct EpisodeDetails: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(AppModel.self) private var model
     let episode: LibraryEpisode
+    let label: String // what it plays as
+    @State private var cast: EpisodeCast?
+    @State private var error: String?
 
     var body: some View {
         ScrollView {
@@ -816,9 +820,26 @@ struct EpisodeDetails: View {
                 if let overview = episode.overview, !overview.isEmpty {
                     Text(overview).font(.subheadline).padding(.top, 10)
                 }
+                if let directors = cast?.directors, !directors.isEmpty { CreditLine(label: "Directed by", people: directors).padding(.top, 6) }
+                if let writers = cast?.writers, !writers.isEmpty { CreditLine(label: "Written by", people: writers).padding(.top, 2) }
+                if cast == nil {
+                    Text(error.map { "Couldn't load the cast: \($0)" } ?? "Loading the cast…")
+                        .font(.caption).foregroundStyle(Palette.muted).padding(.top, 10)
+                }
             }
             .padding(20).padding(.trailing, 28)
             .frame(maxWidth: .infinity, alignment: .leading)
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(Array((cast?.groups ?? []).enumerated()), id: \.offset) { _, group in
+                    SectionHeader(text: group.heading)
+                    CastRow(cast: group.people) { id in
+                        guard let file = episode.files?.first else { return nil }
+                        return await model.fileScenes(file.path, name: label, heading: "Scenes in this episode", person: id)
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.bottom, 20)
         }
         .overlay(alignment: .topTrailing) {
             IconButton(system: "xmark", label: "Close") { dismiss() }
@@ -826,6 +847,17 @@ struct EpisodeDetails: View {
         .foregroundStyle(Palette.text)
         .presentationBackground(Palette.panel)
         .presentationDetents([.medium, .large])
+        .task { await loadCast() }
+    }
+
+    private func loadCast() async {
+        guard let client = model.client, let file = episode.files?.first else { return }
+        do {
+            cast = try await client.get("/api/media/cast", query: [("path", ServerClient.encodePath(file.path)),
+                                                                  ("season", String(episode.season)), ("episode", String(episode.episode))])
+        } catch {
+            self.error = errorText(error)
+        }
     }
 }
 

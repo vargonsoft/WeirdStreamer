@@ -89,10 +89,15 @@ fun playerScenes(viewModel: MediaViewModel, path: String, scenes: VideoScenes, p
 /** A movie title page's person: their scenes in its (first) file, null for none. */
 suspend fun titleScenes(viewModel: MediaViewModel, title: TitleDetail, personId: Int): PersonScenes? {
     val file: LibraryFile = title.files?.firstOrNull()?.takeIf { title.kind == "movie" } ?: return null
+    return fileScenes(viewModel, file, title.files.orEmpty(), "Scenes in ${title.title}", personId)
+}
+
+/** A person's scenes in [file], null for none; one picked plays with [queue]. */
+suspend fun fileScenes(viewModel: MediaViewModel, file: LibraryFile, queue: List<LibraryFile>, heading: String, personId: Int): PersonScenes? {
     val repo = viewModel.connectedServer ?: return null
     val person = repo.scenes(file.path)?.people?.firstOrNull { it.id == personId } ?: return null
-    return PersonScenes("Scenes in ${title.title}", person.scenes, repo.trickplayOf(file.path),
-        play = { viewModel.playLibraryFileAt(file, title.files.orEmpty(), it * 1000L) })
+    return PersonScenes(heading, person.scenes, repo.trickplayOf(file.path),
+        play = { viewModel.playLibraryFileAt(file, queue, it * 1000L) })
 }
 
 fun ScenePerson.credit() = CreditInfo(tmdbId = id, name = name, character = character, profile = photo)

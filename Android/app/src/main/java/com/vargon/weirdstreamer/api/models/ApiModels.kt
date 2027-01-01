@@ -592,6 +592,18 @@ data class CreditInfo(
     @SerializedName("profile") val profile: String? = null
 )
 
+/** Who's in an episode (/api/media/cast), under headings in the order to show them. */
+data class EpisodeCast(
+    @SerializedName("directors") val directors: List<CreditInfo>? = null,
+    @SerializedName("writers") val writers: List<CreditInfo>? = null,
+    @SerializedName("groups") val groups: List<CastGroup>? = null
+)
+
+data class CastGroup(
+    @SerializedName("heading") val heading: String,
+    @SerializedName("people") val people: List<CreditInfo>
+)
+
 data class LibraryEpisode(
     @SerializedName("season") val season: Int,
     @SerializedName("episode") val episode: Int,

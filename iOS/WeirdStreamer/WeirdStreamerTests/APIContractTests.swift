@@ -314,6 +314,24 @@ struct APIContractTests {
         #expect(page.sort == "released" && page.parts.first?.ref == CollectionTitle(kind: "movie", tmdbId: 10138))
     }
 
+    /// GET /api/media/cast (models.EpisodeCast).
+    @Test func episodeCastReadsTheServersNames() throws {
+        let c = try decode(EpisodeCast.self, #"""
+            {"directors":[{"tmdb_id":5,"name":"James Burrows"}],
+             "groups":[{"heading":"Guest stars","people":[{"tmdb_id":7,"name":"Ann","character":"Eve","profile":"https://image.tmdb.org/t/p/w185/a.jpg"}]}]}
+            """#)
+        #expect(c.directors?.first?.name == "James Burrows" && c.writers == nil)
+        #expect(c.groups.first?.heading == "Guest stars" && c.groups.first?.people.first?.tmdbId == 7)
+    }
+
+    /// The sign-in goes with the server's own pictures only.
+    @Test func onlyTheServersPicturesGetTheSignIn() throws {
+        let server = try #require(URL(string: "https://media.example:9000"))
+        #expect(ServerClient.sameServer(try #require(URL(string: "https://media.example:9000/artwork/a.jpg")), server))
+        #expect(!ServerClient.sameServer(try #require(URL(string: "https://image.tmdb.org/t/p/w185/a.jpg")), server))
+        #expect(!ServerClient.sameServer(try #require(URL(string: "http://media.example:9000/a.jpg")), server))
+    }
+
     /// GET /api/library/person (models.PersonDetail with LibraryTitle and PersonCredit).
     @Test func personReadsTheServersNames() throws {
         let p = try decode(PersonDetail.self, #"""

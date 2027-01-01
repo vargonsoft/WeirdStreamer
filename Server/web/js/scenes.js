@@ -65,12 +65,16 @@ function updateScenePeople() {
 // A person's scenes for their window, opened from a movie's title page; null without any.
 async function scenesOfPerson(title, id) {
     const file = title.kind === 'movie' && (title.files || [])[0];
-    if (!file) return null;
+    return file ? scenesInFile(file, id, `Scenes in ${title.title}`) : null;
+}
+
+// A person's scenes in a title page's file (null: none), for their window.
+async function scenesInFile(file, id, heading) {
     try {
         const person = (await api.getScenes(file.path)).people.find(c => c.id === id);
         if (!person) return null;
         const frames = await api.request(`/api/media/trickplay?path=${encodeURIComponent(api.encodePath(file.path))}`).catch(() => ({}));
-        return { heading: `Scenes in ${title.title}`, starts: person.scenes, frames: frames.frames,
+        return { heading, starts: person.scenes, frames: frames.frames,
             play: t => playVideo(libraryFileItem(file), false, t) };
     } catch (e) {
         return null;

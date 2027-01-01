@@ -96,7 +96,19 @@ type CreditInfo struct {
 	TMDBID    int    `json:"tmdb_id"`
 	Name      string `json:"name"`
 	Character string `json:"character,omitempty"`
-	Profile   string `json:"profile,omitempty"` // headshot URL, when downloaded
+	Profile   string `json:"profile,omitempty"` // headshot URL, when downloaded (an episode's cast: else TMDB's)
+}
+
+// EpisodeCast is who's in an episode (/api/media/cast), its people under headings in the order to show them.
+type EpisodeCast struct {
+	Directors []CreditInfo `json:"directors,omitempty"`
+	Writers   []CreditInfo `json:"writers,omitempty"`
+	Groups    []CastGroup  `json:"groups"`
+}
+
+type CastGroup struct {
+	Heading string       `json:"heading"`
+	People  []CreditInfo `json:"people"`
 }
 
 type TrickplayFrame struct {

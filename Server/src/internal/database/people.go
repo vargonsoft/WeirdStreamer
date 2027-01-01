@@ -89,6 +89,7 @@ func (db *DB) SavePersonDetails(p *PersonDetails) error {
 // PersonCredited reports whether a person is credited in any stored title (only they can be opened).
 func (db *DB) PersonCredited(id int) (bool, error) {
 	var n int
-	err := db.mediaConn.QueryRow(`SELECT COUNT(*) FROM people WHERE tmdb_id = ?`, id).Scan(&n)
+	err := db.mediaConn.QueryRow(`SELECT (SELECT COUNT(*) FROM people WHERE tmdb_id = ?) +
+		(SELECT COUNT(*) FROM episode_cast_people WHERE person_id = ?)`, id, id).Scan(&n)
 	return n > 0, err
 }

@@ -252,7 +252,7 @@ fun PhoneTitleScreen(viewModel: MediaViewModel, title: TitleDetail) {
         // A show's watched buttons are above its seasons, as on the TV.
         if (title.kind == "movie" || !title.files.isNullOrEmpty()) item(key = "watched") { PhoneTitleWatched(viewModel, title) }
         title.cast?.takeIf { it.isNotEmpty() }?.let { cast ->
-            item(key = "cast") { PhoneCastRow(viewModel, title, cast) }
+            item(key = "cast") { PhoneCastRow(viewModel, cast) { id -> titleScenes(viewModel, title, id) } }
         }
         // Movie libraries list files, also for a title matched to a TV show (a TV movie).
         if (title.kind == "movie" || !title.files.isNullOrEmpty()) {
@@ -381,11 +381,11 @@ private fun PhoneCreditLine(label: String, people: List<CreditInfo>) {
 }
 
 @Composable
-private fun PhoneCastRow(viewModel: MediaViewModel, title: TitleDetail, cast: List<CreditInfo>) {
+private fun PhoneCastRow(viewModel: MediaViewModel, cast: List<CreditInfo>, scenesOf: suspend (Int) -> PersonScenes?) {
     // A tap opens a person's window
     var opened by remember { mutableStateOf<CreditInfo?>(null) }
     opened?.let { person ->
-        val scenes by produceState<PersonScenes?>(null, person) { value = titleScenes(viewModel, title, person.tmdbId) }
+        val scenes by produceState<PersonScenes?>(null, person) { value = scenesOf(person.tmdbId) }
         PhonePersonDialog(viewModel, person, scenes, onDismiss = { opened = null })
     }
     LazyRow(
@@ -607,8 +607,8 @@ private fun PhoneSeasons(viewModel: MediaViewModel, title: TitleDetail) {
 private fun PhoneEpisodeRow(viewModel: MediaViewModel, episode: LibraryEpisode, queue: List<LibraryFile>, showTitle: String,
                             modifier: Modifier = Modifier) {
     val first = episode.files.firstOrNull() ?: return
-    var showDetails by remember { mutableStateOf(false) }
-    if (showDetails) PhoneEpisodeDetails(episode) { showDetails = false }
+    var showDetails by remember(episode) { mutableStateOf(false) }
+    if (showDetails) PhoneEpisodeDetails(viewModel, episode, queue) { showDetails = false }
     Row(
         verticalAlignment = Alignment.Top,
         modifier = modifier
@@ -679,13 +679,15 @@ private fun PhoneEpisodeRow(viewModel: MediaViewModel, episode: LibraryEpisode, 
     }
 }
 
-/** An episode's text in full, to read: the files, title, date and length, and the whole description. Back or X closes it. */
+/** An episode's text in full, to read: the files, title, date and length, and the whole description, then its cast. Back or X closes it. */
 @Composable
-private fun PhoneEpisodeDetails(episode: LibraryEpisode, onDismiss: () -> Unit) {
+private fun PhoneEpisodeDetails(viewModel: MediaViewModel, episode: LibraryEpisode, queue: List<LibraryFile>, onDismiss: () -> Unit) {
+    val (cast, error) = rememberEpisodeCast(viewModel, episode)
     Dialog(onDismissRequest = onDismiss) {
         Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
             Box {
-                Column(Modifier.verticalScroll(rememberScrollState()).padding(20.dp).padding(end = 28.dp)) {
+                Column(Modifier.verticalScroll(rememberScrollState()).padding(vertical = 20.dp)) {
+                  Column(Modifier.padding(start = 20.dp, end = 48.dp)) {
                     Text(episode.files.joinToString("\n") { it.name }, style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Spacer(Modifier.height(10.dp))
@@ -699,6 +701,15 @@ private fun PhoneEpisodeDetails(episode: LibraryEpisode, onDismiss: () -> Unit) 
                     episode.overview?.takeIf { it.isNotEmpty() }?.let {
                         Text(it, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 10.dp))
                     }
+                    cast?.let { c -> episodeCrew(c).forEach { (label, people) -> Spacer(Modifier.height(6.dp)); PhoneCreditLine(label, people) } }
+                    if (cast == null) Text(error?.let { "Couldn't load the cast: $it" } ?: "Loading the cast…",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 10.dp))
+                  }
+                  cast?.groups.orEmpty().forEach { group ->
+                      PhoneSectionHeader(group.heading)
+                      PhoneCastRow(viewModel, group.people) { episodeScenes(viewModel, episode, queue, it) }
+                  }
                 }
                 IconButton(onClick = onDismiss, modifier = Modifier.align(Alignment.TopEnd)) {
                     Icon(Icons.Default.Close, contentDescription = "Close")
