@@ -2,6 +2,7 @@ package com.vargon.weirdstreamer.ui.components
 
 import android.app.Activity
 import android.content.Context
+import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.provider.Settings
 import android.view.WindowManager
@@ -26,6 +27,9 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -38,6 +42,8 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.pow
 import kotlin.math.roundToInt
 
 /** What a one-finger swipe on the phone player's picture does. */
@@ -57,13 +63,14 @@ enum class PlayerSwipe { Seek, Brightness, Volume }
  * child takes (the seek bar, the trickplay row) are left alone.
  */
 fun Modifier.phonePlayerGestures(
+    video: String, // the handlers are this video's: another starts them anew
     enabled: () -> Boolean,
     zoomed: () -> Boolean,
     onTransform: (pan: Offset, zoom: Float) -> Unit,
     onSwipeStart: (PlayerSwipe) -> Unit,
     onSwipe: (PlayerSwipe, Offset, IntSize) -> Unit,
     onSwipeEnd: (PlayerSwipe, cancelled: Boolean) -> Unit,
-): Modifier = pointerInput(Unit) {
+): Modifier = pointerInput(video) {
     awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false)
         val slop = viewConfiguration.touchSlop
@@ -145,22 +152,58 @@ fun Activity.setPlayerBrightness(level: Float?) {
     window.attributes = attributes
 }
 
-/** Media volume, 0 to 1. */
-fun Context.mediaVolume(): Float {
-    val audio = getSystemService(Context.AUDIO_SERVICE) as AudioManager
-    val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
-    return audio.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / max
-}
+/**
+ * The media volume in hundredths. The phone's own has only about 15 steps, so it's set to the step above and the player
+ * plays quieter by [gain], between that step and the one below as the phone's loudness goes. A step changed elsewhere
+ * (the volume keys) takes over ([follow]).
+ */
+object PhoneVolume {
+    var gain by mutableFloatStateOf(1f)
+        private set
+    private var step = -1
+    private var level = 0f
 
-/** Sets the media volume to the nearest step of `level` (0 to 1), without the system's slider; returns that step's level. */
-fun Context.setMediaVolume(level: Float): Float {
-    val audio = getSystemService(Context.AUDIO_SERVICE) as AudioManager
-    val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
-    val step = (level.coerceIn(0f, 1f) * max).roundToInt()
-    if (!audio.isVolumeFixed && step != audio.getStreamVolume(AudioManager.STREAM_MUSIC)) {
-        audio.setStreamVolume(AudioManager.STREAM_MUSIC, step, 0)
+    private fun audio(context: Context) = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+    private fun AudioManager.steps() = getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+
+    /** The volume now, 0 to 1. */
+    fun level(context: Context): Float {
+        follow(context)
+        return level
     }
-    return audio.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / max
+
+    fun follow(context: Context) {
+        val audio = audio(context)
+        val now = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
+        if (now == step) return
+        step = now
+        level = now.toFloat() / audio.steps()
+        gain = 1f
+    }
+
+    /** Sets it, without the system's slider; returns what it is then. */
+    fun set(context: Context, to: Float): Float {
+        val audio = audio(context)
+        val wanted = (to.coerceIn(0f, 1f) * 100).roundToInt() / 100f * audio.steps()
+        val above = ceil(wanted - 0.001f).toInt()
+        if (!audio.isVolumeFixed && above != audio.getStreamVolume(AudioManager.STREAM_MUSIC)) {
+            audio.setStreamVolume(AudioManager.STREAM_MUSIC, above, 0)
+        }
+        follow(context)
+        if (step != above) return level // refused: a fixed volume, or the system's limit for headphones
+        level = wanted / audio.steps()
+        gain = between(audio, above, (above - wanted).coerceIn(0f, 1f))
+        return level
+    }
+
+    /** The gain [down] of the way from a step to the one below it. */
+    private fun between(audio: AudioManager, step: Int, down: Float): Float {
+        if (step == 0 || down < 0.001f) return 1f
+        fun db(s: Int) = audio.getStreamVolumeDb(AudioManager.STREAM_MUSIC, s, AudioDeviceInfo.TYPE_BUILTIN_SPEAKER)
+        val drop = if (step > 1) db(step) - db(step - 1) else Float.NaN
+        // Down to silence, or no curve given: evenly
+        return if (drop.isFinite() && drop > 0f) 10f.pow(-drop * down / 20f) else 1f - down * (if (step > 1) 1f / step else 1f)
+    }
 }
 
 /** A seek's "+0:30 / 12:34": the jump, then where it lands. */

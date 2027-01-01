@@ -1,5 +1,6 @@
 package com.vargon.weirdstreamer.ui.components
 
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.rememberCoroutineScope
@@ -975,12 +976,12 @@ fun GuidePlayer(model: GuideModel, streams: SeamlessStreams, modifier: Modifier 
             val videoShape = { player.videoSize.let { if (it.height > 0) it.width * it.pixelWidthHeightRatio / it.height else 0f } }
             // the picture's transform, as the normal player's: rotation, the aspect's stretch, fill, zoom and pan
             val aspect = if (fullScreen) GUIDE_ASPECTS.getOrNull(model.aspectIndex)?.second else null
+            var screen by remember { mutableStateOf(androidx.compose.ui.geometry.Size.Zero) }
             val transform: androidx.compose.ui.graphics.GraphicsLayerScope.() -> Unit = {
                 if (fullScreen) {
                     rotationZ = model.rotation
-                    val turned = (model.rotation / 90f).toInt() % 2 != 0
-                    val turnScale = if (turned && size.width != 0f && size.height != 0f) minOf(size.width / size.height, size.height / size.width) else 1f
                     val shape = videoShape().takeIf { it > 0f } ?: (16f / 9f)
+                    val turnScale = rotationFit(screen, aspect ?: shape, model.rotation)
                     val stretchX = if (aspect != null && aspect > shape) aspect / shape else 1f
                     val stretchY = if (aspect != null && aspect <= shape) shape / aspect else 1f
                     val common = (1f + model.fillSteps * 0.005f) * model.zoom * turnScale
@@ -988,7 +989,7 @@ fun GuidePlayer(model: GuideModel, streams: SeamlessStreams, modifier: Modifier 
                     translationX = model.panX; translationY = model.panY
                 }
             }
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Box(Modifier.fillMaxSize().onSizeChanged { screen = androidx.compose.ui.geometry.Size(it.width.toFloat(), it.height.toFloat()) }, contentAlignment = Alignment.Center) {
                 Box(if (aspect != null) Modifier.aspectRatio(aspect) else Modifier.fillMaxSize()) {
                     AndroidView(
                         factory = { ctx ->

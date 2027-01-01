@@ -739,9 +739,16 @@ destination that isn't connected, or a failed install, makes it exit non-zero.
     of the height seeks (the screen's width is 90 s, a "+0:30 / 12:34" indicator, applied on release
     through `seekPlayer`), and up or down from the left quarter of the width sets the brightness
     (`window.attributes.screenBrightness`, given back to the system when the player closes) or from
-    the right quarter the media volume (`AudioManager`), with a level indicator; elsewhere a drag does nothing. Drags the seek bar or trickplay row take are left to them.
+    the right quarter the media volume, in hundredths (`PhoneVolume`: the phone has only about 15 steps, so the player's own
+    volume makes up the rest), with a level indicator; elsewhere a drag does nothing. Drags the seek bar or trickplay row take are left to them.
   - It has a subtitle menu like the TV's (tracks, online search, timing) and an Audio menu (files
     with more than one track) that works as the TV's.
+  - Black bars that are part of a video's picture (a wide film in a 16:9 file) go past the screen's edges where that makes
+    the picture larger, as on a wide phone on its side (`BlackBars`: Android `PictureRotation.kt`, iPhone
+    `Support/BlackBars.swift`, the same rule; not with styled subtitles). They're measured from the preview frames, so
+    downloads have it too: the narrowest in 16 frames. The Aspect button starts with Crop bars for such a video.
+  - On its side (under 480 dp high, `short`; the iPhone's compact height) Aspect and Speed are in the top bar and the times
+    beside the seek bar, to leave the middle buttons room.
   - Picture-in-picture (`PhonePip.kt`): going home while a video plays shrinks it into a window
     (auto-enter from Android 12, `onUserLeaveHint` in `MainActivity` before), with a play/pause
     button; the player hides its controls there (`viewModel.inPictureInPicture`). Closing the

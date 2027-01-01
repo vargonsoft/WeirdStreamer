@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -956,12 +957,15 @@ fun VideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -> Uni
     }
 
 
+    val videoShape = { exoPlayer.videoSize.let { if (it.height > 0) it.width * it.pixelWidthHeightRatio / it.height else 0f } }
+    // The whole screen's size, which a turned picture fits
+    var screen by remember { mutableStateOf(androidx.compose.ui.geometry.Size.Zero) }
     // The picture's transform (rotation, the aspect's stretch, fill, zoom and pan), for the video
     // and the ASS subtitles placed on it.
     val videoTransform: androidx.compose.ui.graphics.GraphicsLayerScope.() -> Unit = {
         rotationZ = rotation
-        val isRotated = (rotation / 90f).toInt() % 2 != 0
-        val rotationScale = if (isRotated && size.width != 0f && size.height != 0f) minOf(size.width / size.height, size.height / size.width) else 1f
+        // A turned picture is sized to fit the screen again
+        val rotationScale = rotationFit(screen, currentAspectRatio ?: videoShape().takeIf { it > 0f } ?: videoAspectRatio, rotation)
         val stretchX = if (currentAspectRatio != null && currentAspectRatio!! > videoAspectRatio) currentAspectRatio!! / videoAspectRatio else 1f
         val stretchY = if (currentAspectRatio != null && currentAspectRatio!! <= videoAspectRatio) videoAspectRatio / currentAspectRatio!! else 1f
         val commonScale = (1f + (videoPaddingPx * 0.005f)) * zoomLevel * rotationScale
@@ -969,10 +973,9 @@ fun VideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -> Uni
         translationX = panX; translationY = panY
     }
     val subtitlePosition = { if (!currentTranscodeMode.isOriginal) exoPlayer.currentPosition + transcodeStartOffset else exoPlayer.currentPosition }
-    val videoShape = { exoPlayer.videoSize.let { if (it.height > 0) it.width * it.pixelWidthHeightRatio / it.height else 0f } }
 
     Box(
-        modifier = Modifier.fillMaxSize().background(Color.Black)
+        modifier = Modifier.fillMaxSize().onSizeChanged { screen = androidx.compose.ui.geometry.Size(it.width.toFloat(), it.height.toFloat()) }.background(Color.Black)
             .then(if (isZoomMode) Modifier.border(2.dp, Color.White) else Modifier)
             .onPreviewKeyEvent { event ->
                 if (event.type == KeyEventType.KeyDown) {

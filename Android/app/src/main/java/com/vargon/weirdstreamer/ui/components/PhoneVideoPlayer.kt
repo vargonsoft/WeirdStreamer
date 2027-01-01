@@ -25,6 +25,7 @@ import androidx.compose.material.icons.automirrored.filled.RotateRight
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.runtime.mutableIntStateOf
@@ -700,6 +701,11 @@ fun PhoneVideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -
         }
     }
 
+    LaunchedEffect(exoPlayer, PhoneVolume.gain) {
+        exoPlayer.volume = PhoneVolume.gain
+        while (PhoneVolume.gain < 1f) { delay(200); PhoneVolume.follow(context) } // the volume keys
+    }
+
     // Where the player is, for the server's admin Streams page: every few seconds, and on
     // play/pause (isPlaying restarts the effect).
     LaunchedEffect(exoPlayer, path, isPlaying) {
@@ -726,19 +732,26 @@ fun PhoneVideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -
         aspect = (currentAspectRatio ?: videoAspectRatio).let { if ((rotation / 90f).toInt() % 2 != 0) 1f / it else it },
         onPlayPause = { togglePlay { resume() } })
 
+    val videoShape = { exoPlayer.videoSize.let { if (it.height > 0) it.width * it.pixelWidthHeightRatio / it.height else 0f } }
+    // Black bars that are part of the picture (a wide film in a 16:9 file) may go past the screen's edges, so the picture
+    // itself fills it. Not with styled subtitles, which can be in them.
+    val blackBars by produceState(BlackBars(), trickplayInfo) {
+        value = trickplayInfo?.let { findBlackBars(context, it.frames) } ?: BlackBars()
+    }
+    var cropBars by remember { mutableStateOf(true) }
+    val barsCropped = cropBars && blackBars.any && currentAspectRatio == null && serverSubs?.styled != true
+    // A phone on its side: the controls are laid out lower
+    val short = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 480
+    // The whole screen's size, which a turned picture fits
+    var screen by remember { mutableStateOf(androidx.compose.ui.geometry.Size.Zero) }
     // The picture's transform (rotation, the aspect's stretch, pinch-zoom), for the video and the
     // ASS subtitles placed on it.
     val videoTransform: androidx.compose.ui.graphics.GraphicsLayerScope.() -> Unit = {
         this.rotationZ = rotation
 
-        val isRotated = (rotation / 90f).toInt() % 2 != 0
-
-        // 1. Handle base scaling for rotation to prevent squishing and overflow
-        val rotationScale = if (isRotated && size.width != 0f && size.height != 0f) {
-            minOf(size.width / size.height, size.height / size.width)
-        } else {
-            1f
-        }
+        // 1. A turned picture is sized to fit the screen again
+        val rotationScale = rotationFit(screen, currentAspectRatio ?: videoShape().takeIf { it > 0f } ?: videoAspectRatio, rotation,
+            if (barsCropped) blackBars else BlackBars())
 
         // 2. Handle aspect ratio stretching
         val stretchScaleX: Float
@@ -765,7 +778,6 @@ fun PhoneVideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -
         this.translationY = zoomOffsetY
     }
     val subtitlePosition = { if (transcodeStartOffset > 0) exoPlayer.currentPosition + transcodeStartOffset else exoPlayer.currentPosition }
-    val videoShape = { exoPlayer.videoSize.let { if (it.height > 0) it.width * it.pixelWidthHeightRatio / it.height else 0f } }
 
     BackHandler { 
         if (showTiming) {
@@ -799,8 +811,10 @@ fun PhoneVideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -
     Box(
         modifier = Modifier
             .fillMaxSize()
+            .onSizeChanged { screen = androidx.compose.ui.geometry.Size(it.width.toFloat(), it.height.toFloat()) }
             .background(Color.Black)
             .phonePlayerGestures(
+                video = path,
                 enabled = { gesturesOn },
                 zoomed = { zoomScale > 1f },
                 onTransform = { pan, zoom ->
@@ -818,7 +832,7 @@ fun PhoneVideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -
                     when (kind) {
                         PlayerSwipe.Seek -> { swipeSeekFrom = playbackPosition; swipeSeekDelta = 0f }
                         PlayerSwipe.Brightness -> swipeLevel = activity?.playerBrightness() ?: 0.5f
-                        PlayerSwipe.Volume -> swipeLevel = context.mediaVolume()
+                        PlayerSwipe.Volume -> swipeLevel = PhoneVolume.level(context)
                     }
                 },
                 onSwipe = { kind, move, size ->
@@ -836,7 +850,7 @@ fun PhoneVideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -
                             // The height of the screen goes from none to full.
                             swipeLevel = (swipeLevel - move.y / size.height.coerceAtLeast(1)).coerceIn(0f, 1f)
                             val shown = if (kind == PlayerSwipe.Volume) {
-                                context.setMediaVolume(swipeLevel)
+                                PhoneVolume.set(context, swipeLevel)
                             } else {
                                 activity?.setPlayerBrightness(swipeLevel)
                                 swipeLevel
@@ -885,7 +899,7 @@ fun PhoneVideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -
         }
 
         SubtitleOverlay(serverSubs, position = subtitlePosition, fontSize = if (inPip) 9.sp else phoneSubtitleFontSize(),
-            bottomPadding = if (inPip) 4.dp else if (showControls) 160.dp else 32.dp, videoAspect = videoShape,
+            bottomPadding = if (inPip) 4.dp else if (showControls) (if (short) 128.dp else 160.dp) else 32.dp, videoAspect = videoShape,
             drawsStyled = false)
 
         // Loading Spinner
@@ -906,12 +920,41 @@ fun PhoneVideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -
             enter = fadeIn(),
             exit = fadeOut()
         ) {
+            val aspectAndSpeed = @Composable {
+            // Aspect Ratio button
+            TextButton(shape = AppButtonShape, onClick = {
+                lastInteractionTime = System.currentTimeMillis()
+                // Crop bars (a video with black bars in its picture), then the shapes
+                if (barsCropped) cropBars = false
+                else {
+                    currentAspectRatioIndex = (currentAspectRatioIndex + 1) % aspectRatios.size
+                    currentAspectRatio = aspectRatioValues[currentAspectRatioIndex]
+                    if (currentAspectRatioIndex == 0) cropBars = true
+                }
+            }) {
+                Icon(Icons.Default.AspectRatio, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(4.dp))
+                Text(if (barsCropped) "Crop bars" else aspectRatios[currentAspectRatioIndex], color = Color.White, style = MaterialTheme.typography.labelMedium)
+            }
+
+            Spacer(Modifier.width(16.dp))
+
+            // Speed button
+            TextButton(shape = AppButtonShape, onClick = {
+                lastInteractionTime = System.currentTimeMillis()
+                showSpeedDialog = true
+            }) {
+                Icon(Icons.Default.Speed, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(4.dp))
+                Text("${speedIntervals[currentSpeedIndex]}x", color = Color.White, style = MaterialTheme.typography.labelMedium)
+            }
+            }
             Box(modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.4f))) {
                 // Top Bar
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(16.dp)
+                        .padding(horizontal = 16.dp, vertical = if (short) 8.dp else 16.dp)
                         .align(Alignment.TopStart),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -1074,6 +1117,8 @@ fun PhoneVideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -
                         }
                     }
 
+                    if (short) aspectAndSpeed()
+
                     // Rotation
                     IconButton(onClick = { 
                         lastInteractionTime = System.currentTimeMillis()
@@ -1089,7 +1134,7 @@ fun PhoneVideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -
 
                 // Center Controls
                 Column(
-                    modifier = Modifier.align(Alignment.Center),
+                    modifier = Modifier.align(Alignment.Center).padding(bottom = if (short) 56.dp else 0.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Row(
@@ -1134,7 +1179,7 @@ fun PhoneVideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -
                     // Frame by frame: always there (shown only while paused, they flashed in during
                     // a seek's buffering and moved the buttons above); a step pauses the video.
                     Row(
-                        modifier = Modifier.padding(top = 16.dp),
+                        modifier = Modifier.padding(top = if (short) 4.dp else 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(64.dp)
                     ) {
                         IconButton(onClick = { 
@@ -1170,7 +1215,7 @@ fun PhoneVideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(16.dp)
+                        .padding(horizontal = 16.dp, vertical = if (short) 8.dp else 16.dp)
                         .align(Alignment.BottomCenter)
                 ) {
                     // Trickplay Frames
@@ -1179,7 +1224,7 @@ fun PhoneVideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -
                             state = trickplayListState,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(80.dp)
+                                .height(if (short) 64.dp else 80.dp)
                                 .padding(bottom = 8.dp),
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
                             contentPadding = PaddingValues(horizontal = 8.dp)
@@ -1235,62 +1280,51 @@ fun PhoneVideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -
                         }
                     }
 
-                    Row(
+                    if (!short) Row(
                         modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
                         horizontalArrangement = Arrangement.End,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        // Aspect Ratio button
-                        TextButton(shape = AppButtonShape, onClick = {
-                            lastInteractionTime = System.currentTimeMillis()
-                            currentAspectRatioIndex = (currentAspectRatioIndex + 1) % aspectRatios.size
-                            currentAspectRatio = aspectRatioValues[currentAspectRatioIndex]
-                        }) {
-                            Icon(Icons.Default.AspectRatio, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text(aspectRatios[currentAspectRatioIndex], color = Color.White, style = MaterialTheme.typography.labelMedium)
-                        }
-                        
-                        Spacer(Modifier.width(16.dp))
-                        
-                        // Speed button
-                        TextButton(shape = AppButtonShape, onClick = {
-                            lastInteractionTime = System.currentTimeMillis()
-                            showSpeedDialog = true
-                        }) {
-                            Icon(Icons.Default.Speed, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("${speedIntervals[currentSpeedIndex]}x", color = Color.White, style = MaterialTheme.typography.labelMedium)
-                        }
+                        aspectAndSpeed()
                     }
 
-                    Slider(
-                        value = if (duration > 0) playbackPosition.toFloat() / duration else 0f,
-                        onValueChange = { 
-                            val targetPos = (it * duration).toLong()
-                            seekPlayer(targetPos)
-                        },
-                        interactionSource = sliderInteractionSource,
-                        colors = SliderDefaults.colors(
-                            thumbColor = Color.Red,
-                            activeTrackColor = Color.Red,
-                            inactiveTrackColor = Color.White.copy(alpha = 0.3f)
+                    val seekBar = @Composable { modifier: Modifier ->
+                        Slider(
+                            modifier = modifier,
+                            value = if (duration > 0) playbackPosition.toFloat() / duration else 0f,
+                            onValueChange = { 
+                                val targetPos = (it * duration).toLong()
+                                seekPlayer(targetPos)
+                            },
+                            interactionSource = sliderInteractionSource,
+                            colors = SliderDefaults.colors(
+                                thumbColor = Color.Red,
+                                activeTrackColor = Color.Red,
+                                inactiveTrackColor = Color.White.copy(alpha = 0.3f)
+                            )
                         )
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            formatTime(playbackPosition),
-                            color = Color.White,
-                            style = MaterialTheme.typography.labelSmall
-                        )
-                        Text(
-                            formatTime(duration),
-                            color = Color.White,
-                            style = MaterialTheme.typography.labelSmall
-                        )
+                    }
+                    if (short) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                        Text(formatTime(playbackPosition), color = Color.White, style = MaterialTheme.typography.labelSmall)
+                        seekBar(Modifier.weight(1f))
+                        Text(formatTime(duration), color = Color.White, style = MaterialTheme.typography.labelSmall)
+                    } else {
+                        seekBar(Modifier)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                formatTime(playbackPosition),
+                                color = Color.White,
+                                style = MaterialTheme.typography.labelSmall
+                            )
+                            Text(
+                                formatTime(duration),
+                                color = Color.White,
+                                style = MaterialTheme.typography.labelSmall
+                            )
+                        }
                     }
                 }
             }
@@ -1306,7 +1340,8 @@ fun PhoneVideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -
         if (scenes != null) {
             val here = scenes.at(playbackPosition)
             if (!isPlaying && !isBuffering && !playbackFailed && !inPip && skipper.hold == null && swipeIndicator == null && here.isNotEmpty())
-                PhoneSceneRow(viewModel, here, Modifier.align(Alignment.TopStart).padding(top = 76.dp, start = 16.dp, end = 16.dp)) { scenePerson = it }
+                PhoneSceneRow(viewModel, here, Modifier.align(Alignment.TopStart).padding(top = if (short) 64.dp else 76.dp, start = 16.dp, end = 16.dp)
+                    .then(if (short) Modifier.widthIn(max = 280.dp) else Modifier)) { scenePerson = it }
             scenePerson?.let { person ->
                 PhonePersonDialog(viewModel, person.credit(), playerScenes(viewModel, path, scenes, person, trickplayInfo?.frames.orEmpty(), onBack) {
                     seekPlayer(it * 1000L)
@@ -1318,7 +1353,7 @@ fun PhoneVideoPlayer(viewModel: MediaViewModel, path: String, onBack: (String) -
         // Over the picture's lower right, above the controls when they show
         if (!inPip) skip?.let { (prompt, segments) ->
             PhoneSkipButton(prompt, onClick = { doSkip(prompt, segments) },
-                modifier = Modifier.align(Alignment.BottomEnd).padding(end = 20.dp, bottom = if (showControls) 150.dp else 40.dp))
+                modifier = Modifier.align(Alignment.BottomEnd).padding(end = 20.dp, bottom = if (showControls) (if (short) 128.dp else 220.dp) else 40.dp))
         }
 
         swipeIndicator?.let { PhoneSwipeIndicator(it, Modifier.align(Alignment.Center)) }

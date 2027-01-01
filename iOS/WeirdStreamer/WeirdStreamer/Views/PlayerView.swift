@@ -1064,6 +1064,13 @@ struct PlayerView: View {
     @State private var lastInteraction = Date()
     @State private var openMenu: PlayerMenu? // the Transcode, Audio or Subtitles list on screen
     @State private var aspectIndex = 0
+    // Black bars that are part of the picture (a wide film in a 16:9 file) may go past the screen's edges, so the
+    // picture itself fills it. Not with styled subtitles, which can be in them.
+    @State private var blackBars = BlackBars()
+    @State private var cropBars = true
+    private var barsCropped: Bool { cropBars && blackBars.any && aspectIndex == 0 && playback.subtitles?.styled != true }
+    @Environment(\.verticalSizeClass) private var verticalSize
+    private var short: Bool { verticalSize == .compact } // a phone on its side: the controls are laid out lower
     @State private var rotation: Double = 0
     @State private var zoom: CGFloat = 1
     @State private var pinchBase: CGFloat = 1
@@ -1101,6 +1108,7 @@ struct PlayerView: View {
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
+                .task(id: playback.trickplay) { blackBars = await BlackBars.find(playback.trickplay, client: model.client) }
             // The hidden system volume slider the swipe sets (it also keeps the volume pop-up away).
             // At the bottom, under the picture: anywhere above it, this UIKit view took the touches
             // meant for the controls, whatever SwiftUI's hit testing says.
@@ -1122,7 +1130,7 @@ struct PlayerView: View {
                 }
                     .frame(width: size.width, height: size.height)
                     .rotationEffect(.degrees(rotation))
-                    .scaleEffect(zoom)
+                    .scaleEffect(zoom * (barsCropped ? blackBars.fit(size, aspect: playback.videoAspect) : 1))
                     .offset(pan)
                     .position(x: geo.size.width / 2, y: geo.size.height / 2)
                 Color.clear
@@ -1447,6 +1455,23 @@ struct PlayerView: View {
                  onPick: { i in playback.chooseMode(i) })
     }
 
+    @ViewBuilder private var aspectAndSpeed: some View {
+        Button {
+            // Crop bars (a video with black bars in its picture), then the shapes
+            if barsCropped { cropBars = false }
+            else {
+                aspectIndex = (aspectIndex + 1) % aspectNames.count
+                if aspectIndex == 0 { cropBars = true }
+            }
+            touch()
+        } label: {
+            Label(barsCropped ? "Crop bars" : aspectNames[aspectIndex], systemImage: "aspectratio").font(.caption.weight(.medium))
+        }
+        Button { showSpeed = true; touch() } label: {
+            Label(speedLabel(speeds[playback.speedIndex]), systemImage: "speedometer").font(.caption.weight(.medium))
+        }
+    }
+
     private var controls: some View {
         ZStack {
             Color.black.opacity(0.4).ignoresSafeArea().allowsHitTesting(false)
@@ -1475,15 +1500,16 @@ struct PlayerView: View {
                         menuButton(.subtitles, icon: "captions.bubble",
                                    tint: subtitles.selected >= 0 ? .green : .white, label: "Subtitles")
                     }
+                    if short { HStack(spacing: 16) { aspectAndSpeed }.foregroundStyle(.white) }
                     PlayerIcon(system: "rotate.right", label: "Rotate") {
                         rotation = (rotation + 90).truncatingRemainder(dividingBy: 360)
                         touch()
                     }
                 }
-                .padding(16)
+                .padding(.horizontal, 16).padding(.vertical, short ? 4 : 16)
                 Spacer()
                 // Middle: −10 s, play/pause, +30 s; frame steps under them
-                VStack(spacing: 16) {
+                VStack(spacing: short ? 4 : 16) {
                     HStack(spacing: 48) {
                         PlayerIcon(system: "gobackward.10", label: "-10s", size: 40) {
                             playback.seek(to: playback.position - 10); touch()
@@ -1505,17 +1531,14 @@ struct PlayerView: View {
                 // Bottom: trickplay, Aspect and Speed, the seek bar and times
                 VStack(spacing: 0) {
                     if !playback.trickplay.isEmpty { trickplayRow }
+                    if !short {
                     HStack(spacing: 16) {
                         Spacer()
-                        Button { aspectIndex = (aspectIndex + 1) % aspectNames.count; touch() } label: {
-                            Label(aspectNames[aspectIndex], systemImage: "aspectratio").font(.caption.weight(.medium))
-                        }
-                        Button { showSpeed = true; touch() } label: {
-                            Label(speedLabel(speeds[playback.speedIndex]), systemImage: "speedometer").font(.caption.weight(.medium))
-                        }
+                        aspectAndSpeed
                     }
                     .foregroundStyle(.white)
                     .padding(.bottom, 8)
+                    }
                     Slider(value: Binding(get: { scrubbing ?? playback.position }, set: { scrubbing = $0; touch() }),
                            in: 0...max(playback.duration, 1)) { editing in
                         if !editing, let target = scrubbing {
@@ -1531,7 +1554,7 @@ struct PlayerView: View {
                     }
                     .font(.caption2)
                 }
-                .padding(16)
+                .padding(.horizontal, 16).padding(.vertical, short ? 4 : 16)
                 // Where the bottom controls start: a drag there (the seek bar's track, which its
                 // Slider lets through, the trickplay row) is theirs, never a swipe.
                 .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { bottomControlsTop = $0 }
