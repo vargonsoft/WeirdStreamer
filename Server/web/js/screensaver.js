@@ -1,13 +1,13 @@
 // The screensaver (the same on the TV and phones: Screensaver.kt, Screensaver.swift): after the minutes this browser's
 // Settings say without a key, click or move of the mouse, and with nothing playing, pictures of the server's libraries
-// drift over the page, each with its title and year. What ends it does nothing else. The server gives the pictures
+// pan and zoom over the page, each with its title and year. What ends it does nothing else. The server gives the pictures
 // (GET /api/screensaver), from the libraries an admin lets it show and this browser doesn't leave out; with none
 // there's no screensaver. The page never keeps the computer's screen on for it. Loaded last.
 (() => {
 
 const PICTURE_MS = 14000; // each picture's time alone
 const FADE_MS = 1500;
-const ZOOM = 1.14;        // how much larger than the screen a picture is drawn, which gives it room to drift
+const ZOOM = 1.18;        // how far a picture is zoomed, and the least room it has to pan in
 const DEFAULT_MINUTES = 10;
 
 let last = Date.now();
@@ -62,18 +62,33 @@ async function load() {
     }
 }
 
-// Where a picture is drawn: its size, and its corner at the start and end of its time. It covers the screen and drifts
-// over it, a tall or wide one along its length, each turn another way. A small one floats across the middle.
+// How a picture moves in its time, one plain move each: zoomed in, panned, zoomed out, panned, by `turn`. It always covers
+// the screen. A pan is straight across or straight up or down: along a picture longer than the screen, else each in turn.
+// One much longer is only panned, as a zoom would leave most of it out. A small one does the same in the middle.
+// Gives its largest size, and its scale and corner at the start and the end.
 function drift(iw, ih, w, h, small, turn) {
-    const scale = small ? Math.min(w * 0.6 / iw, h * 0.5 / ih) : Math.max(w / iw, h / ih) * ZOOM;
+    const fit = small ? Math.min(w * 0.6 / iw, h * 0.5 / ih) : Math.max(w / iw, h / ih);
+    const overX = iw * fit / w, overY = ih * fit / h;
+    const wide = overX > 1.05, tall = overY > 1.05, long = Math.max(overX, overY) > 1.5;
+    const pan = turn >> 1;
+    const across = wide || (!tall && pan % 2 === 0);
+    const zooms = turn % 2 === 0 && !long;
+    const scale = fit * (small ? 1 : zooms ? ZOOM : Math.max(1, ZOOM / (across ? overX : overY)));
     const pw = iw * scale, ph = ih * scale;
-    const travelX = small ? w * 0.16 : Math.min(pw - w, w * 0.4);
-    const travelY = small ? h * 0.12 : Math.min(ph - h, h * 0.4);
-    const cx = (w - pw) / 2;
-    // A tall photo's subject is mostly above its middle
-    const cy = small || ph < h * 1.5 ? (h - ph) / 2 : Math.min(Math.max((h - ph) * 0.4, h - ph + travelY / 2), -travelY / 2);
-    const dx = turn % 2 ? -travelX / 2 : travelX / 2, dy = (turn >> 1) % 2 ? -travelY / 2 : travelY / 2;
-    return { width: pw, height: ph, from: [cx + dx, cy + dy], to: [cx - dx, cy - dy] };
+    const middle = tall ? 0.4 : 0.5; // a tall photo's subject is mostly above its middle
+    if (zooms) {
+        const at = (s) => ({ scale: s, x: (w - pw * s) / 2, y: (h - ph * s) * middle });
+        const ends = [at(1 / ZOOM), at(1)];
+        if (turn % 4) ends.reverse();
+        return { width: pw, height: ph, from: ends[0], to: ends[1] };
+    }
+    const travel = across ? (small ? w * 0.16 : Math.min(pw - w, w * 0.4)) : (small ? h * 0.12 : Math.min(ph - h, h * 0.4));
+    const half = (long ? turn : wide || tall ? pan : pan >> 1) % 2 ? -travel / 2 : travel / 2;
+    const x = (w - pw) / 2;
+    let y = (h - ph) * middle;
+    if (!across && !small) y = Math.min(Math.max(y, h - ph + travel / 2), -travel / 2);
+    const at = (d) => ({ scale: 1, x: across ? x + d : x, y: across ? y : y + d });
+    return { width: pw, height: ph, from: at(half), to: at(-half) };
 }
 
 function loadImage(url) {
@@ -122,7 +137,7 @@ async function show(pictures) {
         slide.append(img, text);
         mine.appendChild(slide);
         slide.animate([{ opacity: 0 }, { opacity: 1 }], { duration: FADE_MS, fill: 'both' });
-        img.animate([d.from, d.to].map(([x, y]) => ({ transform: `translate(${x}px, ${y}px)` })),
+        img.animate([d.from, d.to].map(({ x, y, scale }) => ({ transform: `translate(${x}px, ${y}px) scale(${scale})` })),
             { duration: PICTURE_MS + 2 * FADE_MS, fill: 'both' });
         await pause(FADE_MS);
         before?.remove();

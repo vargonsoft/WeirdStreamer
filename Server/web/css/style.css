@@ -5885,7 +5885,7 @@ html:has(> body > .slideshow) {
     }
 }
 
-/* The screensaver (js/screensaver.js): pictures that drift over the page */
+/* The screensaver (js/screensaver.js): pictures that pan and zoom over the page */
 .screensaver {
     position: fixed;
     inset: 0;
@@ -5913,6 +5913,7 @@ html:has(> body > .slideshow) {
     left: 0;
     top: 0;
     max-width: none;
+    transform-origin: 0 0;
     will-change: transform;
 }
 

@@ -37,6 +37,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -68,7 +69,7 @@ import kotlin.math.min
 
 // The screensaver (TV and phone; the same in the web's js/screensaver.js and the iPhone's Screensaver.swift): after the
 // minutes this device's Settings say without a press or touch, and with nothing playing, pictures of the open server's
-// libraries drift over whatever is on screen, each with its title and year. The press or touch that ends it does
+// libraries pan and zoom over whatever is on screen, each with its title and year. The press or touch that ends it does
 // nothing else. The server gives the pictures (GET /api/screensaver), from the libraries an admin lets it show and this
 // device doesn't leave out; with none there's no screensaver, and the device's own does as it always did.
 
@@ -268,29 +269,47 @@ private suspend fun load(context: Context, url: String?, width: Float, height: F
     return (context.imageLoader.execute(request).drawable as? BitmapDrawable)?.bitmap?.asImageBitmap()
 }
 
-/** How much larger than the screen a picture is drawn, which gives it room to drift. */
-private const val ZOOM = 1.14f
+/** How far a picture is zoomed, and the least room it has to pan in. */
+private const val ZOOM = 1.18f
 
-/** Where a picture is drawn: its size, and its corner at the start and end of its time (pixels). */
-internal class Drift(val width: Float, val height: Float, val x: Pair<Float, Float>, val y: Pair<Float, Float>)
+/** A picture's scale and corner (pixels) at one end of its move. */
+internal class DriftEnd(val scale: Float, val x: Float, val y: Float)
+
+/** How a picture moves in its time: its largest size, and where it is at the start and the end. */
+internal class Drift(val width: Float, val height: Float, val from: DriftEnd, val to: DriftEnd)
 
 /**
- * A picture of [iw] × [ih] on a screen of [w] × [h]: it covers the screen and drifts over it, a tall or wide one along its
- * length, each [turn] another way. A [small] one floats across the middle at half the screen's height.
+ * The move of a picture of [iw] × [ih] on a screen of [w] × [h], one plain move each: zoomed in, panned, zoomed out, panned,
+ * by [turn]. It always covers the screen. A pan is straight across or straight up or down: along a picture longer than
+ * the screen, else each in turn. One much longer is only panned, as a zoom would leave most of it out. A [small] one
+ * does the same in the middle, at half the screen's height.
  */
 internal fun drift(iw: Float, ih: Float, w: Float, h: Float, small: Boolean, turn: Int): Drift {
-    val scale = if (small) min(w * 0.6f / iw, h * 0.5f / ih) else max(w / iw, h / ih) * ZOOM
+    val fit = if (small) min(w * 0.6f / iw, h * 0.5f / ih) else max(w / iw, h / ih)
+    val overX = iw * fit / w
+    val overY = ih * fit / h
+    val wide = overX > 1.05f
+    val tall = overY > 1.05f
+    val long = max(overX, overY) > 1.5f
+    val pan = turn / 2
+    val across = wide || (!tall && pan % 2 == 0)
+    val zooms = turn % 2 == 0 && !long
+    val scale = fit * (if (small) 1f else if (zooms) ZOOM else max(1f, ZOOM / (if (across) overX else overY)))
     val pw = iw * scale
     val ph = ih * scale
-    val travelX: Float; val travelY: Float
-    if (small) { travelX = w * 0.16f; travelY = h * 0.12f }
-    else { travelX = min(pw - w, w * 0.4f); travelY = min(ph - h, h * 0.4f) }
-    val cx = (w - pw) / 2
-    // A tall photo's subject is mostly above its middle
-    val cy = if (small || ph < h * 1.5f) (h - ph) / 2 else ((h - ph) * 0.4f).coerceIn(h - ph + travelY / 2, -travelY / 2)
-    val dx = if (turn % 2 == 0) travelX / 2 else -travelX / 2
-    val dy = if (turn / 2 % 2 == 0) travelY / 2 else -travelY / 2
-    return Drift(pw, ph, cx + dx to cx - dx, cy + dy to cy - dy)
+    val middle = if (tall) 0.4f else 0.5f // a tall photo's subject is mostly above its middle
+    if (zooms) {
+        fun at(s: Float) = DriftEnd(s, (w - pw * s) / 2, (h - ph * s) * middle)
+        return if (turn % 4 == 0) Drift(pw, ph, at(1 / ZOOM), at(1f)) else Drift(pw, ph, at(1f), at(1 / ZOOM))
+    }
+    val travel = if (across) (if (small) w * 0.16f else min(pw - w, w * 0.4f)) else if (small) h * 0.12f else min(ph - h, h * 0.4f)
+    val back = (if (long) turn else if (wide || tall) pan else pan / 2) % 2 == 1
+    val half = if (back) -travel / 2 else travel / 2
+    val x = (w - pw) / 2
+    var y = (h - ph) * middle
+    if (!across && !small) y = min(max(y, h - ph + travel / 2), -travel / 2)
+    fun at(d: Float) = DriftEnd(1f, if (across) x + d else x, if (across) y else y + d)
+    return Drift(pw, ph, at(half), at(-half))
 }
 
 @Composable
@@ -312,8 +331,11 @@ private fun androidx.compose.foundation.layout.BoxScope.Picture(shown: Shown, wi
             .requiredSize(with(density) { d.width.toDp() }, with(density) { d.height.toDp() })
             .graphicsLayer {
                 this.alpha = alpha.value
-                translationX = d.x.first + (d.x.second - d.x.first) * moved.value
-                translationY = d.y.first + (d.y.second - d.y.first) * moved.value
+                transformOrigin = TransformOrigin(0f, 0f)
+                scaleX = d.from.scale + (d.to.scale - d.from.scale) * moved.value
+                scaleY = scaleX
+                translationX = d.from.x + (d.to.x - d.from.x) * moved.value
+                translationY = d.from.y + (d.to.y - d.from.y) * moved.value
             })
     // The title takes turns at the bottom corners, so that nothing stays in one place
     val right = shown.turn % 2 == 1

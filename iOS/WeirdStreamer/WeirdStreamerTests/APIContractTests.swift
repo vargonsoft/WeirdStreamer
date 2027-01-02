@@ -51,7 +51,8 @@ struct APIContractTests {
         #expect(md.playerTitle == "Making Armor · Alien")
     }
 
-    /// The screensaver's pictures, and that a picture always covers the screen (a small one stays on it).
+    /// The screensaver's pictures, and that a picture always covers the screen (a small one stays on it)
+    /// and makes one plain move.
     @Test func screensaver() throws {
         let r = try decode(ScreensaverReply.self, """
         {"libraries":[{"id":"m1","name":"Movies"}],"pictures":[{"title":"Alien","year":1979,"image":"/artwork/movie/1/backdrop.jpg?v=1"},
@@ -60,14 +61,18 @@ struct APIContractTests {
         #expect(r.libraries == [ScreensaverLibrary(id: "m1", name: "Movies")] && r.pictures[0].year == 1979 && r.pictures[1].small == true)
         for screen in [CGSize(width: 390, height: 844), CGSize(width: 844, height: 390)] {
             for image in [CGSize(width: 1280, height: 720), CGSize(width: 3000, height: 4000), CGSize(width: 9000, height: 1500)] {
-                for turn in 0..<4 {
-                    let d = Drift(image, on: screen, small: false, turn: turn)
-                    for p in [d.from, d.to] {
-                        #expect(p.x <= 0.01 && p.y <= 0.01 && p.x + d.size.width >= screen.width - 0.01 && p.y + d.size.height >= screen.height - 0.01)
-                    }
-                    let s = Drift(image, on: screen, small: true, turn: turn)
-                    for p in [s.from, s.to] {
-                        #expect(p.x >= 0 && p.y >= 0 && p.x + s.size.width <= screen.width && p.y + s.size.height <= screen.height)
+                for turn in 0..<8 {
+                    for small in [false, true] {
+                        let d = Drift(image, on: screen, small: small, turn: turn)
+                        for p in [d.from, d.to] {
+                            let right = p.x + d.size.width * p.scale, bottom = p.y + d.size.height * p.scale
+                            if small { #expect(p.x >= 0 && p.y >= 0 && right <= screen.width && bottom <= screen.height) }
+                            else { #expect(p.x <= 0.01 && p.y <= 0.01 && right >= screen.width - 0.01 && bottom >= screen.height - 0.01) }
+                        }
+                        // One plain move: a zoom, or a pan straight across or straight up or down
+                        let moves = [d.from.scale != d.to.scale, d.from.scale == d.to.scale && abs(d.from.x - d.to.x) > 1,
+                                     d.from.scale == d.to.scale && abs(d.from.y - d.to.y) > 1]
+                        #expect(moves.filter { $0 }.count == 1)
                     }
                 }
             }

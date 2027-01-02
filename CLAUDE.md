@@ -1158,11 +1158,13 @@ destination that isn't connected, or a failed install, makes it exit non-zero.
 - **Screensaver** (web `js/screensaver.js`, Android `Screensaver.kt` and `ScreensaverSettings.kt`, iPhone
   `Views/Screensaver.swift`; changed together): after the device's minutes without a press (its own setting: 10 by default on
   the TV and web; off on phones, where it keeps the screen on), anywhere in the app with nothing playing (a paused video,
-  a photo, a menu; never over the Guide), pictures drift over the screen, 14 s each, with title and year. What ends it does
+  a photo, a menu; never over the Guide), pictures show for 14 s each with title and year, each
+  with one plain move (`drift`: zoom in, pan, zoom out, pan; a pan is straight across or up or down, and the only move of a
+  picture much longer than the screen). What ends it does
   nothing else. `GET /api/screensaver?skip=<library IDs>` (`handlers/screensaver.go`) gives at most 40 random pictures a
   library, from those with `showInScreensaver` (an admin's, off by default; Show in screensaver) the account can open, less
   the ones the device leaves out: TMDB backgrounds (`metadata/backdrops.go`), a photo library's photos, else thumbnails and
-  album covers (`small`: float at half the screen's height). None: no screensaver, and the device's own does as before.
+  album covers (`small`: shown at half the screen's height). None: no screensaver, and the device's own does as before.
   Anything that plays in the apps says so (`KeepsScreensaverAway`; the iPhone's `busy`). On the TV and phone the activity
   sees every key and touch (`dispatchKeyEvent`), but a dialog's go to its own window, so it doesn't start over one. The apps
   keep the screen on for it, then after an hour of it (15 minutes on phones) leave the screen to the device's own sleep.
